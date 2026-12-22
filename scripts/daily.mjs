@@ -29,6 +29,7 @@ const dept = id => DEPTS.find(d => d.id === id) || { id, ar: id, en: id, sales: 
 const num = v => { if (v === '' || v == null) return null; const n = parseFloat(v); return isFinite(n) ? n : null; };
 const sum = (a, f) => a.reduce((t, x) => t + (num(f(x)) || 0), 0);
 const sar = n => (Math.round((n || 0) * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const pct = (a, b) => b ? Math.round(a / b * 1000) / 10 : null;
 
 export const ymd = d => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
@@ -92,12 +93,12 @@ export function buildSummary(all, users, D) {
   const happened = [];
   if (!day.length) happened.push({ ar: 'لم يُرسل أي قسم شيئاً لهذا اليوم.', en: 'No department sent anything for this day.' });
   else {
-    happened.push({ ar: `${st.inc.length} ملاحظات و${st.rep.length} تقارير نهاية يوم.`, en: `${st.inc.length} notes and ${st.rep.length} end-of-day reports.` });
+    happened.push({ ar: `الملاحظات: ${st.inc.length}، وتقارير نهاية اليوم: ${st.rep.length}.`, en: `${pl(st.inc.length, 'note')} and ${pl(st.rep.length, 'end-of-day report')}.` });
     const kinds = countBy(st.inc, i => i.kind).slice(0, 3);
     if (kinds.length) happened.push({ ar: 'الأكثر: ' + kinds.map(([k, n]) => `${(KIND[k] || [k])[0]} (${pct(n, st.inc.length)}%)`).join('، '), en: 'Most common: ' + kinds.map(([k, n]) => `${(KIND[k] || [k, k])[1]} (${pct(n, st.inc.length)}%)`).join(', ') });
     const srcs = countBy(st.inc, i => i.src).slice(0, 2);
     if (srcs.length) happened.push({ ar: 'الخطأ من: ' + srcs.map(([k, n]) => `${(SRC[k] || [k])[0]} ${n}`).join('، '), en: 'Caused by: ' + srcs.map(([k, n]) => `${(SRC[k] || [k, k])[1]} ${n}`).join(', ') });
-    if (st.acc != null) happened.push({ ar: `دقة الطلبات ${Math.round(st.acc * 10) / 10}% (${st.errs} أخطاء من ${st.orders} طلب).`, en: `Order accuracy ${Math.round(st.acc * 10) / 10}% (${st.errs} mistakes in ${st.orders} orders).` });
+    if (st.acc != null) happened.push({ ar: `دقة الطلبات ${Math.round(st.acc * 10) / 10}% (الأخطاء ${st.errs} من أصل ${st.orders} طلب).`, en: `Order accuracy ${Math.round(st.acc * 10) / 10}% (${pl(st.errs, 'mistake')} in ${pl(st.orders, 'order')}).` });
     if (st.loss) happened.push({ ar: `الخسائر ${sar(st.loss)} ريال${st.sales ? ` (${pct(st.loss, st.sales)}% من المبيعات)` : ''}.`, en: `Losses ${sar(st.loss)} SAR${st.sales ? ` (${pct(st.loss, st.sales)}% of sales)` : ''}.` });
   }
   const follow = [];
@@ -109,11 +110,11 @@ export function buildSummary(all, users, D) {
   const week = all.filter(x => x.t === 'inc');
   const repeated = [];
   countBy(week.filter(i => ERR.has(i.kind) && i.item), i => i.item.trim()).filter(([, n]) => n >= 3).slice(0, 3)
-    .forEach(([k, n]) => repeated.push({ ar: `${k}: ${n} أخطاء خلال 7 أيام`, en: `${k}: ${n} mistakes in 7 days` }));
+    .forEach(([k, n]) => repeated.push({ ar: `${k}: عدد الأخطاء ${n} خلال 7 أيام`, en: `${k}: ${pl(n, 'mistake')} in 7 days` }));
   countBy(week.filter(i => i.staff), i => i.staff.trim()).filter(([, n]) => n >= 3).slice(0, 3)
-    .forEach(([k, n]) => repeated.push({ ar: `${k}: ورد في ${n} ملاحظات خلال 7 أيام`, en: `${k}: named in ${n} notes in 7 days` }));
+    .forEach(([k, n]) => repeated.push({ ar: `${k}: عدد الملاحظات ${n} خلال 7 أيام`, en: `${k}: named in ${n} notes in 7 days` }));
   countBy(week.filter(i => i.kind), i => i.kind).filter(([, n]) => n >= 5).slice(0, 2)
-    .forEach(([k, n]) => repeated.push({ ar: `${(KIND[k] || [k])[0]}: ${n} مرات خلال 7 أيام`, en: `${(KIND[k] || [k, k])[1]}: ${n} times in 7 days` }));
+    .forEach(([k, n]) => repeated.push({ ar: `${(KIND[k] || [k])[0]}: العدد ${n} خلال 7 أيام`, en: `${(KIND[k] || [k, k])[1]}: ${n} times in 7 days` }));
 
   const recs = [];
   const has = k => week.filter(i => i.kind === k).length;
@@ -126,10 +127,10 @@ export function buildSummary(all, users, D) {
 
   let headline_ar, headline_en;
   if (!day.length) { headline_ar = 'لا توجد تقارير لهذا اليوم.'; headline_en = 'No reports for this day.'; }
-  else if (st.allergy.length) { headline_ar = `⚠ ${st.allergy.length} ملاحظة تتعلق بحساسية ضيف تحتاج متابعة.`; headline_en = `${st.allergy.length} allergy-related note(s) need follow-up.`; }
+  else if (st.allergy.length) { headline_ar = `⚠ ملاحظات حساسية ضيوف تحتاج متابعة: ${st.allergy.length}.`; headline_en = st.allergy.length === 1 ? '1 allergy note needs follow-up.' : `${st.allergy.length} allergy notes need follow-up.`; }
   else if (st.acc != null && st.acc < 98) { headline_ar = `دقة الطلبات ${Math.round(st.acc * 10) / 10}%، أقل من هدف 98%.`; headline_en = `Order accuracy was ${Math.round(st.acc * 10) / 10}%, below the 98% target.`; }
-  else if (missing.length) { headline_ar = `${missing.length} أقسام لم ترسل تقرير نهاية اليوم.`; headline_en = `${missing.length} department(s) didn't send the end-of-day report.`; }
-  else { headline_ar = `يوم مستقر: ${st.inc.length} ملاحظات وخسائر ${sar(st.loss)} ريال.`; headline_en = `A steady day: ${st.inc.length} notes and ${sar(st.loss)} SAR in losses.`; }
+  else if (missing.length) { headline_ar = `أقسام لم ترسل تقرير نهاية اليوم: ${missing.length}.`; headline_en = missing.length === 1 ? "1 department didn't send its end-of-day report." : `${missing.length} departments didn't send their end-of-day report.`; }
+  else { headline_ar = `يوم مستقر: الملاحظات ${st.inc.length}، والخسائر ${sar(st.loss)} ريال.`; headline_en = `A steady day: ${pl(st.inc.length, 'note')} and ${sar(st.loss)} SAR in losses.`; }
 
   const sections = [{ ar: 'أهم ما حدث', en: 'What happened', lines: happened }];
   if (follow.length) sections.push({ ar: 'تحتاج متابعة', en: 'Needs follow-up', lines: follow });
