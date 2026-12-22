@@ -3,6 +3,14 @@ rules_version = '2';
 // Kenzo & Qaf daily report — who can read and write what.
 // BEFORE PUBLISHING: replace main-user@example.com below with the main user's email (lower case).
 // Add more emails separated by commas to have more than one main user.
+//
+// Roles (set by the main user in the Team tab):
+//   head        a department's head: notes, end-of-day report, purchases, penalties for their department
+//   cashier     a cashier in a department with sales: cash reports at the end of each shift, purchases
+//   accountant  reads only the money (cash reports and purchases) of every department
+//   hr          reads only the staff penalties of every department
+//   ceo         management: reads everything
+//   pending, off  no access
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -22,6 +30,13 @@ service cloud.firestore {
     function role() { return hasProfile() ? profile().role : 'none'; }
     function isMgmt() { return isOwner() || role() == 'ceo'; }
     function isHeadOf(dept) { return role() == 'head' && profile().dept == dept; }
+    // A department's head or one of its cashiers.
+    function inDept(dept) { return role() in ['head', 'cashier'] && profile().dept == dept; }
+    function isAccountant() { return role() == 'accountant'; }
+    function isHR() { return role() == 'hr'; }
+    function salesDept(dept) { return dept in ['kt-s', 'km-s', 'qaf']; }
+    function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function smallFile() { return request.resource.data.data is string && request.resource.data.data.size() < 900000; }
 
     // People. Everyone signs up as "pending"; only the main user sets roles and departments.
     match /users/{uid} {
@@ -33,6 +48,14 @@ service cloud.firestore {
         || (signedIn() && request.auth.uid == uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'tokens']));
       allow delete: if isOwner();
+
+      // Each person's inbox: a copy of every message the main user sent them.
+      match /inbox/{mid} {
+        allow read: if signedIn() && (request.auth.uid == uid || isOwner());
+        allow create: if isOwner() && request.resource.data.mid == mid;
+        allow update: if signedIn() && request.auth.uid == uid && onlyChanged(['read', 'readAt']);
+        allow delete: if isOwner();
+      }
     }
 
     // Notes and end-of-day reports, one folder per department.
@@ -58,9 +81,7 @@ service cloud.firestore {
     match /depts/{dept}/photos/{id} {
       allow read: if isMgmt() || isHeadOf(dept);
       allow create: if (isHeadOf(dept) || isOwner())
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.data is string
-        && request.resource.data.data.size() < 900000;
+        && request.resource.data.uid == request.auth.uid && smallFile();
       allow delete: if isOwner();
     }
 
@@ -68,10 +89,65 @@ service cloud.firestore {
     match /depts/{dept}/voice/{id} {
       allow read: if isMgmt() || isHeadOf(dept);
       allow create: if (isHeadOf(dept) || isOwner())
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.data is string
-        && request.resource.data.data.size() < 900000;
+        && request.resource.data.uid == request.auth.uid && smallFile();
       allow delete: if isOwner();
+    }
+
+    // Money: cashier shift reports (t "cash") and purchases with an outside bill (t "buy").
+    // Read by the department's head and cashiers, the accountant and management. Nobody else.
+    match /depts/{dept}/money/{id} {
+      allow read: if isMgmt() || isAccountant() || inDept(dept);
+      allow create: if (inDept(dept) || isOwner())
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.dept == dept
+        && (request.resource.data.t == 'buy' || (request.resource.data.t == 'cash' && salesDept(dept)))
+        && request.resource.data.get('chk', false) == false;
+      // The accountant and management mark a record checked.
+      // Whoever sent it can cancel it, until it has been checked.
+      allow update: if isOwner()
+        || ((isAccountant() || isMgmt()) && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
+        || (inDept(dept) && resource.data.uid == request.auth.uid && resource.data.get('chk', false) != true
+            && onlyChanged(['void', 'voidAt']));
+      allow delete: if isOwner();
+    }
+
+    // Photos and PDFs attached to money records (bills, Foodics reports, card slips).
+    match /depts/{dept}/mfiles/{id} {
+      allow read: if isMgmt() || isAccountant() || inDept(dept);
+      allow create: if (inDept(dept) || isOwner())
+        && request.resource.data.uid == request.auth.uid && smallFile();
+      allow delete: if isOwner();
+    }
+
+    // Staff penalties. The department's head writes them; HR and management read them all.
+    match /depts/{dept}/staff/{id} {
+      allow read: if isMgmt() || isHR() || isHeadOf(dept);
+      allow create: if (isHeadOf(dept) || isOwner())
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.dept == dept
+        && request.resource.data.t == 'pen'
+        && request.resource.data.get('hr', false) == false;
+      // HR and management mark a penalty as recorded.
+      allow update: if isOwner() || ((isHR() || isMgmt()) && onlyChanged(['hr', 'hrAt', 'hrBy', 'hrNote']));
+      allow delete: if isOwner();
+    }
+
+    // Messages from the main user. Only the main user reads this folder; each person gets
+    // their copy in users/{uid}/inbox, and can only mark it read here.
+    match /messages/{mid} {
+      allow read, create, delete: if isOwner();
+      allow update: if isOwner()
+        || (signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)/inbox/$(mid))
+            && onlyChanged(['readBy'])
+            && request.resource.data.readBy.diff(resource.data.readBy).affectedKeys().hasOnly([request.auth.uid]));
+
+      // Photos, PDFs and voice notes attached to a message.
+      match /files/{fid} {
+        allow read: if isOwner()
+          || (signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)/inbox/$(mid)));
+        allow create: if isOwner() && request.resource.data.uid == request.auth.uid && smallFile();
+        allow delete: if isOwner();
+      }
     }
 
     // Morning summaries, written by the scheduled job with the admin key.

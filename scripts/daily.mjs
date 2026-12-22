@@ -1,16 +1,16 @@
-// Nightly reminder and morning summary for the Kenzo & Qaf app.
-// Run by GitHub Actions:  node daily.mjs remind   |   node daily.mjs summary
+// Nightly reminder, morning summary and message notifications for the Kenzo & Qaf app.
+// Run by GitHub Actions:  node daily.mjs remind   |   node daily.mjs summary   |   node daily.mjs messages
 // Needs the secret FIREBASE_SERVICE_ACCOUNT (the Firebase admin key, as JSON).
 // Optional: ANTHROPIC_API_KEY to have Claude write the summary text, APP_URL for notification links.
 
 const TZ = 'Asia/Riyadh';
 export const DEPTS = [
-  { id: 'kt-k', ar: 'كنزو الطائف — المطبخ', en: 'Kenzo Taif kitchen', sales: false },
-  { id: 'kt-s', ar: 'كنزو الطائف — الصالة', en: 'Kenzo Taif service', sales: true },
-  { id: 'km-k', ar: 'كنزو مكة — المطبخ', en: 'Kenzo Makkah kitchen', sales: false },
-  { id: 'km-s', ar: 'كنزو مكة — الصالة', en: 'Kenzo Makkah service', sales: true },
-  { id: 'ck', ar: 'المطبخ المركزي', en: 'Main kitchen', sales: false },
-  { id: 'qaf', ar: 'قاف — المقهى', en: 'Qaf café', sales: true }
+  { id: 'kt-k', ar: 'كنزو الطائف — المطبخ', en: 'Kenzo Taif kitchen', b: 'taif', sales: false },
+  { id: 'kt-s', ar: 'كنزو الطائف — الصالة', en: 'Kenzo Taif service', b: 'taif', sales: true },
+  { id: 'km-k', ar: 'كنزو مكة — المطبخ', en: 'Kenzo Makkah kitchen', b: 'makkah', sales: false },
+  { id: 'km-s', ar: 'كنزو مكة — الصالة', en: 'Kenzo Makkah service', b: 'makkah', sales: true },
+  { id: 'ck', ar: 'المطبخ المركزي', en: 'Main kitchen', b: 'ck', sales: false },
+  { id: 'qaf', ar: 'قاف — المقهى', en: 'Qaf café', b: 'qaf', sales: true }
 ];
 const KIND = {
   wrong: ['طبق خطأ', 'wrong plate'], mod: ['طلب خاص لم يُنفّذ', 'request not followed'], missing: ['صنف ناقص', 'missing item'],
@@ -25,7 +25,7 @@ const SRC = {
   supplier: ['المورد', 'the supplier'], guest: ['الضيف', 'the guest'], unknown: ['غير معروف', 'unknown']
 };
 const ERR = new Set(['wrong', 'mod', 'missing', 'quality', 'foreign']);
-const dept = id => DEPTS.find(d => d.id === id) || { id, ar: id, en: id, sales: false };
+const dept = id => DEPTS.find(d => d.id === id) || { id, ar: id, en: id, b: '', sales: false };
 const num = v => { if (v === '' || v == null) return null; const n = parseFloat(v); return isFinite(n) ? n : null; };
 const sum = (a, f) => a.reduce((t, x) => t + (num(f(x)) || 0), 0);
 const sar = n => (Math.round((n || 0) * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -48,22 +48,42 @@ function maxCount(inc, rep, test, key) {
   rep.forEach(r => { const n = num(r.ops && r.ops[key]); if (n != null) { const k = r.dept + '|' + r.date; m.set(k, Math.max(m.get(k) || 0, n)); } });
   let t = 0; m.forEach(v => { t += v; }); return t;
 }
+const PAYK = ['cash', 'mada', 'visa', 'mc', 'kapp', 'hunger', 'jahez', 'toyou', 'keeta', 'chefz'];
+// One row per department and day with sales: all of that day's cashier reports (t "cash"),
+// or the sales in an older end-of-day report sent before cash reports existed.
+function salesDays(rep, cash) {
+  const m = new Map();
+  const cashSales = c => num(c.foodics) != null ? num(c.foodics) : num(c.total);
+  cash.forEach(c => {
+    const k = c.dept + '|' + c.date; let r = m.get(k);
+    if (!r) { r = { dept: c.dept, date: c.date, n: 0, sales: 0, orders: null, diff: 0, short: 0 }; m.set(k, r); }
+    const d = num(c.diff) || 0; r.n++; r.sales += cashSales(c) || 0; r.diff += d; r.short += Math.min(0, d);
+    if (num(c.orders) != null) r.orders = (r.orders || 0) + num(c.orders);
+  });
+  const salesOf = r => { const s = r.sales || {}; return num(s.foodics) != null ? num(s.foodics) : num(s.total); };
+  rep.filter(r => dept(r.dept).sales && (r.sales || num(r.orders) != null)).forEach(r => {
+    const k = r.dept + '|' + r.date; if (m.has(k)) return;
+    const d = num(r.sales && r.sales.diff) || 0;
+    m.set(k, { dept: r.dept, date: r.date, n: 0, sales: salesOf(r) || 0, orders: num(r.orders), diff: d, short: Math.min(0, d) });
+  });
+  return [...m.values()];
+}
 export function stats(list) {
   const inc = list.filter(x => x.t === 'inc'), rep = latestReports(list.filter(x => x.t === 'rep'));
-  const sr = rep.filter(r => dept(r.dept).sales);
-  const salesOf = r => { const s = r.sales || {}; return num(s.foodics) != null ? num(s.foodics) : num(s.total); };
-  const sales = sum(sr, salesOf), orders = sum(sr, r => r.orders);
-  const oDates = new Set(sr.filter(r => num(r.orders)).map(r => r.date));
-  const errs = maxCount(inc.filter(i => oDates.has(i.date)), rep.filter(r => oDates.has(r.date)), i => ERR.has(i.kind), 'errors');
+  const cash = list.filter(x => x.t === 'cash' && !x.void), buys = list.filter(x => x.t === 'buy' && !x.void);
+  const sd = salesDays(rep, cash);
+  const sales = sd.reduce((t, r) => t + r.sales, 0), orders = sd.reduce((t, r) => t + (r.orders || 0), 0);
+  // order accuracy: only mistakes from branches and days whose order count is in
+  const oKeys = new Set(sd.filter(r => r.orders).map(r => dept(r.dept).b + '|' + r.date)), hasO = x => oKeys.has(dept(x.dept).b + '|' + x.date);
+  const errs = maxCount(inc.filter(hasO), rep.filter(hasO), i => ERR.has(i.kind), 'errors');
   const mistakes = maxCount(inc, rep, i => ERR.has(i.kind), 'errors');
   const comp = sum(inc.filter(i => i.kind === 'comp'), i => i.value);
   const wasted = sum(inc.filter(i => i.kind === 'wasted' || i.kind === 'void'), i => i.value) + sum(rep.flatMap(r => r.waste || []), w => w.value);
   const otherLoss = sum(inc.filter(i => !['comp', 'wasted', 'void'].includes(i.kind)), i => i.value);
-  const variance = sum(rep, r => r.sales && r.sales.diff);
-  const short = rep.reduce((t, r) => t + Math.min(0, (r.sales && num(r.sales.diff)) || 0), 0);
+  const variance = sd.reduce((t, r) => t + r.diff, 0), short = sd.reduce((t, r) => t + r.short, 0);
   const compl = maxCount(inc, rep, i => i.kind === 'complaint', 'compl'), praise = sum(rep, r => r.ops && r.ops.praise);
   return {
-    inc, rep, sales, orders, errs, mistakes, acc: orders ? Math.max(0, 100 - errs / orders * 100) : null, comp, wasted, otherLoss,
+    inc, rep, cash, buys, purch: sum(buys, b => b.amount), sd, sales, orders, errs, mistakes, acc: orders ? Math.max(0, 100 - errs / orders * 100) : null, comp, wasted, otherLoss,
     loss: comp + wasted + otherLoss - short, variance, short, compl, praise,
     allergy: inc.filter(i => i.allergy), openUrgent: inc.filter(i => i.status !== 'done' && (i.allergy || i.urg === 'high'))
   };
@@ -87,7 +107,8 @@ export function buildSummary(all, users, D) {
       : { ar: 'دقة الطلبات', en: 'Order accuracy', v: (Math.round(st.acc * 10) / 10) + '%', tone: st.acc < 98 ? 'bad' : 'good' },
     { ar: 'طلبات مجانية', en: 'Free orders', v: `${sar(st.comp)} SAR${st.sales ? ' · ' + pct(st.comp, st.sales) + '%' : ''}`, tone: tone(st.comp > avg(pv.comp) * 1.2 && st.comp > 0, false) },
     { ar: 'هدر وإتلاف', en: 'Waste', v: `${sar(st.wasted)} SAR${st.sales ? ' · ' + pct(st.wasted, st.sales) + '%' : ''}`, tone: tone(st.wasted > avg(pv.wasted) * 1.2 && st.wasted > 0, false) },
-    { ar: 'الفرق عن فودكس', en: 'Variance vs Foodics', v: `${sar(st.variance)} SAR`, tone: tone(st.short < 0, st.rep.length > 0 && st.short === 0) },
+    { ar: 'الفرق عن فودكس', en: 'Variance vs Foodics', v: `${sar(st.variance)} SAR`, tone: tone(st.short < 0, st.sd.length > 0 && st.short === 0) },
+    { ar: 'المشتريات', en: 'Purchases', v: `${sar(st.purch)} SAR`, tone: '' },
     { ar: 'التقارير المرسلة', en: 'Reports sent', v: heads.length ? `${heads.length - missing.length}/${heads.length}` : '—', tone: tone(missing.length > 0, heads.length > 0 && !missing.length) },
     { ar: 'عاجلة مفتوحة', en: 'Urgent and open', v: String(st.openUrgent.length), tone: tone(st.openUrgent.length > 0, st.openUrgent.length === 0) }
   ];
@@ -97,6 +118,9 @@ export function buildSummary(all, users, D) {
   if (!day.length) happened.push({ ar: 'لم يُرسل أي قسم شيئاً لهذا اليوم.', en: 'No department sent anything for this day.' });
   else {
     happened.push({ ar: `الملاحظات: ${st.inc.length}، وتقارير نهاية اليوم: ${st.rep.length}.`, en: `${pl(st.inc.length, 'note')} and ${pl(st.rep.length, 'end-of-day report')}.` });
+    if (st.cash.length || st.buys.length) happened.push({
+      ar: `تقارير الكاشير: ${st.cash.length}، والمشتريات: ${sar(st.purch)} ريال (فواتير: ${st.buys.length}).`,
+      en: `${pl(st.cash.length, 'cash report')}; purchases ${sar(st.purch)} SAR (${pl(st.buys.length, 'bill')}).` });
     const kinds = countBy(st.inc, i => i.kind).slice(0, 3);
     if (kinds.length) happened.push({ ar: 'الأكثر: ' + kinds.map(([k, n]) => `${(KIND[k] || [k])[0]} (${pct(n, st.inc.length)}%)`).join('، '), en: 'Most common: ' + kinds.map(([k, n]) => `${(KIND[k] || [k, k])[1]} (${pct(n, st.inc.length)}%)`).join(', ') });
     const srcs = countBy(st.inc, i => i.src).slice(0, 2);
@@ -112,6 +136,13 @@ export function buildSummary(all, users, D) {
   if (quick.length) follow.push({ ar: 'ملاحظات سريعة لم تُكتب تفاصيلها: ' + quick.map(([d, n]) => `${dept(d).ar} (${n})`).join('، '), en: 'Quick notes never written up: ' + quick.map(([d, n]) => `${dept(d).en} (${n})`).join(', ') });
   if (missing.length) follow.push({ ar: 'لم يرسل التقرير: ' + missing.map(d => dept(d).ar).join('، '), en: 'No report from: ' + missing.map(d => dept(d).en).join(', ') });
   st.rep.filter(r => r.sales && num(r.sales.diff) && !String(r.sales.note || '').trim()).forEach(r => follow.push({ ar: `فرق ${sar(r.sales.diff)} ريال بدون سبب — ${dept(r.dept).ar}`, en: `Variance of ${sar(r.sales.diff)} SAR with no reason — ${dept(r.dept).en}` }));
+  st.cash.filter(c => num(c.diff) && !String(c.note || '').trim()).forEach(c => follow.push({ ar: `فرق ${sar(c.diff)} ريال بدون سبب — ${dept(c.dept).ar} (${c.cashier || c.byName || ''})`, en: `Difference of ${sar(c.diff)} SAR with no reason — ${dept(c.dept).en} (${c.cashier || c.byName || ''})` }));
+  // departments with a cashier (or a head of service) are expected to send at least one cash report a day
+  const cashDepts = [...new Set(users.filter(u => (u.role === 'cashier' || u.role === 'head') && u.dept && dept(u.dept).sales).map(u => u.dept))];
+  const noCash = cashDepts.filter(d => !st.cash.some(c => c.dept === d) && !st.rep.some(r => r.dept === d && r.sales));
+  if (noCash.length) follow.push({ ar: 'لا يوجد تقرير كاشير: ' + noCash.map(d => dept(d).ar).join('، '), en: 'No cash report from: ' + noCash.map(d => dept(d).en).join(', ') });
+  const unpaid = st.buys.filter(b => b.paid === 'own');
+  if (unpaid.length) follow.push({ ar: `مشتريات دفعها موظفون من حسابهم وتحتاج تعويضاً: ${sar(sum(unpaid, b => b.amount))} ريال.`, en: `Purchases staff paid with their own money, to pay back: ${sar(sum(unpaid, b => b.amount))} SAR.` });
 
   const week = all.filter(x => x.t === 'inc');
   const repeated = [];
@@ -194,10 +225,31 @@ async function main() {
     return res.successCount;
   }
 
+  if (mode === 'messages') {
+    // New messages from the main user: tell each person they have one, once.
+    const snap = await db.collection('messages').where('pushed', '==', false).limit(50).get();
+    let sent = 0;
+    for (const m of snap.docs) {
+      const v = m.data(), to = users.filter(u => (v.to || []).includes(u.id));
+      const text = String(v.text || '').split('\n')[0].slice(0, 120) || 'رسالة جديدة · New message';
+      sent += await notify(to, 'رسالة جديدة من الإدارة · New message from management', text, '#messages');
+      await m.ref.update({ pushed: true });
+    }
+    console.log('Message notifications sent:', sent);
+    return;
+  }
+
   if (mode === 'remind') {
     const D = businessDay();
     const heads = users.filter(u => u.role === 'head' && u.dept);
     let sent = 0;
+    // cashiers: one reminder per department with sales that has no cash report yet today
+    for (const d of [...new Set(users.filter(u => u.role === 'cashier' && u.dept).map(u => u.dept))]) {
+      const cash = (await db.collection(`depts/${d}/money`).where('date', '==', D).get()).docs.map(x => x.data()).filter(x => x.t === 'cash' && !x.void);
+      if (cash.length) continue;
+      sent += await notify(users.filter(u => u.role === 'cashier' && u.dept === d), 'تذكير · Reminder',
+        'لم يُرسل تقرير الكاشير اليوم بعد · Today\'s cash report hasn\'t been sent yet.', '#cash');
+    }
     for (const d of [...new Set(heads.map(h => h.dept))]) {
       const reported = (await db.doc(`depts/${d}/notes/r_${D}`).get()).exists;
       // quick notes (photo and voice saved in rush time) that still need their details
@@ -218,8 +270,10 @@ async function main() {
   const D = addDays(businessDay(), -1);
   const all = [];
   for (const d of DEPTS) {
-    const snap = await db.collection(`depts/${d.id}/notes`).where('date', '>=', addDays(D, -6)).get();
-    snap.docs.forEach(x => { const v = x.data(); if (v.date <= D) all.push({ id: x.id, ...v }); });
+    for (const folder of ['notes', 'money']) {
+      const snap = await db.collection(`depts/${d.id}/${folder}`).where('date', '>=', addDays(D, -6)).get();
+      snap.docs.forEach(x => { const v = x.data(); if (v.date <= D) all.push({ id: x.id, ...v }); });
+    }
   }
   let summary = buildSummary(all, users, D);
   summary = await claudeText(summary, all.filter(x => x.date === D));

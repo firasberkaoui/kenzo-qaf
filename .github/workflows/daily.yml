@@ -1,18 +1,20 @@
 # 23:17 Riyadh: reminds departments that haven't sent their end-of-day report.
 # 08:23 Riyadh: writes yesterday's summary and notifies the main user and the CEO.
+# Every 15 minutes: sends a notification for each new message from the main user.
 name: Reminders and daily summary
 on:
   # Paused until Firebase is set up (the job has nothing to do before that).
-  # To switch it on, remove the # in front of the next three lines.
+  # To switch it on, remove the # in front of the next four lines.
   # schedule:
   #   - cron: '17 20 * * *'
   #   - cron: '23 5 * * *'
+  #   - cron: '*/15 * * * *'
   workflow_dispatch:
     inputs:
       mode:
         description: What to run
         type: choice
-        options: [summary, remind]
+        options: [summary, remind, messages]
         default: summary
 permissions:
   contents: write
@@ -40,7 +42,9 @@ jobs:
         run: |
           MODE="$MODE_INPUT"
           if [ -z "$MODE" ]; then
-            if [ "$SCHEDULE" = "17 20 * * *" ]; then MODE=remind; else MODE=summary; fi
+            if [ "$SCHEDULE" = "17 20 * * *" ]; then MODE=remind
+            elif [ "$SCHEDULE" = "*/15 * * * *" ]; then MODE=messages
+            else MODE=summary; fi
           fi
           node daily.mjs "$MODE"
       # GitHub pauses schedules in public repositories after 60 days without activity.
