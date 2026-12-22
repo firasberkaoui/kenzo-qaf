@@ -2,9 +2,11 @@
 # 08:23 Riyadh: writes yesterday's summary and notifies the main user and the CEO.
 name: Reminders and daily summary
 on:
-  schedule:
-    - cron: '17 20 * * *'
-    - cron: '23 5 * * *'
+  # Paused until Firebase is set up (the job has nothing to do before that).
+  # To switch it on, remove the # in front of the next three lines.
+  # schedule:
+  #   - cron: '17 20 * * *'
+  #   - cron: '23 5 * * *'
   workflow_dispatch:
     inputs:
       mode:

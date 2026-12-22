@@ -44,6 +44,7 @@ The values in steps 5 and 6 are not secret; the rules protect the data.
 9. Every change to `web/` publishes the app to **https://rayen-berkaoui.github.io/kenzo-qaf-app/**.
 
 ### C. Reminders and the morning summary
+- The schedule in `.github/workflows/daily.yml` starts paused. Once the steps below are done, remove the `#` in front of `schedule:` and its two `cron` lines.
 10. Firebase **Project settings → Service accounts → Generate new private key**. A `.json` file downloads. Keep it private: it opens the whole database.
 11. GitHub repository **Settings → Secrets and variables → Actions → New repository secret**: name `FIREBASE_SERVICE_ACCOUNT`, value = the whole content of that file.
 12. Optional: secret `ANTHROPIC_API_KEY` so Claude writes the summary text (billed separately by Anthropic). Without it, the summary is still written, from the numbers.
