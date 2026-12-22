@@ -1,0 +1,9 @@
+{
+  "name": "kenzo-qaf-daily",
+  "private": true,
+  "description": "Nightly reminder and morning summary for the Kenzo & Qaf app",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "firebase-admin": "^14.7.0"
+  }
+}

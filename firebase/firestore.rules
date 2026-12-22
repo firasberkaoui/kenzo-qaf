@@ -1,0 +1,72 @@
+rules_version = '2';
+
+// Kenzo & Qaf daily report — who can read and write what.
+// BEFORE PUBLISHING: replace main-user@example.com below with the main user's email (lower case).
+// Add more emails separated by commas to have more than one main user.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function ownerEmails() { return ['main-user@example.com']; }
+    // The main user: email in the list above, and confirmed by the link Firebase sends.
+    function isOwner() {
+      return signedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in ownerEmails();
+    }
+    function profilePath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function hasProfile() { return signedIn() && exists(profilePath()); }
+    function profile() { return get(profilePath()).data; }
+    function role() { return hasProfile() ? profile().role : 'none'; }
+    function isMgmt() { return isOwner() || role() == 'ceo'; }
+    function isHeadOf(dept) { return role() == 'head' && profile().dept == dept; }
+
+    // People. Everyone signs up as "pending"; only the main user sets roles and departments.
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isMgmt());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'email', 'dept', 'role', 'at', 'tokens'])
+        && ((request.resource.data.role == 'pending' && request.resource.data.dept == '') || isOwner());
+      allow update: if isOwner()
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'tokens']));
+      allow delete: if isOwner();
+    }
+
+    // Notes and end-of-day reports, one folder per department.
+    // Heads read and write only their own department; management reads everything.
+    match /depts/{dept}/notes/{id} {
+      allow read: if isMgmt() || isHeadOf(dept);
+      allow create: if (isHeadOf(dept) || isOwner())
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.dept == dept;
+      // Heads can only resend (replace) a daily report; management marks notes solved.
+      allow update: if isMgmt()
+        || (isHeadOf(dept) && resource.data.t == 'rep' && request.resource.data.t == 'rep'
+            && request.resource.data.dept == dept && request.resource.data.uid == request.auth.uid);
+      allow delete: if isOwner();
+    }
+
+    // Photos attached to notes (stored small, inside the database).
+    match /depts/{dept}/photos/{id} {
+      allow read: if isMgmt() || isHeadOf(dept);
+      allow create: if (isHeadOf(dept) || isOwner())
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 900000;
+      allow delete: if isOwner();
+    }
+
+    // Morning summaries, written by the scheduled job with the admin key.
+    match /summaries/{id} {
+      allow read: if isMgmt();
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

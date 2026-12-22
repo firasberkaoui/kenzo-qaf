@@ -1,0 +1,54 @@
+# 23:17 Riyadh: reminds departments that haven't sent their end-of-day report.
+# 08:23 Riyadh: writes yesterday's summary and notifies the main user and the CEO.
+name: Reminders and daily summary
+on:
+  schedule:
+    - cron: '17 20 * * *'
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to run
+        type: choice
+        options: [summary, remind]
+        default: summary
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripts/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: scripts
+      - name: Run
+        working-directory: scripts
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          APP_URL: ${{ vars.APP_URL }}
+          MODE_INPUT: ${{ github.event.inputs.mode }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          MODE="$MODE_INPUT"
+          if [ -z "$MODE" ]; then
+            if [ "$SCHEDULE" = "17 20 * * *" ]; then MODE=remind; else MODE=summary; fi
+          fi
+          node daily.mjs "$MODE"
+      # GitHub pauses schedules in public repositories after 60 days without activity.
+      # On the 1st of each month this adds an empty commit so the schedule keeps running.
+      - name: Keep the schedule active
+        if: github.event.schedule == '23 5 * * *'
+        run: |
+          if [ "$(date -u +%d)" = "01" ]; then
+            git config user.name "kenzo-qaf-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Keep the daily schedule active"
+            git push
+          fi
