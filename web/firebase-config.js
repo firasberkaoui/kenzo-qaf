@@ -8,4 +8,4 @@ self.FIREBASE_CONFIG = {
   appId: "1:173507487918:web:a3d27ccf0fd25c4437253f"
 };
 /* Firebase console → Project settings → Cloud Messaging → Web configuration → Web Push certificates → Key pair */
-self.VAPID_KEY = "PASTE_VAPID_KEY";
+self.VAPID_KEY = "BDrzSmh7aOzgzFlyyDeE9V4DxJdfNqJfqWZsw6G8r3Dgf-5Q2hVTQENi9ocC5ENfETZT5ZbQHNg4sialwpeJPNk";
