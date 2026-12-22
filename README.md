@@ -35,13 +35,13 @@ Who sees what:
 4. **Firestore Database → Rules**: delete what is there, paste `firebase/firestore.rules`, replace `main-user@example.com` with the main user's email (lower case) → **Publish**.
 5. **Project settings (⚙) → General → Your apps → Web (</>)** → nickname `Kenzo Qaf` → **Register app**. Copy the `firebaseConfig` values into `web/firebase-config.js`.
 6. **Project settings → Cloud Messaging → Web configuration → Web Push certificates → Generate key pair**. Copy the key into `VAPID_KEY` in `web/firebase-config.js`.
-7. **Authentication → Settings → Authorized domains → Add domain**: `rayen-berkaoui.github.io`.
+7. **Authentication → Settings → Authorized domains → Add domain**: `firasberkaoui.github.io`.
 
 The values in steps 5 and 6 are not secret; the rules protect the data.
 
 ### B. GitHub
 8. Repository **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-9. Every change to `web/` publishes the app to **https://rayen-berkaoui.github.io/kenzo-qaf-app/**.
+9. Every change to `web/` publishes the app to **https://firasberkaoui.github.io/kenzo-qaf/**.
 
 ### C. Reminders and the morning summary
 - The schedule in `.github/workflows/daily.yml` starts paused. Once the steps below are done, remove the `#` in front of `schedule:` and its two `cron` lines.
