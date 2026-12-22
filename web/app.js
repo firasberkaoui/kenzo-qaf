@@ -83,6 +83,8 @@ const menuFind=v=>{v=String(v||'').trim().toLowerCase();return v?MENU.find(m=>me
 const CFG=window.FIREBASE_CONFIG||{};
 const CONFIGURED=!!(window.firebase&&CFG.apiKey&&CFG.projectId&&!/PASTE|YOUR_/i.test(CFG.apiKey+CFG.projectId));
 let auth=null,fs=null,FV=null,messaging=null;
+/* includeMetadataChanges: a list that is still empty on the server must stop showing Loading… */
+const META={includeMetadataChanges:true};
 if(CONFIGURED){
   firebase.initializeApp(CFG);
   auth=firebase.auth();fs=firebase.firestore();FV=firebase.firestore.FieldValue;
@@ -554,7 +556,7 @@ function allItems(){const out=[];for(const d in deptNotes)deptNotes[d].forEach(x
 const headDepts=()=>[...new Set(Object.values(users).filter(u=>u.role==='head'&&u.dept).map(u=>u.dept))];
 const sortInc=(a,b)=>((a.status==='done')-(b.status==='done'))||(isUrgent(b)-isUrgent(a))||((b.urg==='med')-(a.urg==='med'))||(b.at-a.at);
 const loaded=()=>role==='head'?!!deptReady[myDept()]:DEPTS.every(d=>deptReady[d.id]);
-function waiting(ready,html,empty){return !ready?'<div class="empty">جاري التحميل… · Loading…</div>':(html||`<div class="empty">${empty}</div>`)}
+function waiting(ready,html,empty){return html||(!ready?'<div class="empty">جاري التحميل… · Loading…</div>':`<div class="empty">${empty}</div>`)}
 
 /* ---------- views ---------- */
 function renderHome(){
@@ -819,7 +821,7 @@ function stopData(){dataSubs.forEach(f=>{try{f()}catch(err){}});dataSubs=[];dept
 const fail=err=>{if(err&&err.code==='permission-denied')return;note('انقطع الاتصال بالبيانات · Lost connection to the data')};
 /* Management loads the last 35 days, heads the last 14: enough for the screens, and cheap on the free Firebase plan */
 const WINDOW_MGMT=35,WINDOW_HEAD=14;
-function subDept(d,days){const from=addDays(bizDate(),-days);dataSubs.push(fs.collection(`depts/${d}/notes`).where('date','>=',from).orderBy('date','desc').limit(2000).onSnapshot(s=>{deptNotes[d]=s.docs.map(x=>({id:x.id,_dept:d,...x.data()})).sort((a,b)=>(b.at||0)-(a.at||0));if(!s.metadata.fromCache)deptReady[d]=true;render()},fail))}
+function subDept(d,days){const from=addDays(bizDate(),-days);dataSubs.push(fs.collection(`depts/${d}/notes`).where('date','>=',from).orderBy('date','desc').limit(2000).onSnapshot(META,s=>{deptNotes[d]=s.docs.map(x=>({id:x.id,_dept:d,...x.data()})).sort((a,b)=>(b.at||0)-(a.at||0));if(!s.metadata.fromCache)deptReady[d]=true;render()},fail))}
 function startData(){
   const key=role+'|'+myDept();
   if(key===dataKey)return;
@@ -827,7 +829,7 @@ function startData(){
   if(isMgmt()){
     DEPTS.forEach(d=>subDept(d.id,WINDOW_MGMT));
     dataSubs.push(fs.collection('users').onSnapshot(s=>{users={};s.docs.forEach(d=>{users[d.id]=d.data()});render()},fail));
-    dataSubs.push(fs.collection('summaries').orderBy('date','desc').limit(90).onSnapshot(s=>{sums=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)sumReady=true;render()},fail));
+    dataSubs.push(fs.collection('summaries').orderBy('date','desc').limit(90).onSnapshot(META,s=>{sums=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)sumReady=true;render()},fail));
   }else if(role==='head'&&myDept())subDept(myDept(),WINDOW_HEAD);
 }
 function setRole(r){
@@ -851,7 +853,7 @@ else{
     stopData();me=null;triedOwner=false;
     editing=null;showEditing();qPhotos.forEach(p=>URL.revokeObjectURL(p.url));qPhotos=[];drawQThumbs();qRec.clear();iRec.clear();
     if(!u){if(location.hash)history.replaceState(null,'',location.pathname+location.search);setRole('signedout');return}
-    userUnsub=fs.doc('users/'+u.uid).onSnapshot(async s=>{
+    userUnsub=fs.doc('users/'+u.uid).onSnapshot(META,async s=>{
       if(!s.exists){if(!s.metadata.fromCache)await createMe(u);return}
       me=s.data();
       if(me.role!=='owner'&&u.emailVerified&&!triedOwner){triedOwner=true;try{await fs.doc('users/'+u.uid).update({role:'owner'});return}catch(err){}}
