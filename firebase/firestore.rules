@@ -42,15 +42,30 @@ service cloud.firestore {
       allow create: if (isHeadOf(dept) || isOwner())
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.dept == dept;
-      // Heads can only resend (replace) a daily report; management marks notes solved.
+      // Heads can resend (replace) a daily report, and write up their own quick note
+      // (photo and voice saved in rush time, details added later). Management marks notes solved.
       allow update: if isMgmt()
-        || (isHeadOf(dept) && resource.data.t == 'rep' && request.resource.data.t == 'rep'
-            && request.resource.data.dept == dept && request.resource.data.uid == request.auth.uid);
-      allow delete: if isOwner();
+        || (isHeadOf(dept) && request.resource.data.dept == dept && request.resource.data.uid == request.auth.uid
+            && ((resource.data.t == 'rep' && request.resource.data.t == 'rep')
+                || (resource.data.t == 'quick' && resource.data.uid == request.auth.uid
+                    && request.resource.data.t in ['quick', 'inc'])));
+      // A head can delete a quick note they saved by mistake, before it is written up.
+      allow delete: if isOwner()
+        || (isHeadOf(dept) && resource.data.t == 'quick' && resource.data.uid == request.auth.uid);
     }
 
     // Photos attached to notes (stored small, inside the database).
     match /depts/{dept}/photos/{id} {
+      allow read: if isMgmt() || isHeadOf(dept);
+      allow create: if (isHeadOf(dept) || isOwner())
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 900000;
+      allow delete: if isOwner();
+    }
+
+    // Voice notes attached to notes (stored small, inside the database; up to about a minute).
+    match /depts/{dept}/voice/{id} {
       allow read: if isMgmt() || isHeadOf(dept);
       allow create: if (isHeadOf(dept) || isOwner())
         && request.resource.data.uid == request.auth.uid

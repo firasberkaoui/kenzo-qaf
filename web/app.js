@@ -95,7 +95,8 @@ let deptNotes={},deptReady={},users={},sums=[],sumReady=false,dataSubs=[];
 let nFilter='open',authMode='in';
 let rDraft={waste:[],mistakes:[]};
 let photos=[];
-const photoCache={};
+const photoCache={},voiceCache={};
+let qPhotos=[],editing=null;
 const isMgmt=()=>role==='owner'||role==='ceo';
 const myDept=()=>me&&me.dept||'';
 const myName=()=>(me&&me.name)||(fbUser&&fbUser.email)||'';
@@ -202,6 +203,8 @@ function prefillOps(){
   let used=false;
   for(const k in c){const el=$(OPS_ID[k]);if(c[k]&&!el.value&&!el.closest('[hidden]')){el.value=c[k];used=true}}
   $('r_prefill').textContent=used?'بعض الأعداد مأخوذة من ملاحظات قسمك اليوم، عدّلها إذا لزم · Some counts come from your department\'s notes today; change them if needed.':'';
+  const qn=(deptNotes[dep]||[]).filter(x=>x.t==='quick').length;
+  if(qn)$('r_prefill').textContent+=($('r_prefill').textContent?' ':'')+`ملاحظات سريعة لم تكتمل: ${qn}، أكملها قبل إرسال التقرير · ${qn===1?'1 quick note':qn+' quick notes'} to finish before you send the report.`;
 }
 
 /* ---------- photos ---------- */
@@ -232,6 +235,116 @@ function hydratePhotos(){
     photoCache[key]='';
     fs.doc(`depts/${img.dataset.dept}/photos/${img.dataset.pid}`).get().then(s=>{if(s.exists){photoCache[key]=s.data().data;put(photoCache[key])}}).catch(()=>{delete photoCache[key]});
   });
+  document.querySelectorAll('audio[data-vid]:not([src])').forEach(a=>{
+    const key=a.dataset.dept+'/'+a.dataset.vid;
+    const put=u=>{if(typeof u==='string'&&u.startsWith('data:audio/'))a.src=u};
+    if(!a.dataset.w){a.dataset.w='1';a.addEventListener('error',()=>{if(a.getAttribute('src')&&!a.parentNode.querySelector('.cant'))a.insertAdjacentHTML('afterend','<small class="cant">لا يعمل على هذا الجهاز · Can\'t play on this phone</small>')})}
+    if(voiceCache[key]){put(voiceCache[key]);return}
+    if(voiceCache[key]==='')return;
+    voiceCache[key]='';
+    fs.doc(`depts/${a.dataset.dept}/voice/${a.dataset.vid}`).get().then(s=>{if(s.exists){voiceCache[key]=s.data().data;document.querySelectorAll(`audio[data-dept="${a.dataset.dept}"][data-vid="${a.dataset.vid}"]`).forEach(x=>{if(!x.getAttribute('src'))x.src=voiceCache[key]})}else delete voiceCache[key]}).catch(()=>{delete voiceCache[key]});
+  });
+}
+
+/* ---------- voice recordings ---------- */
+const VOICE_MAX=60;
+const fmtSecs=n=>n==null?'':Math.floor(n/60)+':'+pad(n%60);
+const blobToDataURL=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
+const NO_MIC=err=>window.KQ_DEMO?'التسجيل الصوتي لا يعمل داخل تطبيق Claude. افتح رابط التجربة في Safari أو Chrome، أو اختر تسجيلاً من جوالك · Voice recording doesn\'t work inside the Claude app. Open the demo link in Safari or Chrome, or choose a recording from your phone.'
+  :err&&err.name==='NotAllowedError'?'اسمح للتطبيق باستخدام الميكروفون من إعدادات الجوال، أو اختر تسجيلاً · Allow the microphone in your phone settings, or choose a recording.'
+  :'الميكروفون غير متاح هنا، اختر تسجيلاً من جوالك · The microphone isn\'t available here; choose a recording from your phone.';
+function makeRecorder(p){
+  const clips=[],btn=$(p+'_rec'),lbl=$(p+'_recT'),msg=p+'_recMsg',alt=$(p+'_recAlt'),list=$(p+'_voices'),IDLE=lbl.textContent;
+  let rec=null,stream=null,timer=0,t0=0;
+  const draw=()=>{list.innerHTML=clips.map((c,i)=>`<div class="voice"><audio controls preload="metadata" src="${c.url}" aria-label="تسجيل ${i+1} · Recording ${i+1}"></audio><small>${fmtSecs(c.secs)}</small><button type="button" data-rmv="${i}">حذف · Remove</button></div>`).join('')};
+  list.addEventListener('click',e=>{const b=e.target.closest('[data-rmv]');if(!b)return;const c=clips.splice(+b.dataset.rmv,1)[0];if(c)URL.revokeObjectURL(c.url);draw()});
+  async function add(blob,secs){
+    if(clips.length>=3){say(msg,'3 تسجيلات كحد أقصى · 3 recordings at most',1);return}
+    let data;try{data=await blobToDataURL(blob)}catch(err){say(msg,'تعذر قراءة التسجيل · Couldn\'t read the recording',1);return}
+    if(!/^data:audio\//.test(data)){data=data.replace(/^data:[^;,]*/,'data:audio/mp4')}
+    if(data.length>850000){say(msg,'التسجيل طويل جداً، سجّل رسالة أقصر · Too long, record a shorter one',1);return}
+    clips.push({url:URL.createObjectURL(blob),data,secs});draw();say(msg,'');
+  }
+  const stop=()=>{if(rec&&rec.state!=='inactive')rec.stop()};
+  btn.onclick=async()=>{
+    if(rec){stop();return}
+    if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.MediaRecorder)){alt.hidden=false;say(msg,NO_MIC(),1);return}
+    try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(err){alt.hidden=false;say(msg,NO_MIC(err),1);return}
+    const type=['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(t=>{try{return MediaRecorder.isTypeSupported(t)}catch(err){return false}})||'';
+    try{rec=new MediaRecorder(stream,Object.assign({audioBitsPerSecond:32000},type?{mimeType:type}:{}))}
+    catch(err){try{rec=new MediaRecorder(stream)}catch(err2){stream.getTracks().forEach(t=>t.stop());alt.hidden=false;say(msg,NO_MIC(),1);return}}
+    const chunks=[],r=rec;
+    r.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+    r.onstop=async()=>{
+      clearInterval(timer);stream.getTracks().forEach(t=>t.stop());btn.classList.remove('on');lbl.textContent=IDLE;rec=null;
+      const secs=Math.max(1,Math.round((Date.now()-t0)/1000)),blob=new Blob(chunks,{type:r.mimeType||type||'audio/webm'});
+      if(blob.size)await add(blob,secs);
+    };
+    r.start(1000);t0=Date.now();btn.classList.add('on');say(msg,'');
+    const tick=()=>{const n=Math.round((Date.now()-t0)/1000);lbl.textContent=`إيقاف ${fmtSecs(n)} · Stop`;if(n>=VOICE_MAX)stop()};
+    tick();timer=setInterval(tick,500);
+  };
+  $(p+'_audio').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)await add(f,null)});
+  return {clips,busy:()=>!!rec,clear(){if(rec){rec.onstop=null;try{rec.stop()}catch(err){}clearInterval(timer);if(stream)stream.getTracks().forEach(t=>t.stop());rec=null;btn.classList.remove('on');lbl.textContent=IDLE}
+    clips.splice(0).forEach(c=>URL.revokeObjectURL(c.url));draw();alt.hidden=true;say(msg,'')}};
+}
+const qRec=makeRecorder('q'),iRec=makeRecorder('i');
+function thumbsHTML(ids,dept){return (ids||[]).length?`<div class="thumbs">${ids.map((p,n)=>`<img data-dept="${esc(dept)}" data-pid="${esc(p)}" alt="صورة ${n+1} · Photo ${n+1}">`).join('')}</div>`:''}
+function voicesHTML(ids,dept){return (ids||[]).length?`<div class="voices">${ids.map((v,n)=>`<div class="voice"><audio controls preload="none" data-dept="${esc(dept)}" data-vid="${esc(v)}" aria-label="تسجيل صوتي ${n+1} · Voice note ${n+1}"></audio></div>`).join('')}</div>`:''}
+
+/* ---------- quick notes: photo and voice now, details after the rush ---------- */
+function drawQThumbs(){$('q_thumbs').innerHTML=qPhotos.map((p,i)=>`<div class="ph"><img src="${p.url}" alt="صورة ${i+1} · Photo ${i+1}"><button type="button" data-qrm="${i}" aria-label="حذف الصورة · Remove photo">×</button></div>`).join('')}
+$('q_photo').addEventListener('change',e=>{[...e.target.files].slice(0,Math.max(0,4-qPhotos.length)).forEach(f=>qPhotos.push({file:f,url:URL.createObjectURL(f)}));e.target.value='';drawQThumbs();say('qMsg','')});
+$('q_thumbs').addEventListener('click',e=>{const b=e.target.closest('[data-qrm]');if(!b)return;const p=qPhotos.splice(+b.dataset.qrm,1)[0];if(p)URL.revokeObjectURL(p.url);drawQThumbs()});
+async function saveMedia(dept,items,kind){
+  const ids=[];let queued=false,lost=0;
+  for(const x of items){
+    try{const data=kind==='photos'?await toDataURL(x.file):x.data,ref=fs.collection(`depts/${dept}/${kind}`).doc();
+      if(await save(ref,Object.assign({data,uid:fbUser.uid,at:Date.now()},x.secs!=null?{secs:x.secs}:{}))==='queued')queued=true;
+      ids.push(ref.id);(kind==='photos'?photoCache:voiceCache)[dept+'/'+ref.id]=data}catch(err){lost++}
+  }
+  return {ids,queued,lost};
+}
+$('qBtn').onclick=async()=>{
+  if(qRec.busy()){say('qMsg','أوقف التسجيل أولاً · Stop the recording first',1);return}
+  if(!qPhotos.length&&!qRec.clips.length&&!val('q_memo')){say('qMsg','أضف صورة أو تسجيلاً صوتياً · Add a photo or a voice recording',1);return}
+  if(!fs||!fbUser||role!=='head')return;
+  const dept=myDept(),btn=$('qBtn');btn.disabled=true;say('qMsg','جاري الحفظ… · Saving…');
+  try{
+    const ph=await saveMedia(dept,qPhotos,'photos'),vo=await saveMedia(dept,qRec.clips,'voice');
+    const r=await save(fs.collection(`depts/${dept}/notes`).doc(),{t:'quick',date:bizDate(),at:Date.now(),dept,uid:fbUser.uid,byName:myName(),memo:val('q_memo'),photos:ph.ids,voice:vo.ids,status:'open'});
+    qPhotos.forEach(p=>URL.revokeObjectURL(p.url));qPhotos=[];drawQThumbs();qRec.clear();$('q_memo').value='';
+    const lost=ph.lost+vo.lost;
+    say('qMsg',r==='queued'||ph.queued||vo.queued?QUEUED:lost?'حُفظت بدون بعض المرفقات · Saved without some attachments':'تم الحفظ ✓ أكملها بعد الزحمة من الرئيسية · Saved. Finish it after the rush, from Home.',!!lost);
+  }catch(err){say('qMsg',errText(err),1)}finally{btn.disabled=false}
+};
+function quickCard(q,mode){
+  const dept=q._dept||q.dept;
+  return `<article class="iss quick" data-dept="${esc(dept)}" data-id="${esc(q.id||'')}">
+    <div class="top"><span class="tag a">بانتظار التفاصيل · Details to come</span></div>
+    <div class="meta">${esc(dname(q.dept))} · ${esc(q.date)} ${esc(fmtTime(q.at))}${q.byName?' · '+esc(q.byName):''}</div>
+    ${q.memo?`<p class="txt">${esc(q.memo)}</p>`:''}${thumbsHTML(q.photos,dept)}${voicesHTML(q.voice,dept)}
+    ${mode==='head'?'<div class="chips"><button class="btn small" type="button" data-finish>اكتب التفاصيل · Write the details</button><button class="btn ghost small" type="button" data-discard>حذف · Delete</button></div>':''}
+  </article>`;
+}
+function startFinish(q){
+  editing={id:q.id,dept:q.dept,at:q.at,date:q.date,photos:q.photos||[],voice:q.voice||[]};
+  $('i_date').value=q.date;
+  if(q.memo&&!val('i_detail'))$('i_detail').value=q.memo;
+  showEditing();saveDraft();
+  if(location.hash==='#incident')route();else location.hash='#incident';
+  scrollTo({top:0});
+}
+function showEditing(){
+  const box=$('i_editing');
+  if(!editing){box.hidden=true;box.innerHTML='';return}
+  const t=fmtTime(editing.at);
+  box.hidden=false;
+  box.innerHTML=`<b>تكمل ملاحظة سريعة من الساعة ${esc(t)}</b><span class="en" dir="ltr">Finishing a quick note from ${esc(t)}. Choose what happened and write the details.</span>
+    ${thumbsHTML(editing.photos,editing.dept)}${voicesHTML(editing.voice,editing.dept)}
+    <button type="button" class="link" id="i_unedit">إلغاء الإكمال · Stop finishing</button>`;
+  $('i_unedit').onclick=()=>{editing=null;showEditing()};
+  hydratePhotos();
 }
 document.addEventListener('click',e=>{const im=e.target.closest('.thumbs img[data-pid]');if(im&&im.src){$('lbImg').src=im.src;$('lightbox').hidden=false;$('lbClose').focus()}});
 $('lbClose').onclick=()=>{$('lightbox').hidden=true};
@@ -258,7 +371,7 @@ document.addEventListener('input',e=>{if(e.target.closest('#fi,#fr'))saveDraft()
 try{restore(JSON.parse(localStorage.getItem('kq-draft')||'null'))}catch(err){}
 function setFormDefaults(){
   const d=bizDate();
-  if(!$('i_date').value||$('i_date').value<addDays(d,-1))$('i_date').value=d;
+  if(!editing&&(!$('i_date').value||$('i_date').value<addDays(d,-1)))$('i_date').value=d;
   if(!$('r_date').value||$('r_date').value<addDays(d,-1))$('r_date').value=d;
   const head=role==='head';
   let dep=head?myDept():'';
@@ -276,26 +389,32 @@ $('fi').addEventListener('submit',async e=>{
   if(!k){say('iMsg','اختر ماذا حدث · Choose what happened',1);return}
   if(!val('i_detail')&&!val('i_item')){say('iMsg','اكتب ما حدث · Describe what happened',1);$('i_detail').focus();return}
   if(!fs||!fbUser)return;
-  const dept=role==='head'?myDept():$('i_dept').value;
+  if(iRec.busy()){say('iMsg','أوقف التسجيل أولاً · Stop the recording first',1);return}
+  const ed=editing,dept=ed?ed.dept:role==='head'?myDept():$('i_dept').value;
   const btn=$('iBtn');btn.disabled=true;say('iMsg','جاري الإرسال… · Sending…');
   try{
     const ids=[];let lost=0,queued=false;
     for(const p of photos){
       try{const data=await toDataURL(p.file);const ref=fs.collection(`depts/${dept}/photos`).doc();if(await save(ref,{data,uid:fbUser.uid,at:Date.now()})==='queued')queued=true;ids.push(ref.id);photoCache[dept+'/'+ref.id]=data}catch(err){lost++}
     }
+    const vids=[];
+    for(const c of iRec.clips){
+      try{const ref=fs.collection(`depts/${dept}/voice`).doc();if(await save(ref,Object.assign({data:c.data,uid:fbUser.uid,at:Date.now()},c.secs!=null?{secs:c.secs}:{}))==='queued')queued=true;vids.push(ref.id);voiceCache[dept+'/'+ref.id]=c.data}catch(err){lost++}
+    }
     const shown=id=>{const g=$(id).closest('[data-g]');return !g||!g.hidden};
-    const doc={t:'inc',date:$('i_date').value||bizDate(),at:Date.now(),dept,uid:fbUser.uid,byName:myName(),kind:k,
-      src:val('i_src'),staff:val('i_staff'),detail:val('i_detail'),urg:shown('i_allergy')&&$('i_allergy').checked?'high':$('i_urg').value,status:'open',photos:ids};
+    const doc={t:'inc',date:$('i_date').value||(ed?ed.date:bizDate()),at:ed?ed.at:Date.now(),dept,uid:fbUser.uid,byName:myName(),kind:k,
+      src:val('i_src'),staff:val('i_staff'),detail:val('i_detail'),urg:shown('i_allergy')&&$('i_allergy').checked?'high':$('i_urg').value,status:'open',photos:ed?[...ed.photos,...ids]:ids,voice:ed?[...ed.voice,...vids]:vids};
+    if(ed)doc.writtenAt=Date.now();
     if(shown('i_item'))Object.assign(doc,{item:val('i_item'),order:val('i_order'),table:val('i_table'),ch:val('i_ch'),action:val('i_action'),allergy:$('i_allergy').checked});
     if(shown('i_asked'))Object.assign(doc,{asked:val('i_asked'),sent:val('i_sent')});
     if(shown('i_reason'))doc.reason=val('i_reason');
     if(shown('i_appr'))doc.appr=val('i_appr');
     if(shown('i_value'))doc.value=num($('i_value').value);
-    if(await save(fs.collection(`depts/${dept}/notes`).doc(),doc)==='queued')queued=true;
+    if(await save(ed?fs.doc(`depts/${dept}/notes/${ed.id}`):fs.collection(`depts/${dept}/notes`).doc(),doc)==='queued')queued=true;
     ['i_item','i_order','i_table','i_asked','i_sent','i_staff','i_detail','i_value','i_appr'].forEach(id=>$(id).value='');
     ['i_ch','i_src','i_action','i_reason'].forEach(id=>$(id).value='');$('i_urg').value='med';$('i_allergy').checked=false;
     document.querySelectorAll('input[name=i_kind]').forEach(r=>r.checked=false);markTiles('i_kinds');showGroups();
-    photos.forEach(p=>URL.revokeObjectURL(p.url));photos=[];drawThumbs();saveDraft();
+    photos.forEach(p=>URL.revokeObjectURL(p.url));photos=[];drawThumbs();iRec.clear();if(ed&&editing===ed){editing=null;showEditing()}saveDraft();
     say('iMsg',queued?QUEUED:lost?'أُرسلت الملاحظة بدون بعض الصور · Note sent without some photos':'تم إرسال الملاحظة ✓ · Note sent',!!lost);
     scrollTo({top:0,behavior:'smooth'});
   }catch(err){say('iMsg',errText(err),1)}finally{btn.disabled=false}
@@ -347,10 +466,10 @@ function incCard(i,mode){
   else foot='<div class="wait">بانتظار رد الإدارة · Waiting for management</div>';
   return `<article class="iss ${isUrgent(i)?'high':i.urg==='med'?'med':''} ${i.status==='done'?'done':''}" data-dept="${esc(dept)}" data-id="${esc(i.id||'')}">
     <div class="top">${tags.join('')}</div>
-    <div class="meta">${esc(dname(i.dept))} · ${esc(i.date)} ${esc(fmtTime(i.at))}${i.byName?' · '+esc(i.byName):''}</div>
+    <div class="meta">${esc(dname(i.dept))} · ${esc(i.date)} ${esc(fmtTime(i.at))}${i.byName?' · '+esc(i.byName):''}${i.writtenAt?' · '+esc('كُتبت '+fmtTime(i.writtenAt)+' · written '+fmtTime(i.writtenAt)):''}</div>
     ${info.length?`<div class="kv">${info.map(x=>`<div><span>${esc(x[0])}</span>${esc(x[1])}</div>`).join('')}</div>`:''}
     ${i.detail?`<p class="txt">${esc(i.detail)}</p>`:''}
-    ${(i.photos||[]).length?`<div class="thumbs">${i.photos.map((p,n)=>`<img data-dept="${esc(dept)}" data-pid="${esc(p)}" alt="صورة ${n+1} · Photo ${n+1}">`).join('')}</div>`:''}
+    ${thumbsHTML(i.photos,dept)}${voicesHTML(i.voice,dept)}
     ${foot}</article>`;
 }
 function repCard(r){
@@ -389,6 +508,7 @@ function stats(list){
   const sales=sum(sr,salesOf),orders=sum(sr,r=>r.orders);
   const oDates=new Set(sr.filter(r=>num(r.orders)).map(r=>r.date));
   const errs=maxCount(inc.filter(i=>oDates.has(i.date)),rep.filter(r=>oDates.has(r.date)),i=>ERR.has(i.kind),'errors');
+  const mistakes=maxCount(inc,rep,i=>ERR.has(i.kind),'errors');
   const acc=orders?Math.max(0,100-errs/orders*100):null;
   const compV=sum(inc.filter(i=>i.kind==='comp'),i=>i.value);
   const wastedV=sum(inc.filter(i=>i.kind==='wasted'||i.kind==='void'),i=>i.value);
@@ -400,7 +520,7 @@ function stats(list){
   const hrs=solvedL.filter(i=>i.doneAt&&i.at).map(i=>(i.doneAt-i.at)/36e5);
   const compl=maxCount(inc,rep,i=>i.kind==='complaint','compl'),praise=sum(rep,r=>r.ops&&r.ops.praise);
   const waits=rep.map(r=>num(r.ops&&r.ops.waitmin)).filter(x=>x!=null);
-  return {inc,rep,sales,orders,errs,acc,compV,wastedV,errV,wasteV,short,variance,loss:compV+wastedV+errV+wasteV-short,
+  return {inc,rep,sales,orders,errs,mistakes,acc,compV,wastedV,errV,wasteV,short,variance,loss:compV+wastedV+errV+wasteV-short,
     allergy:inc.filter(i=>i.allergy).length,solved:solvedL.length,avgH:hrs.length?hrs.reduce((a,b)=>a+b,0)/hrs.length:null,
     openUrgent:inc.filter(i=>i.status!=='done'&&isUrgent(i)).length,compl,praise,wait:waits.length?waits.reduce((a,b)=>a+b,0)/waits.length:null};
 }
@@ -409,7 +529,8 @@ const bi=t=>{t=String(t??'');const i=t.indexOf(' · ');return i<0?esc(t):`${esc(
 function fig(v,label,small,tone){return `<div class="fig ${tone||''}"><b>${esc(v)}</b><span>${bi(label)}</span>${small?`<small>${bi(small)}</small>`:''}</div>`}
 function figCards(st){
   return fig(sar(st.sales),'المبيعات (ريال) · Sales (SAR)',st.orders?`${st.orders} طلب · ${st.orders} orders`:'')
-   +fig(pfmt(st.acc),'دقة الطلبات · Order accuracy',st.acc==null?'تحتاج عدد الطلبات من فودكس · needs the Foodics order count':`${st.errs} أخطاء، الهدف 98% · ${st.errs} mistakes, target 98%`,st.acc==null?'':st.acc<98?'bad':'good')
+   +(st.acc==null?fig(String(st.mistakes),'أخطاء الطلبات · Order mistakes','النسبة تظهر بعد إدخال عدد الطلبات من فودكس · The % shows once the Foodics order count is in')
+     :fig(pfmt(st.acc),'دقة الطلبات · Order accuracy',`الأخطاء ${st.errs}، الهدف 98% · ${st.errs===1?'1 mistake':st.errs+' mistakes'}, target 98%`,st.acc<98?'bad':'good'))
    +fig(sar(st.compV),'طلبات مجانية (ريال) · Free orders (SAR)',ofSales(st.compV,st),st.compV?'warn':'')
    +fig(sar(st.wastedV+st.wasteV),'هدر وإتلاف (ريال) · Waste (SAR)',ofSales(st.wastedV+st.wasteV,st),st.wastedV+st.wasteV?'warn':'')
    +fig(sar(st.variance),'الفرق عن فودكس · Variance vs Foodics',st.short<0?`عجز ${sar(st.short)} · ${sar(st.short)} short`:'',st.short<0?'bad':'')
@@ -442,14 +563,15 @@ function renderHome(){
   const sent=mine.some(x=>x.t==='rep'&&x.date===d);
   $('hState').textContent=sent?'✓ تم الإرسال · Sent':'✗ لم يُرسل بعد · Not sent yet';
   $('hState').className='state '+(sent?'ok':'no');
-  const n=mine.filter(x=>x.t==='inc'&&x.date===d).length;
-  $('hCount').textContent=n?`${n} ملاحظات اليوم · ${n} notes today`:'لا ملاحظات اليوم · No notes today';
+  const n=mine.filter(x=>x.t==='inc'&&x.date===d).length,quick=mine.filter(x=>x.t==='quick');
+  $('hCount').textContent=(n?`ملاحظات اليوم: ${n} · ${n===1?'1 note':n+' notes'} today`:'لا ملاحظات اليوم · No notes today')+(quick.length?` — لم تكتمل: ${quick.length} · ${quick.length} to finish`:'');
+  $('hQuick').innerHTML=quick.length?'<h3 class="h">ملاحظات لم تكتمل <span class="en">Notes to finish</span></h3>'+quick.map(q=>quickCard(q,'head')).join(''):'';
   $('remind').hidden=sent||(h>=5&&h<21);
-  $('hList').innerHTML=waiting(loaded(),mine.slice(0,5).map(x=>x.t==='inc'?incCard(x,'head'):repCard(x)).join(''),'لم يُرسل شيء بعد · Nothing sent yet');
+  $('hList').innerHTML=waiting(loaded(),mine.filter(x=>x.t!=='quick').slice(0,5).map(x=>x.t==='inc'?incCard(x,'head'):repCard(x)).join(''),'لم يُرسل شيء بعد · Nothing sent yet');
 }
 function renderMine(){
   const mine=deptNotes[myDept()]||[];
-  $('mList').innerHTML=waiting(loaded(),mine.map(x=>x.t==='inc'?incCard(x,'head'):repCard(x)).join(''),'لم يُرسل شيء بعد · Nothing sent yet');
+  $('mList').innerHTML=waiting(loaded(),mine.map(x=>x.t==='inc'?incCard(x,'head'):x.t==='quick'?quickCard(x,'head'):repCard(x)).join(''),'لم يُرسل شيء بعد · Nothing sent yet');
 }
 function renderToday(){
   const d=$('tDate').value||bizDate(),items=allItems().filter(x=>x.date===d),st=stats(items);
@@ -460,13 +582,14 @@ function renderToday(){
     const st2=r?[`✓ أُرسل ${fmtTime(r.at)}${r.byName?' — '+r.byName:''}`,`Sent ${fmtTime(r.at)}`]:hd.includes(dp.id)?['✗ لم يُرسل بعد','Not sent yet']:['لم ينضم رئيس القسم بعد','No head has joined yet'];
     return `<div class="dep ${r?'done':'miss'}"><b>${esc(dp.ar)}</b><small>${esc(dp.en)}</small><div class="st">${esc(st2[0])}<span class="en" dir="ltr">${esc(st2[1])}</span></div></div>`;
   }).join('');
-  $('tInc').innerHTML=waiting(loaded(),st.inc.slice().sort(sortInc).map(i=>incCard(i,'mgmt')).join(''),'لا توجد ملاحظات لهذا اليوم · No notes for this day');
+  $('tInc').innerHTML=waiting(loaded(),items.filter(x=>x.t==='quick').sort((a,b)=>b.at-a.at).map(q=>quickCard(q,'mgmt')).join('')+st.inc.slice().sort(sortInc).map(i=>incCard(i,'mgmt')).join(''),'لا توجد ملاحظات لهذا اليوم · No notes for this day');
   $('tRep').innerHTML=waiting(loaded(),st.rep.sort((a,b)=>b.at-a.at).map(repCard).join(''),'لا توجد تقارير لهذا اليوم · No reports for this day');
 }
 function renderNotes(){
   const k=$('nKind').value,dp=$('nDept').value,f=$('nFrom').value,t=$('nTo').value;
   const list=allItems().filter(x=>x.t==='inc'&&(nFilter==='all'||(nFilter==='done'?x.status==='done':x.status!=='done'))&&(!k||x.kind===k)&&(!dp||x.dept===dp)&&(!f||x.date>=f)&&(!t||x.date<=t)).sort(sortInc);
-  $('nList').innerHTML=waiting(loaded(),list.map(i=>incCard(i,'mgmt')).join(''),nFilter==='open'?'لا توجد ملاحظات مفتوحة ✓ · No open notes':'لا يوجد شيء هنا · Nothing here');
+  const qk=nFilter==='done'||k?[]:allItems().filter(x=>x.t==='quick'&&(!dp||x.dept===dp)&&(!f||x.date>=f)&&(!t||x.date<=t)).sort((a,b)=>b.at-a.at);
+  $('nList').innerHTML=waiting(loaded(),qk.map(q=>quickCard(q,'mgmt')).join('')+list.map(i=>incCard(i,'mgmt')).join(''),nFilter==='open'?'لا توجد ملاحظات مفتوحة ✓ · No open notes':'لا يوجد شيء هنا · Nothing here');
 }
 function renderAnalysis(){
   const from=$('aFrom').value,to=$('aTo').value,br=$('aBranch').value;
@@ -491,6 +614,7 @@ function renderAnalysis(){
   const la=[],le=[],half=s=>s.split(' · ');
   if(st.allergy){la.push(`⚠ ملاحظات حساسية ضيوف: ${st.allergy}.`);le.push(st.allergy===1?'1 allergy note.':`${st.allergy} allergy notes.`)}
   if(st.acc!=null){if(st.acc<98){la.push(`دقة الطلبات ${pfmt(st.acc)}، أقل من هدف 98%.`);le.push(`Order accuracy is ${pfmt(st.acc)}, below the 98% target.`)}else{la.push(`دقة الطلبات ${pfmt(st.acc)} ضمن الهدف.`);le.push(`Order accuracy is ${pfmt(st.acc)}, on target.`)}}
+  else if(st.mistakes){la.push(`أخطاء الطلبات: ${st.mistakes}.`);le.push(st.mistakes===1?'1 order mistake.':`${st.mistakes} order mistakes.`)}
   if(topSrc){const p=pfmt(pctf(topSrc.n,srcTot)),h=half(topSrc.label);la.push(`${p} من الأخطاء سببها ${h[0]}.`);le.push(`${p} of mistakes came from ${h[1]||h[0]}.`)}
   else if(topKind){const h=half(topKind.label);la.push(`أكثر الملاحظات: ${h[0]}.`);le.push(`Most notes: ${h[1]||h[0]}.`)}
   if(!la.length){if(st.inc.length||st.rep.length){la.push('لا توجد مشاكل كبيرة في هذه الفترة.');le.push('No major problems in this period.')}else{la.push('لا توجد بيانات في هذه الفترة بعد.');le.push('No data in this period yet.')}}
@@ -539,7 +663,7 @@ function renderTeamRows(){
 }
 function render(){
   if(isMgmt()){
-    const o=allItems().filter(x=>x.t==='inc'&&x.status!=='done').length;$('openCount').hidden=!o;$('openCount').textContent=o;
+    const o=allItems().filter(x=>(x.t==='inc'&&x.status!=='done')||x.t==='quick').length;$('openCount').hidden=!o;$('openCount').textContent=o;
     const p=Object.values(users).filter(u=>u.role==='pending').length;$('pendCount').hidden=!p||role!=='owner';$('pendCount').textContent=p;
   }
   ({home:renderHome,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam}[current]||(()=>{}))();
@@ -547,7 +671,7 @@ function render(){
 }
 
 /* ---------- routing ---------- */
-const ROUTES={auth:['signedout'],pending:['pending','off'],home:['head'],incident:['head','owner'],report:['head','owner'],mine:['head'],today:['owner','ceo'],notes:['owner','ceo'],analysis:['owner','ceo'],summary:['owner','ceo'],team:['owner']};
+const ROUTES={auth:['signedout'],pending:['pending','off'],home:['head'],quick:['head'],incident:['head','owner'],report:['head','owner'],mine:['head'],today:['owner','ceo'],notes:['owner','ceo'],analysis:['owner','ceo'],summary:['owner','ceo'],team:['owner']};
 const HOME={signedout:'auth',pending:'pending',off:'pending',head:'home',owner:'today',ceo:'today',config:'config'};
 function route(){
   if(!role){document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='v-loading');return}
@@ -570,6 +694,16 @@ addEventListener('hashchange',route);
 
 /* ---------- management actions ---------- */
 document.addEventListener('click',async e=>{
+  const fb=e.target.closest('[data-finish],[data-discard]');
+  if(fb&&role==='head'&&fs){
+    const card=fb.closest('.iss'),q=(deptNotes[card.dataset.dept]||[]).find(x=>x.id===card.dataset.id);
+    if(!q)return;
+    if(fb.matches('[data-finish]')){startFinish(q);return}
+    if(fb.dataset.armed!=='1'){fb.dataset.armed='1';fb.textContent='اضغط مرة ثانية للحذف · Tap again to delete';setTimeout(()=>{if(fb.isConnected){fb.dataset.armed='';fb.textContent='حذف · Delete'}},4000);return}
+    fb.disabled=true;
+    try{await fs.doc(`depts/${q.dept}/notes/${q.id}`).delete();if(editing&&editing.id===q.id){editing=null;showEditing()}}catch(err){fb.disabled=false;note(errText(err))}
+    return;
+  }
   const b=e.target.closest('[data-solve],[data-reopen]');
   if(b&&isMgmt()&&fs){
     const card=b.closest('.iss'),ref=fs.doc(`depts/${card.dataset.dept}/notes/${card.dataset.id}`);
@@ -715,6 +849,7 @@ else{
   auth.onAuthStateChanged(u=>{
     fbUser=u;if(userUnsub){userUnsub();userUnsub=null}
     stopData();me=null;triedOwner=false;
+    editing=null;showEditing();qPhotos.forEach(p=>URL.revokeObjectURL(p.url));qPhotos=[];drawQThumbs();qRec.clear();iRec.clear();
     if(!u){if(location.hash)history.replaceState(null,'',location.pathname+location.search);setRole('signedout');return}
     userUnsub=fs.doc('users/'+u.uid).onSnapshot(async s=>{
       if(!s.exists){if(!s.metadata.fromCache)await createMe(u);return}

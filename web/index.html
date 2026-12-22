@@ -175,6 +175,27 @@ details.rep[open] summary::after{content:"▴"}
 #lightbox{position:fixed;inset:0;z-index:50;background:rgba(3,3,3,.92);display:grid;place-items:center;padding:20px}
 #lightbox img{max-width:100%;max-height:85vh;border-radius:12px}
 #lightbox button{position:absolute;top:calc(14px + env(safe-area-inset-top));inset-inline-end:14px}
+.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.bigbtn.quick{background:#f0b44c;color:#1d1500}
+.bigbtn.quick span{color:#3d2c00}
+.bigbtn.top{margin-bottom:14px}
+#hQuick{margin-bottom:6px}
+.qcard{display:grid;gap:12px}
+.qbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:64px;border-radius:16px;border:2px solid var(--teal);background:var(--card);color:var(--ink);font-size:18px;font-weight:700;cursor:pointer;text-align:center;padding:8px 14px}
+.qbtn.rec{border-color:var(--red)}
+.qbtn .dot{width:14px;height:14px;border-radius:50%;background:var(--red);flex:none}
+.qbtn.on{background:var(--red);border-color:var(--red);color:#fff}
+.qbtn.on .dot{background:#fff;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+.voices{display:grid;gap:8px;margin-top:8px}
+.voice{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--tint);border-radius:12px;padding:6px 10px}
+.voice audio{flex:1 1 200px;min-width:0;height:40px}
+.voice small{color:var(--soft)}
+.voice button{background:none;border:0;color:var(--redt);font-weight:700;cursor:pointer;min-height:40px;padding:0 6px}
+.iss.quick{border-inline-start-color:#f0b44c}
+.editing{background:light-dark(#fdf0d8,#3b2c10);border:1.5px solid #f0b44c;border-radius:16px;padding:12px 14px;margin-bottom:14px;display:grid;gap:6px}
+.editing .en{display:block}
+.lbl{display:block;font-weight:600;font-size:15px;margin-bottom:4px}
 </style>
 </head>
 <body>
@@ -188,6 +209,7 @@ details.rep[open] summary::after{content:"▴"}
     </div>
     <nav aria-label="Sections">
       <a href="#home" data-r="head" hidden>الرئيسية<span>Home</span></a>
+      <a href="#quick" data-r="head" hidden>ملاحظة سريعة<span>Quick note</span></a>
       <a href="#today" data-r="owner ceo" hidden>اليوم<span>Today</span></a>
       <a href="#notes" data-r="owner ceo" hidden>الملاحظات <b id="openCount" hidden></b><span>Incidents</span></a>
       <a href="#incident" data-r="head owner" hidden>+ ملاحظة<span>Log a note</span></a>
@@ -249,6 +271,8 @@ details.rep[open] summary::after{content:"▴"}
 
 <section class="view" id="v-home" hidden>
   <div class="alert" id="remind" hidden>لم يُرسل تقرير نهاية اليوم بعد. لا تنسَ إرساله قبل الإغلاق <span class="en">· Today's end-of-day report hasn't been sent yet.</span></div>
+  <a class="bigbtn quick top" href="#quick"><b>ملاحظة سريعة</b><span>وقت الزحمة: صورة وصوت الآن، والتفاصيل بعدين · Rush time: photo and voice now, details later</span></a>
+  <div id="hQuick"></div>
   <div class="hero">
     <div><span class="en">قسمك · Your department</span><h2 id="hDept"></h2></div>
     <div><span class="en">تقرير اليوم · Today's report</span><div class="state" id="hState"></div><div class="muted" id="hCount"></div></div>
@@ -261,8 +285,26 @@ details.rep[open] summary::after{content:"▴"}
   <div id="hList"></div>
 </section>
 
+<section class="view" id="v-quick" hidden>
+  <div class="sec qcard">
+    <h2>ملاحظة سريعة <span class="en">Quick note</span></h2>
+    <p>وقت الزحمة: صوّر وسجّل صوتك الآن، واكتب التفاصيل بعد الزحمة من الصفحة الرئيسية · Rush time: take a photo and record your voice now, then write the details after the rush, from Home.</p>
+    <label class="qbtn" for="q_photo">صوّر · Take a photo</label>
+    <input id="q_photo" class="vh" type="file" accept="image/*" capture="environment">
+    <div class="thumbs" id="q_thumbs"></div>
+    <button type="button" class="qbtn rec" id="q_rec"><span class="dot"></span><span id="q_recT">سجّل صوتك · Record your voice</span></button>
+    <div id="q_recAlt" hidden><label for="q_audio">أو اختر تسجيلاً صوتياً · Or choose a voice recording</label><input id="q_audio" type="file" accept="audio/*"></div>
+    <p class="msg" id="q_recMsg" role="status"></p>
+    <div class="voices" id="q_voices"></div>
+    <div><label for="q_memo">كلمتين للتذكير (اختياري) · A few words to remember (optional)</label><input id="q_memo" placeholder="مثال: طاولة 7، صويا · e.g. table 7, soy"></div>
+    <button class="btn wide" type="button" id="qBtn">حفظ وأكملها لاحقاً · Save, finish later</button>
+    <p class="msg" id="qMsg" role="status"></p>
+  </div>
+</section>
+
 <section class="view" id="v-incident" hidden>
   <form id="fi" novalidate>
+    <div class="editing" id="i_editing" hidden></div>
     <div class="sec">
       <h2>ملاحظة جديدة <span class="en">Log a note</span></h2>
       <p>سجّلها وقت حدوثها مع صورة إن أمكن · Log it when it happens, with a photo if you can.</p>
@@ -295,6 +337,12 @@ details.rep[open] summary::after{content:"▴"}
       </div>
       <div style="margin-top:12px"><label for="i_detail">اشرح ما حدث · Describe what happened</label><textarea id="i_detail"></textarea></div>
       <div style="margin-top:12px"><label for="i_photos">صور (حتى 4) · Photos (up to 4)</label><input id="i_photos" type="file" accept="image/*" multiple><div class="thumbs" id="i_thumbs"></div></div>
+      <div style="margin-top:12px"><span class="lbl">رسالة صوتية (اختياري) · Voice note (optional)</span>
+        <button type="button" class="qbtn rec" id="i_rec"><span class="dot"></span><span id="i_recT">سجّل صوتك · Record your voice</span></button>
+        <div id="i_recAlt" hidden style="margin-top:8px"><label for="i_audio">أو اختر تسجيلاً صوتياً · Or choose a voice recording</label><input id="i_audio" type="file" accept="audio/*"></div>
+        <p class="msg" id="i_recMsg" role="status"></p>
+        <div class="voices" id="i_voices"></div>
+      </div>
     </div>
     <datalist id="menuList"></datalist>
     <div class="send"><button class="btn" type="submit" id="iBtn">إرسال الملاحظة · Send note</button><span class="msg" id="iMsg" role="status"></span></div>

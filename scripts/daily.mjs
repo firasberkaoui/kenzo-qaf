@@ -55,6 +55,7 @@ export function stats(list) {
   const sales = sum(sr, salesOf), orders = sum(sr, r => r.orders);
   const oDates = new Set(sr.filter(r => num(r.orders)).map(r => r.date));
   const errs = maxCount(inc.filter(i => oDates.has(i.date)), rep.filter(r => oDates.has(r.date)), i => ERR.has(i.kind), 'errors');
+  const mistakes = maxCount(inc, rep, i => ERR.has(i.kind), 'errors');
   const comp = sum(inc.filter(i => i.kind === 'comp'), i => i.value);
   const wasted = sum(inc.filter(i => i.kind === 'wasted' || i.kind === 'void'), i => i.value) + sum(rep.flatMap(r => r.waste || []), w => w.value);
   const otherLoss = sum(inc.filter(i => !['comp', 'wasted', 'void'].includes(i.kind)), i => i.value);
@@ -62,7 +63,7 @@ export function stats(list) {
   const short = rep.reduce((t, r) => t + Math.min(0, (r.sales && num(r.sales.diff)) || 0), 0);
   const compl = maxCount(inc, rep, i => i.kind === 'complaint', 'compl'), praise = sum(rep, r => r.ops && r.ops.praise);
   return {
-    inc, rep, sales, orders, errs, acc: orders ? Math.max(0, 100 - errs / orders * 100) : null, comp, wasted, otherLoss,
+    inc, rep, sales, orders, errs, mistakes, acc: orders ? Math.max(0, 100 - errs / orders * 100) : null, comp, wasted, otherLoss,
     loss: comp + wasted + otherLoss - short, variance, short, compl, praise,
     allergy: inc.filter(i => i.allergy), openUrgent: inc.filter(i => i.status !== 'done' && (i.allergy || i.urg === 'high'))
   };
@@ -81,7 +82,9 @@ export function buildSummary(all, users, D) {
   const kpis = [
     { ar: 'المبيعات (ريال)', en: 'Sales (SAR)', v: sar(st.sales), tone: tone(st.sales < avg(pv.sales) * 0.9, st.sales > avg(pv.sales) * 1.05 && pv.sales > 0) },
     { ar: 'الطلبات', en: 'Orders', v: String(st.orders) },
-    { ar: 'دقة الطلبات', en: 'Order accuracy', v: st.acc == null ? '—' : (Math.round(st.acc * 10) / 10) + '%', tone: st.acc == null ? '' : st.acc < 98 ? 'bad' : 'good' },
+    st.acc == null
+      ? { ar: 'أخطاء الطلبات', en: 'Order mistakes', v: String(st.mistakes), tone: '' }
+      : { ar: 'دقة الطلبات', en: 'Order accuracy', v: (Math.round(st.acc * 10) / 10) + '%', tone: st.acc < 98 ? 'bad' : 'good' },
     { ar: 'طلبات مجانية', en: 'Free orders', v: `${sar(st.comp)} SAR${st.sales ? ' · ' + pct(st.comp, st.sales) + '%' : ''}`, tone: tone(st.comp > avg(pv.comp) * 1.2 && st.comp > 0, false) },
     { ar: 'هدر وإتلاف', en: 'Waste', v: `${sar(st.wasted)} SAR${st.sales ? ' · ' + pct(st.wasted, st.sales) + '%' : ''}`, tone: tone(st.wasted > avg(pv.wasted) * 1.2 && st.wasted > 0, false) },
     { ar: 'الفرق عن فودكس', en: 'Variance vs Foodics', v: `${sar(st.variance)} SAR`, tone: tone(st.short < 0, st.rep.length > 0 && st.short === 0) },
@@ -98,12 +101,15 @@ export function buildSummary(all, users, D) {
     if (kinds.length) happened.push({ ar: 'الأكثر: ' + kinds.map(([k, n]) => `${(KIND[k] || [k])[0]} (${pct(n, st.inc.length)}%)`).join('، '), en: 'Most common: ' + kinds.map(([k, n]) => `${(KIND[k] || [k, k])[1]} (${pct(n, st.inc.length)}%)`).join(', ') });
     const srcs = countBy(st.inc, i => i.src).slice(0, 2);
     if (srcs.length) happened.push({ ar: 'الخطأ من: ' + srcs.map(([k, n]) => `${(SRC[k] || [k])[0]} ${n}`).join('، '), en: 'Caused by: ' + srcs.map(([k, n]) => `${(SRC[k] || [k, k])[1]} ${n}`).join(', ') });
+    if (st.acc == null && st.mistakes) happened.push({ ar: `أخطاء الطلبات: ${st.mistakes} (لا يوجد عدد طلبات من فودكس لحساب النسبة).`, en: `${pl(st.mistakes, 'order mistake')} (no Foodics order count, so no percentage).` });
     if (st.acc != null) happened.push({ ar: `دقة الطلبات ${Math.round(st.acc * 10) / 10}% (الأخطاء ${st.errs} من أصل ${st.orders} طلب).`, en: `Order accuracy ${Math.round(st.acc * 10) / 10}% (${pl(st.errs, 'mistake')} in ${pl(st.orders, 'order')}).` });
     if (st.loss) happened.push({ ar: `الخسائر ${sar(st.loss)} ريال${st.sales ? ` (${pct(st.loss, st.sales)}% من المبيعات)` : ''}.`, en: `Losses ${sar(st.loss)} SAR${st.sales ? ` (${pct(st.loss, st.sales)}% of sales)` : ''}.` });
   }
   const follow = [];
   st.allergy.forEach(i => follow.push({ ar: `⚠ حساسية: ${i.item || ''} — ${dept(i.dept).ar}${i.asked ? ` — طلب: ${i.asked}` : ''}`, en: `Allergy: ${i.item || ''} — ${dept(i.dept).en}${i.asked ? ` — asked: ${i.asked}` : ''}` }));
   if (st.openUrgent.length) follow.push({ ar: `${st.openUrgent.length} ملاحظات عاجلة لم تُحل بعد.`, en: `${st.openUrgent.length} urgent notes are still open.` });
+  const quick = countBy(day.filter(x => x.t === 'quick'), x => x.dept);
+  if (quick.length) follow.push({ ar: 'ملاحظات سريعة لم تُكتب تفاصيلها: ' + quick.map(([d, n]) => `${dept(d).ar} (${n})`).join('، '), en: 'Quick notes never written up: ' + quick.map(([d, n]) => `${dept(d).en} (${n})`).join(', ') });
   if (missing.length) follow.push({ ar: 'لم يرسل التقرير: ' + missing.map(d => dept(d).ar).join('، '), en: 'No report from: ' + missing.map(d => dept(d).en).join(', ') });
   st.rep.filter(r => r.sales && num(r.sales.diff) && !String(r.sales.note || '').trim()).forEach(r => follow.push({ ar: `فرق ${sar(r.sales.diff)} ريال بدون سبب — ${dept(r.dept).ar}`, en: `Variance of ${sar(r.sales.diff)} SAR with no reason — ${dept(r.dept).en}` }));
 
@@ -193,9 +199,17 @@ async function main() {
     const heads = users.filter(u => u.role === 'head' && u.dept);
     let sent = 0;
     for (const d of [...new Set(heads.map(h => h.dept))]) {
-      if ((await db.doc(`depts/${d}/notes/r_${D}`).get()).exists) continue;
-      sent += await notify(heads.filter(h => h.dept === d), 'تذكير · Reminder',
-        'لم يُرسل تقرير نهاية اليوم لقسمك بعد · Your department\'s end-of-day report hasn\'t been sent yet.', '#report');
+      const reported = (await db.doc(`depts/${d}/notes/r_${D}`).get()).exists;
+      // quick notes (photo and voice saved in rush time) that still need their details
+      const quick = (await db.collection(`depts/${d}/notes`).where('t', '==', 'quick').get()).size;
+      if (reported && !quick) continue;
+      const q = quick === 1 ? '1 quick note' : `${quick} quick notes`;
+      const body = !reported && quick
+        ? `لم يُرسل تقرير نهاية اليوم، وملاحظات سريعة لم تكتمل: ${quick} · The end-of-day report isn't sent yet, and ${q} still need details.`
+        : !reported
+          ? 'لم يُرسل تقرير نهاية اليوم لقسمك بعد · Your department\'s end-of-day report hasn\'t been sent yet.'
+          : `ملاحظات سريعة لم تكتمل: ${quick} · ${q} still need details.`;
+      sent += await notify(heads.filter(h => h.dept === d), 'تذكير · Reminder', body, quick ? '#home' : '#report');
     }
     console.log('Reminders sent:', sent);
     return;
