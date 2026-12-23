@@ -5,12 +5,16 @@ rules_version = '2';
 // Add more emails separated by commas to have more than one main user.
 //
 // Roles (set by the main user in the Team tab):
-//   head        a department's head: notes, end-of-day report, purchases, penalties for their department
-//   cashier     a cashier in a department with sales: cash reports at the end of each shift, purchases
-//   accountant  reads only the money (cash reports and purchases) of every department
-//   hr          reads only the staff penalties of every department
-//   ceo         management: reads everything
-//   pending, off  no access
+//   ceo, opsmgr     management: read everything, reply to notes
+//   brmgr           branch manager: everything in their branch (users/<uid>.branch)
+//   execchef        executive chef: every kitchen
+//   headchef, supervisor, head   one department (users/<uid>.dept)
+//   cashier         one department with sales: cashier daily reports, purchases, notes, staff drinks
+//   accountant      the money of every department, and the accountant's reports
+//   procurement     every purchase and bill; reads the departments' notes and reports
+//   hr              every penalty and HR decision; staff drinks
+//   pending, off    no access
+// The main user can also give a person extra departments to read (users/<uid>.see): notes, reports and purchases, never penalties.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -28,21 +32,43 @@ service cloud.firestore {
     function hasProfile() { return signedIn() && exists(profilePath()); }
     function profile() { return get(profilePath()).data; }
     function role() { return hasProfile() ? profile().role : 'none'; }
-    function isMgmt() { return isOwner() || role() == 'ceo'; }
-    function isHeadOf(dept) { return role() == 'head' && profile().dept == dept; }
-    // A department's head or one of its cashiers.
-    function inDept(dept) { return role() in ['head', 'cashier'] && profile().dept == dept; }
+    function isMgmt() { return isOwner() || role() in ['ceo', 'opsmgr']; }
     function isAccountant() { return role() == 'accountant'; }
     function isHR() { return role() == 'hr'; }
-    function salesDept(dept) { return dept in ['kt-s', 'km-s', 'qaf']; }
+    function isProcurement() { return role() == 'procurement'; }
+
+    // The company: which branch each department belongs to, which are kitchens and which have sales.
+    function branchOf(d) {
+      return {'kt-k': 'taif', 'kt-s': 'taif', 'kt-a': 'taif', 'km-k': 'makkah', 'km-s': 'makkah', 'km-a': 'makkah',
+              'kj-k': 'jeddah', 'kj-s': 'jeddah', 'kj-a': 'jeddah', 'qaf': 'qaf', 'qaf-a': 'qaf', 'ck': 'hq', 'wh': 'hq'}.get(d, '');
+    }
+    function kitchen(d) { return d in ['kt-k', 'km-k', 'kj-k', 'ck']; }
+    function salesDept(d) { return d in ['kt-s', 'km-s', 'kj-s', 'qaf']; }
+
+    // In the department (any department role, cashiers included).
+    function inDept(d) { return role() in ['head', 'headchef', 'supervisor', 'cashier'] && profile().get('dept', '') == d; }
+    function cashierOf(d) { return role() == 'cashier' && profile().get('dept', '') == d; }
+    function branchMgr(d) { return role() == 'brmgr' && profile().get('branch', '') == branchOf(d); }
+    // Runs the department: management, its head, head chef or supervisor, the branch manager, the executive chef for kitchens.
+    function covers(d) {
+      return isMgmt()
+        || (role() in ['head', 'headchef', 'supervisor'] && profile().get('dept', '') == d)
+        || branchMgr(d)
+        || (role() == 'execchef' && kitchen(d));
+    }
+    function cashTeam(d) { return inDept(d) || branchMgr(d); }
+    // Extra departments the main user lets a person read (notes, reports and purchases; never penalties).
+    function sees(d) { return hasProfile() && role() in ['brmgr', 'execchef', 'headchef', 'supervisor', 'head', 'cashier', 'accountant', 'procurement', 'hr']
+      && profile().get('see', []) is list && d in profile().get('see', []); }
     function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function mine() { return request.resource.data.uid == request.auth.uid; }
     function smallFile() { return request.resource.data.data is string && request.resource.data.data.size() < 900000; }
 
-    // People. Everyone signs up as "pending"; only the main user sets roles and departments.
+    // People. Everyone signs up as "pending"; only the main user sets roles, departments and branches.
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isMgmt());
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'email', 'dept', 'role', 'at', 'tokens'])
+        && request.resource.data.keys().hasOnly(['name', 'email', 'dept', 'branch', 'see', 'role', 'at', 'tokens'])
         && ((request.resource.data.role == 'pending' && request.resource.data.dept == '') || isOwner());
       allow update: if isOwner()
         || (signedIn() && request.auth.uid == uid
@@ -58,78 +84,100 @@ service cloud.firestore {
       }
     }
 
-    // Notes and end-of-day reports, one folder per department.
-    // Heads read and write only their own department; management reads everything.
+    // Notes, quick notes and end-of-day reports, one folder per department.
     match /depts/{dept}/notes/{id} {
-      allow read: if isMgmt() || isHeadOf(dept);
-      allow create: if (isHeadOf(dept) || isOwner())
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.dept == dept;
-      // Heads can resend (replace) a daily report, and write up their own quick note
-      // (photo and voice saved in rush time, details added later). Management marks notes solved.
-      allow update: if isMgmt()
-        || (isHeadOf(dept) && request.resource.data.dept == dept && request.resource.data.uid == request.auth.uid
-            && ((resource.data.t == 'rep' && request.resource.data.t == 'rep')
-                || (resource.data.t == 'quick' && resource.data.uid == request.auth.uid
-                    && request.resource.data.t in ['quick', 'inc'])));
-      // A head can delete a quick note they saved by mistake, before it is written up.
-      allow delete: if isOwner()
-        || (isHeadOf(dept) && resource.data.t == 'quick' && resource.data.uid == request.auth.uid);
+      allow read: if covers(dept) || cashierOf(dept) || isProcurement() || sees(dept);
+      allow create: if (covers(dept) || cashierOf(dept)) && mine() && request.resource.data.dept == dept;
+      // Whoever logged a note writes it up and marks it solved; a department's end-of-day report can be sent again;
+      // the others who run the department only reply.
+      allow update: if isOwner()
+        || ((covers(dept) || cashierOf(dept)) && resource.data.uid == request.auth.uid && mine() && request.resource.data.dept == dept)
+        || (covers(dept) && resource.data.t == 'rep' && request.resource.data.t == 'rep' && mine() && request.resource.data.dept == dept)
+        || (covers(dept) && onlyChanged(['reply', 'replyAt', 'replyBy']));
+      // A quick note saved by mistake can be deleted by whoever saved it, before it is written up.
+      allow delete: if isOwner() || (resource.data.t == 'quick' && resource.data.uid == request.auth.uid);
     }
 
-    // Photos attached to notes (stored small, inside the database).
+    // Photos and voice notes attached to notes (stored small, inside the database).
     match /depts/{dept}/photos/{id} {
-      allow read: if isMgmt() || isHeadOf(dept);
-      allow create: if (isHeadOf(dept) || isOwner())
-        && request.resource.data.uid == request.auth.uid && smallFile();
+      allow read: if covers(dept) || cashierOf(dept) || isProcurement() || sees(dept);
+      allow create: if (covers(dept) || cashierOf(dept)) && mine() && smallFile();
       allow delete: if isOwner();
     }
-
-    // Voice notes attached to notes (stored small, inside the database; up to about a minute).
     match /depts/{dept}/voice/{id} {
-      allow read: if isMgmt() || isHeadOf(dept);
-      allow create: if (isHeadOf(dept) || isOwner())
-        && request.resource.data.uid == request.auth.uid && smallFile();
+      allow read: if covers(dept) || cashierOf(dept) || isProcurement() || sees(dept);
+      allow create: if (covers(dept) || cashierOf(dept)) && mine() && smallFile();
       allow delete: if isOwner();
     }
 
-    // Money: cashier shift reports (t "cash") and purchases with an outside bill (t "buy").
-    // Read by the department's head and cashiers, the accountant and management. Nobody else.
+    // Cashier daily reports (t "cash"), one per shift. The department's team, the branch manager,
+    // the accountant and management read them. The manager confirms (signs); the accountant checks;
+    // whoever sent one can cancel it until it is checked.
     match /depts/{dept}/money/{id} {
-      allow read: if isMgmt() || isAccountant() || inDept(dept);
-      allow create: if (inDept(dept) || isOwner())
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.dept == dept
-        && (request.resource.data.t == 'buy' || (request.resource.data.t == 'cash' && salesDept(dept)))
-        && request.resource.data.get('chk', false) == false;
-      // The accountant and management mark a record checked.
-      // Whoever sent it can cancel it, until it has been checked.
+      allow read: if isMgmt() || isAccountant() || cashTeam(dept) || sees(dept);
+      allow create: if (cashTeam(dept) || isOwner()) && mine() && request.resource.data.dept == dept
+        && request.resource.data.t == 'cash' && salesDept(dept)
+        && request.resource.data.get('chk', false) == false && request.resource.data.get('mgr', false) == false;
       allow update: if isOwner()
         || ((isAccountant() || isMgmt()) && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
-        || (inDept(dept) && resource.data.uid == request.auth.uid && resource.data.get('chk', false) != true
+        || ((isMgmt() || branchMgr(dept) || (role() in ['supervisor', 'head'] && profile().get('dept', '') == dept))
+            && onlyChanged(['mgr', 'mgrAt', 'mgrBy', 'mgrNote']))
+        || (cashTeam(dept) && resource.data.uid == request.auth.uid && resource.data.get('chk', false) != true
             && onlyChanged(['void', 'voidAt']));
       allow delete: if isOwner();
     }
-
-    // Photos and PDFs attached to money records (bills, Foodics reports, card slips).
+    // Photos and PDFs attached to cashier reports (Foodics reports, card machine slips).
     match /depts/{dept}/mfiles/{id} {
-      allow read: if isMgmt() || isAccountant() || inDept(dept);
-      allow create: if (inDept(dept) || isOwner())
-        && request.resource.data.uid == request.auth.uid && smallFile();
+      allow read: if isMgmt() || isAccountant() || cashTeam(dept) || sees(dept);
+      allow create: if (cashTeam(dept) || isOwner()) && mine() && smallFile();
       allow delete: if isOwner();
     }
 
-    // Staff penalties. The department's head writes them; HR and management read them all.
+    // Purchases with a bill. The accountant and procurement check them.
+    match /depts/{dept}/buys/{id} {
+      allow read: if isMgmt() || isAccountant() || isProcurement() || covers(dept) || cashierOf(dept) || sees(dept);
+      allow create: if (covers(dept) || cashierOf(dept) || isProcurement()) && mine() && request.resource.data.dept == dept
+        && request.resource.data.t == 'buy' && request.resource.data.get('chk', false) == false;
+      allow update: if isOwner()
+        || ((isAccountant() || isMgmt() || isProcurement()) && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
+        || (resource.data.uid == request.auth.uid && resource.data.get('chk', false) != true && onlyChanged(['void', 'voidAt']));
+      allow delete: if isOwner();
+    }
+    match /depts/{dept}/bfiles/{id} {
+      allow read: if isMgmt() || isAccountant() || isProcurement() || covers(dept) || cashierOf(dept) || sees(dept);
+      allow create: if (covers(dept) || cashierOf(dept) || isProcurement()) && mine() && smallFile();
+      allow delete: if isOwner();
+    }
+
+    // Staff penalties (t "pen", from heads and managers) and HR decisions (t "hr", from HR).
     match /depts/{dept}/staff/{id} {
-      allow read: if isMgmt() || isHR() || isHeadOf(dept);
-      allow create: if (isHeadOf(dept) || isOwner())
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.dept == dept
-        && request.resource.data.t == 'pen'
-        && request.resource.data.get('hr', false) == false;
-      // HR and management mark a penalty as recorded.
+      allow read: if isMgmt() || isHR() || covers(dept);
+      allow create: if (covers(dept) || isHR()) && mine() && request.resource.data.dept == dept
+        && request.resource.data.t in ['pen', 'hr']
+        && (isHR() || isOwner() || (request.resource.data.t == 'pen' && request.resource.data.get('hr', false) == false));
+      // HR (and management) write their decision on a penalty.
       allow update: if isOwner() || ((isHR() || isMgmt()) && onlyChanged(['hr', 'hrAt', 'hrBy', 'hrNote']));
       allow delete: if isOwner();
+    }
+
+    // Staff drinks (Qaf: one drink a day per employee).
+    match /depts/{dept}/drinks/{id} {
+      allow read: if isMgmt() || isAccountant() || isHR() || covers(dept) || cashierOf(dept);
+      allow create: if (covers(dept) || cashierOf(dept)) && mine() && request.resource.data.dept == dept;
+      allow delete: if isOwner() || resource.data.uid == request.auth.uid;
+    }
+
+    // The accountant's reports: daily check of a branch, delivery-app checks, others.
+    match /fin/{id} {
+      allow read: if isMgmt() || isAccountant();
+      allow create: if (isAccountant() || isOwner()) && mine();
+      allow update: if isOwner() || (isAccountant() && resource.data.uid == request.auth.uid && mine());
+      allow delete: if isOwner();
+      match /files/{fid} {
+        allow read: if isMgmt() || isAccountant();
+        allow create: if (isAccountant() || isOwner()) && mine() && smallFile();
+        allow delete: if isOwner();
+      }
     }
 
     // Messages from the main user. Only the main user reads this folder; each person gets
@@ -140,12 +188,10 @@ service cloud.firestore {
         || (signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)/inbox/$(mid))
             && onlyChanged(['readBy'])
             && request.resource.data.readBy.diff(resource.data.readBy).affectedKeys().hasOnly([request.auth.uid]));
-
-      // Photos, PDFs and voice notes attached to a message.
       match /files/{fid} {
         allow read: if isOwner()
           || (signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)/inbox/$(mid)));
-        allow create: if isOwner() && request.resource.data.uid == request.auth.uid && smallFile();
+        allow create: if isOwner() && mine() && smallFile();
         allow delete: if isOwner();
       }
     }

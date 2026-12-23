@@ -283,6 +283,8 @@ details.more>.grid,details.more>.kv,details.more>.roles{padding:0 14px 14px}
 .bigbtn.pen{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}.bigbtn.pen span{color:var(--soft)}
 .hero .lbl{color:var(--soft);font-size:13px;font-weight:600}
 a.dep{display:block;text-decoration:none;color:inherit}
+.linkbtn{background:none;border:0;padding:0;color:var(--teal);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:0}
+ul.items{margin:4px 0 0;padding-inline-start:20px}
 a.dep:hover{border-color:var(--teal)}
 .send2{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:14px}
 .send2 .btn{flex:1 1 220px;min-height:52px;font-size:18px}
@@ -291,6 +293,52 @@ a.dep:hover{border-color:var(--teal)}
 @media (max-width:600px){.bigbtn b{font-size:19px}.bigbtn span{font-size:13px}.sec{padding:16px}}
 /* on phones the menu shows the logo; the bar keeps room for the page title */
 @media (max-width:480px){body:not(.nonav) header.appbar .logo{display:none}}
+
+/* ---------- quick-note button, branch report, print ---------- */
+#fab{position:fixed;z-index:25;inset-inline-end:max(16px,env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;
+  background:#e8a33c;color:#1d1300;text-decoration:none;border-radius:99px;padding:0 20px 0 14px;min-height:56px;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+#fab b{font-size:28px;line-height:1}#fab .lbl{color:inherit;font-size:16px;margin:0}
+.checks{display:grid;gap:8px}
+details.see{grid-column:1/-1;border:1px solid var(--line);border-radius:12px;padding:8px 12px}details.see summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center;gap:8px}details.see .checks{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));margin-top:8px}
+.checks label{display:flex;gap:10px;align-items:center;margin:0;font-weight:500;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer}
+.checks input{width:22px;height:22px;min-height:0;flex:none}
+.itemrow{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr) minmax(0,1.3fr) auto;gap:8px;align-items:end;margin-bottom:8px}
+.itemrow button{min-height:48px}
+.dr{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:16px}
+.dr h2{font-size:20px;margin-bottom:2px}.dr .sub2{color:var(--soft);font-size:14px;margin-bottom:12px}
+.dr h3{font-size:16px;margin:18px 0 8px;padding-bottom:6px;border-bottom:2px solid var(--ink)}
+.dtbl{width:100%;border-collapse:collapse;font-size:14px}
+.dtbl th,.dtbl td{border:1px solid var(--line);padding:7px 9px;text-align:start;vertical-align:top}
+.dtbl th{background:var(--tint);font-size:12.5px;font-weight:700}
+.dtbl td.n{direction:ltr;text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dtbl tr.tot td{font-weight:800;background:var(--tint)}
+.dtbl tr.grand td{font-size:15.5px;font-weight:800;background:var(--tint)}
+.rlist{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.rl{padding:9px 12px;border-top:1px solid var(--line)}.rl:first-child{border-top:0}
+.rlh{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:13.5px;color:var(--soft)}.rlh b{color:var(--ink)}
+.rlb{margin-top:3px;font-size:14.5px;line-height:1.5;overflow-wrap:anywhere}.rls{margin-top:3px;font-size:13.5px;color:var(--ok)}
+.rlh .st{flex:none;font-size:12.5px;font-weight:700;border-radius:99px;padding:2px 9px;background:var(--tint)}
+.rlh .st.open{background:#fbe3dc;color:#8a2a12}.rlh .st.ok{background:#dff1e7;color:#1d5c3c}.rlh .st.wait{background:#fdf0d5;color:#6b4a00}
+.rlh .amt{flex:none;direction:ltr;font-variant-numeric:tabular-nums}
+@media print{.rl{break-inside:avoid}}
+.dwrap{overflow-x:auto}
+.signs{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px}
+.signs div{border:1px dashed var(--line);border-radius:12px;padding:10px 12px;font-size:14px}
+.bcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:12px;margin-bottom:18px}
+.bcard{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;cursor:pointer;text-align:start;font:inherit;width:100%}
+.bcard:hover{border-color:var(--teal)}
+.bcard h3{font-size:18px;margin-bottom:8px}
+.bcard .row2{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:14.5px}
+.bcard .row2 b{direction:ltr;font-variant-numeric:tabular-nums}
+.solved{background:var(--tint);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+@media print{
+  @page{margin:12mm}
+  header.appbar,#side,#scrim,#fab,.demo,#demoIntro,#note,#installBox,#pushBox,.noprint,.send,.send2{display:none!important}
+  body,body:not(.nonav){padding:0!important;background:#fff!important;color:#000!important}
+  main{padding:0!important;max-width:none!important}
+  .dr{border:0;padding:0;break-inside:auto}.dr h3{break-after:avoid}.dtbl tr{break-inside:avoid}
+  .en,.ar,.sep{color:inherit!important}
+}
 </style>
 </head>
 <body class="nonav">
@@ -378,6 +426,7 @@ a.dep:hover{border-color:var(--teal)}
   <div class="sec qcard">
     <h2>ملاحظة سريعة <span class="en">Quick note</span></h2>
     <p>وقت الزحمة: صوّر وسجّل صوتك الآن، واكتب التفاصيل بعد الزحمة من الصفحة الرئيسية · Rush time: take a photo and record your voice now, then write the details after the rush, from Home.</p>
+    <div><label for="q_dept">القسم · Department</label><select id="q_dept"></select></div>
     <label class="qbtn" for="q_photo">صوّر · Take a photo</label>
     <input id="q_photo" class="vh" type="file" accept="image/*" capture="environment">
     <div class="thumbs" id="q_thumbs"></div>
@@ -447,8 +496,8 @@ a.dep:hover{border-color:var(--teal)}
 <section class="view" id="v-cash" hidden>
   <form id="fc" novalidate>
     <div class="sec">
-      <h2>تقرير الكاشير <span class="en">Cash report</span></h2>
-      <p>مثل ملخص المبيعات في التقرير الورقي. يرسله كل كاشير في نهاية ورديته · Like the sales summary on the paper Daily Report. Each cashier sends one at the end of their shift.</p>
+      <h2>التقرير اليومي للكاشير <span class="en">Cashier daily report</span></h2>
+      <p>نفس التقرير الورقي: المبيعات والعمليات والملاحظات. يرسله كل كاشير في نهاية ورديته، ويؤكده المشرف أو مدير الفرع · The paper Daily Report: sales, operations and notes. Each cashier sends one at the end of their shift; the supervisor or branch manager confirms it.</p>
       <div class="grid">
         <div><label for="c_dept">الفرع · Branch</label><select id="c_dept"></select></div>
         <div><label for="c_date">التاريخ · Date</label><input id="c_date" type="date"></div>
@@ -457,7 +506,7 @@ a.dep:hover{border-color:var(--teal)}
       </div>
     </div>
     <div class="sec">
-      <h2>ملخص المبيعات <span class="en">Sales summary</span></h2>
+      <h2>1. ملخص المبيعات <span class="en">Sales summary</span></h2>
       <p>الإجماليات والفرق تُحسب تلقائياً · Totals and the difference add up by themselves.</p>
       <h4 class="sub">(أ) الكاش · (A) Cash</h4>
       <div class="grid sm"><div><label for="c_cash">الكاش في الدرج · Cash in the till</label><input id="c_cash" type="number" inputmode="decimal" min="0" step="0.01"></div></div>
@@ -489,6 +538,30 @@ a.dep:hover{border-color:var(--teal)}
       <div id="c_reasonBox"><label for="c_mnote">سبب الفرق · Reason for the difference</label><textarea id="c_mnote" placeholder="الفرق يجب أن يكون صفراً أو مشروحاً هنا · The difference must be 0 or explained here"></textarea></div>
     </div>
     <div class="sec">
+      <h2>2. العمليات والخدمة <span class="en">Operations and service</span></h2>
+      <div class="grid sm">
+        <div><label for="c_cancel">طلبات ملغاة · Cancelled orders</label><input id="c_cancel" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div><label for="c_return">طلبات مرتجعة · Returned orders</label><input id="c_return" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div><label for="c_wait">قائمة الانتظار (عدد) · Waiting list (no.)</label><input id="c_wait" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div><label for="c_waitmin">متوسط الانتظار (دقيقة) · Avg. waiting time (min)</label><input id="c_waitmin" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div><label for="c_peak">ساعة الذروة · Peak hour</label><input id="c_peak" placeholder="9–10 pm"></div>
+        <div><label for="c_compl">شكاوى الضيوف · Guest complaints</label><input id="c_compl" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div><label for="c_praise">إشادات الضيوف · Guest compliments</label><input id="c_praise" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div><label for="c_errors">أخطاء الطلبات · Order errors</label><input id="c_errors" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div><label for="c_delays">تأخير المطبخ · Kitchen delays</label><input id="c_delays" type="number" inputmode="numeric" min="0" step="1"></div>
+      </div>
+      <div class="grid" style="margin-top:12px">
+        <div><label for="c_86">قائمة 86 (غير متوفر) · 86 list (unavailable)</label><textarea id="c_86"></textarea></div>
+        <div><label for="c_lost">المفقودات · Lost and found</label><textarea id="c_lost"></textarea></div>
+        <div><label for="c_maint">الصيانة · Maintenance issues</label><textarea id="c_maint"></textarea></div>
+        <div><label for="c_acc">حوادث وإصابات · Accidents and incidents</label><textarea id="c_acc"></textarea></div>
+      </div>
+    </div>
+    <div class="sec">
+      <h2>3. ملاحظات التشغيل <span class="en">Operational notes</span></h2>
+      <textarea id="c_opnotes" aria-label="ملاحظات التشغيل · Operational notes"></textarea>
+    </div>
+    <div class="sec">
       <h2>المرفقات <span class="en">Attachments</span></h2>
       <p>صورة تقرير فودكس أو إيصال جهاز الشبكة، صورة أو PDF · The Foodics report or the card machine slip, as a photo or a PDF.</p>
       <label class="qbtn" for="c_files">+ صورة أو PDF · + Add a photo or PDF</label>
@@ -497,7 +570,7 @@ a.dep:hover{border-color:var(--teal)}
       <div class="thumbs" id="c_flist"></div>
       <div style="margin-top:12px"><label for="c_notes">ملاحظات (اختياري) · Notes (optional)</label><textarea id="c_notes"></textarea></div>
     </div>
-    <div class="send"><button class="btn" type="submit" id="cBtn">إرسال تقرير الكاشير · Send cash report</button><span class="msg" id="cMsg" role="status"></span></div>
+    <div class="send"><button class="btn" type="submit" id="cBtn">إرسال التقرير · Send report</button><span class="msg" id="cMsg" role="status"></span></div>
   </form>
 </section>
 
@@ -505,20 +578,23 @@ a.dep:hover{border-color:var(--teal)}
   <form id="fb" novalidate>
     <div class="sec">
       <h2>مشتريات <span class="en">Purchase</span></h2>
-      <p>أي شيء اشتريته من خارج الموردين بفاتورة: صوّر الفاتورة واكتب المبلغ بالضبط · Anything bought outside the usual suppliers: take a photo of the bill and write the exact amount.</p>
+      <p>أي شراء بفاتورة: صوّر الفاتورة واكتب المبلغ بالضبط · Any purchase with a bill: take a photo of the bill and write the exact total.</p>
       <div class="grid">
         <div><label for="b_dept">القسم · Department</label><select id="b_dept"></select></div>
         <div><label for="b_date">التاريخ · Date</label><input id="b_date" type="date"></div>
+        <div><label for="b_for">اشتريت من أجل · Bought for</label><select id="b_for"></select></div>
       </div>
     </div>
     <div class="sec">
-      <label class="qbtn" for="b_files">صوّر الفاتورة (مطلوب) · Photo of the bill (required)</label>
+      <label class="qbtn" for="b_files">صوّر الفاتورة أو أرفق PDF (مطلوب) · Photo or PDF of the bill (required)</label>
       <input id="b_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple>
       <p class="msg" id="b_fMsg" role="status"></p>
       <div class="thumbs" id="b_flist"></div>
-      <div class="grid" style="margin-top:12px">
-        <div><label for="b_what">ماذا اشتريت؟ · What did you buy?</label><input id="b_what" placeholder="مثال: ليمون 5 كجم · e.g. lemons 5 kg"></div>
-        <div><label for="b_amount">المبلغ بالضبط (ريال) · Exact amount (SAR)</label><input id="b_amount" type="number" inputmode="decimal" min="0" step="0.01"></div>
+      <h4 class="sub">ماذا اشتريت؟ صنف في كل سطر · What did you buy? One item per line</h4>
+      <div id="b_items"></div>
+      <button type="button" class="btn ghost small" id="b_add">+ صنف · Add an item</button>
+      <div class="grid" style="margin-top:14px">
+        <div><label for="b_amount">المجموع بالضبط كما في الفاتورة (ريال) · Exact total on the bill (SAR)</label><input id="b_amount" type="number" inputmode="decimal" min="0" step="0.01"></div>
         <div><label for="b_shop">من أين؟ · Shop</label><input id="b_shop" placeholder="اختياري · optional"></div>
         <div><label for="b_paid">طريقة الدفع · Paid with</label><select id="b_paid"></select></div>
       </div>
@@ -537,14 +613,14 @@ a.dep:hover{border-color:var(--teal)}
         <div><label for="p_dept">القسم · Department</label><select id="p_dept"></select></div>
         <div><label for="p_date">التاريخ · Date</label><input id="p_date" type="date"></div>
         <div><label for="p_emp">اسم الموظف · Employee's name</label><input id="p_emp" list="empList" autocomplete="off"></div>
-        <div><label for="p_type">الجزاء · Penalty</label><select id="p_type"></select></div>
+        <div><label for="p_type">الجزاء أو القرار · Penalty or decision</label><select id="p_type"></select></div>
         <div id="p_amountBox" hidden><label for="p_amount">مبلغ الخصم (ريال) · Deduction (SAR)</label><input id="p_amount" type="number" inputmode="decimal" min="0" step="0.01"></div>
         <div id="p_daysBox" hidden><label for="p_days">أيام الإيقاف · Days of suspension</label><input id="p_days" type="number" inputmode="numeric" min="1" step="1"></div>
       </div>
       <div style="margin-top:12px"><label for="p_what">ماذا حدث؟ · What happened?</label><textarea id="p_what"></textarea></div>
       <datalist id="empList"></datalist>
     </div>
-    <div class="send"><button class="btn" type="submit" id="pBtn">إرسال الجزاء · Send penalty</button><span class="msg" id="pMsg" role="status"></span></div>
+    <div class="send"><button class="btn" type="submit" id="pBtn">حفظ وإرسال · Save and send</button><span class="msg" id="pMsg" role="status"></span></div>
   </form>
 </section>
 
@@ -557,7 +633,7 @@ a.dep:hover{border-color:var(--teal)}
         <div><label for="r_dept">القسم · Department</label><select id="r_dept"></select></div>
         <div><label for="r_date">التاريخ · Date</label><input id="r_date" type="date"></div>
       </div>
-      <p class="hint" data-svc>المبيعات والكاش تُرسل في تقرير الكاشير · Sales and cash go in the cash report.</p>
+
       <label class="check"><input type="checkbox" id="r_none"><span>✓ لا توجد مشاكل اليوم <span class="en">· No problems today</span></span></label>
     </div>
     <div class="sec">
@@ -566,10 +642,10 @@ a.dep:hover{border-color:var(--teal)}
         <div data-svc><label for="r_wait">قائمة الانتظار (عدد) · Waiting list (no.)</label><input id="r_wait" type="number" inputmode="numeric" min="0" step="1"></div>
         <div data-svc><label for="r_waitmin">متوسط الانتظار (دقيقة) · Avg. waiting time (min)</label><input id="r_waitmin" type="number" inputmode="numeric" min="0" step="1"></div>
         <div data-svc><label for="r_peak">ساعة الذروة · Peak hour</label><input id="r_peak" placeholder="9–10 pm"></div>
-        <div><label for="r_cancel">طلبات ملغاة · Cancelled orders</label><input id="r_cancel" type="number" inputmode="numeric" min="0" step="1"></div>
-        <div><label for="r_return">طلبات مرتجعة · Returned orders</label><input id="r_return" type="number" inputmode="numeric" min="0" step="1"></div>
-        <div><label for="r_errors">أخطاء الطلبات · Order errors</label><input id="r_errors" type="number" inputmode="numeric" min="0" step="1"></div>
-        <div><label for="r_delays">تأخير المطبخ · Kitchen delays</label><input id="r_delays" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div data-ord><label for="r_cancel">طلبات ملغاة · Cancelled orders</label><input id="r_cancel" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div data-ord><label for="r_return">طلبات مرتجعة · Returned orders</label><input id="r_return" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div data-ord><label for="r_errors">أخطاء الطلبات · Order errors</label><input id="r_errors" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div data-ord><label for="r_delays">تأخير المطبخ · Kitchen delays</label><input id="r_delays" type="number" inputmode="numeric" min="0" step="1"></div>
         <div data-svc><label for="r_compl">شكاوى الضيوف · Guest complaints</label><input id="r_compl" type="number" inputmode="numeric" min="0" step="1"></div>
         <div data-svc><label for="r_praise">إشادات الضيوف · Guest compliments</label><input id="r_praise" type="number" inputmode="numeric" min="0" step="1"></div>
       </div>
@@ -592,7 +668,13 @@ a.dep:hover{border-color:var(--teal)}
       <div class="grid">
         <div><label for="r_low">أصناف قاربت على النفاد · Items running low</label><textarea id="r_low" placeholder="مثال: سلمون 2 كجم · e.g. salmon 2 kg"></textarea></div>
         <div><label for="r_notes">ملاحظات عامة · General notes</label><textarea id="r_notes"></textarea></div>
+        <div><label for="r_train">احتياج تدريب · Training needs</label><textarea id="r_train" placeholder="من يحتاج تدريباً وعلى ماذا؟ · Who needs training, on what?"></textarea></div>
       </div>
+    </div>
+    <div class="sec" data-kit>
+      <h2>سلامة الغذاء <span class="en">Food safety</span></h2>
+      <p>الفحوصات اليومية في المطبخ · The kitchen's daily checks.</p>
+      <div class="checks" id="r_fs"></div>
     </div>
     <div class="send"><button class="btn" type="submit" id="rBtn">إرسال التقرير · Send report</button><span class="msg" id="rMsg" role="status"></span></div>
   </form>
@@ -601,20 +683,19 @@ a.dep:hover{border-color:var(--teal)}
 <section class="view" id="v-mine" hidden>
   <h3 class="h" id="mineTitle">كل ما أرسله قسمك <span class="en">Everything your department sent</span></h3>
   <p class="muted" id="mineHint"></p>
+  <div class="bar"><div class="wide"><div class="chips" id="mineCats" role="group" aria-label="الفئة · Category"></div></div>
+    <div id="mineDeptBox"><label for="mineDept">القسم · Department</label><select id="mineDept"></select></div></div>
   <div id="mList"></div>
 </section>
 
 <section class="view" id="v-today" hidden>
-  <div class="bar"><div><label for="tDate">اليوم · Day</label><input id="tDate" type="date"></div></div>
-  <div class="figs" id="tFigs"></div>
-  <h3 class="h">المالية لهذا اليوم <span class="en">Money for this day</span></h3>
-  <div class="depts" id="tMoney"></div>
-  <h3 class="h">من أرسل تقرير نهاية اليوم؟ <span class="en">Who sent the end-of-day report</span></h3>
-  <div class="depts" id="tDepts"></div>
-  <h3 class="h">ملاحظات هذا اليوم <span class="en">Notes for this day</span></h3>
-  <div id="tInc"></div>
-  <h3 class="h">تقارير نهاية اليوم <span class="en">End-of-day reports</span></h3>
-  <div id="tRep"></div>
+  <div class="chips noprint" id="tBranches" role="group" aria-label="الفرع · Branch"></div>
+  <div class="bar noprint">
+    <div><label for="tDate">اليوم · Day</label><input id="tDate" type="date"></div>
+    <div><button class="btn ghost" type="button" id="tPrint">حفظ PDF أو طباعة · Save as PDF or print</button></div>
+  </div>
+  <p class="hint noprint" id="tOld" hidden>جاري تحميل الأيام الأقدم… · Loading older days…</p>
+  <div id="tBody"></div>
 </section>
 
 <section class="view" id="v-notes" hidden>
@@ -627,6 +708,7 @@ a.dep:hover{border-color:var(--teal)}
       </div>
     </div>
     <div><label for="nKind">النوع · Type</label><select id="nKind"></select></div>
+    <div><label for="nBranch">الفرع · Branch</label><select id="nBranch"></select></div>
     <div><label for="nDept">القسم · Department</label><select id="nDept"></select></div>
     <div><label for="nFrom">من · From</label><input id="nFrom" type="date"></div>
     <div><label for="nTo">إلى · To</label><input id="nTo" type="date"></div>
@@ -646,15 +728,18 @@ a.dep:hover{border-color:var(--teal)}
     </div>
     <div><label for="fFrom">من · From</label><input id="fFrom" type="date"></div>
     <div><label for="fTo">إلى · To</label><input id="fTo" type="date"></div>
-    <div><label for="fDept">القسم · Department</label><select id="fDept"></select></div>
   </div>
+  <div class="chips" id="fBranches" role="group" aria-label="الفرع · Branch"></div>
   <p class="hint" id="fWin" hidden>التطبيق يعرض آخر 45 يوماً · The app shows the last 45 days.</p>
   <div class="figs" id="fFigs"></div>
-  <h3 class="h">حسب اليوم والقسم <span class="en">By day and department</span></h3>
+  <h3 class="h" id="fTableH">حسب اليوم <span class="en">By day</span></h3>
   <div class="tablewrap" id="fTable"></div>
-  <h3 class="h">التقارير والفواتير <span class="en">Reports and bills</span></h3>
+  <h3 class="h" id="fRepH">تقارير المحاسب <span class="en">Accountant reports</span></h3>
+  <a class="btn ghost small" href="#accrep" id="fNewRep">+ تقرير جديد · New report</a>
+  <div id="fRep"></div>
+  <h3 class="h">للمراجعة <span class="en">To check</span></h3>
   <div class="bar">
-    <div><label for="fType">النوع · Type</label><select id="fType"><option value="">الكل · All</option><option value="cash">تقارير الكاشير · Cash reports</option><option value="buy">المشتريات · Purchases</option></select></div>
+    <div><label for="fType">النوع · Type</label><select id="fType"><option value="">الكل · All</option><option value="cash">تقارير الكاشير · Cashier reports</option><option value="buy">المشتريات · Purchases</option></select></div>
     <div><label class="check" style="margin:0"><input type="checkbox" id="fOnly" checked><span>بانتظار المراجعة فقط · Not checked yet only</span></label></div>
   </div>
   <div id="fList"></div>
@@ -682,6 +767,115 @@ a.dep:hover{border-color:var(--teal)}
   <h3 class="h">كل الجزاءات <span class="en">All penalties</span></h3>
   <div id="penList"></div>
   <button class="btn ghost" id="pCsv" type="button">تنزيل الفترة لـ Excel · Download for Excel</button>
+</section>
+
+<section class="view" id="v-buys" hidden>
+  <div class="bar">
+    <div class="wide"><span class="lbl" id="bLbl">الفترة · Period</span><div class="chips" id="bChips" role="group" aria-labelledby="bLbl"><button type="button" class="chip" data-p="0" aria-pressed="false">اليوم · Today</button><button type="button" class="chip" data-p="1" aria-pressed="false">أمس · Yesterday</button><button type="button" class="chip" data-p="7" aria-pressed="true">7 أيام · 7 days</button><button type="button" class="chip" data-p="30" aria-pressed="false">30 يوم · 30 days</button></div></div>
+    <div><label for="bFrom">من · From</label><input id="bFrom" type="date"></div>
+    <div><label for="bTo">إلى · To</label><input id="bTo" type="date"></div>
+    <div><label for="bBranch">الفرع · Branch</label><select id="bBranch"></select></div>
+    <div><label for="bDeptF">القسم · Department</label><select id="bDeptF"></select></div>
+    <div><label for="bForF">من أجل · Bought for</label><select id="bForF"></select></div>
+  </div>
+  <div class="figs" id="bFigs"></div>
+  <h3 class="h">الفواتير في اليوم <span class="en">Bills per day</span></h3>
+  <div class="tablewrap" id="bTable"></div>
+  <h3 class="h">كل الفواتير <span class="en">All bills</span></h3>
+  <div id="bList"></div>
+  <button class="btn ghost" id="bCsv" type="button">تنزيل الفترة لـ Excel · Download for Excel</button>
+</section>
+
+<section class="view" id="v-drinks" hidden>
+  <div class="bar">
+    <div class="wide"><span class="lbl" id="dLbl">الفترة · Period</span><div class="chips" id="dChips" role="group" aria-labelledby="dLbl"><button type="button" class="chip" data-p="0" aria-pressed="false">اليوم · Today</button><button type="button" class="chip" data-p="7" aria-pressed="true">7 أيام · 7 days</button><button type="button" class="chip" data-p="m0" aria-pressed="false">هذا الشهر · This month</button><button type="button" class="chip" data-p="m1" aria-pressed="false">الشهر الماضي · Last month</button></div></div>
+    <div><label for="dFrom">من · From</label><input id="dFrom" type="date"></div>
+    <div><label for="dTo">إلى · To</label><input id="dTo" type="date"></div>
+  </div>
+  <a class="btn" href="#drink" id="dLog"><span class="ar">+ مشروب موظف</span><span class="en">+ Log a staff drink</span></a>
+  <div class="figs" id="dFigs"></div>
+  <h3 class="h">حسب الموظف <span class="en">By employee</span></h3>
+  <div class="tablewrap" id="dTable"></div>
+  <h3 class="h">كل المشروبات <span class="en">Every drink</span></h3>
+  <div id="dList"></div>
+  <button class="btn ghost" id="dCsv" type="button">تنزيل الفترة لـ Excel · Download for Excel</button>
+</section>
+
+<section class="view" id="v-drink" hidden>
+  <form id="fd" novalidate>
+    <div class="sec">
+      <h2>مشروب موظف <span class="en">Staff drink</span></h2>
+      <p>لكل موظف مشروب واحد في اليوم · Each employee gets one drink a day.</p>
+      <div class="grid">
+        <div><label for="d_dept">القسم · Department</label><select id="d_dept"></select></div>
+        <div><label for="d_date">التاريخ · Date</label><input id="d_date" type="date"></div>
+        <div><label for="d_emp">اسم الموظف · Employee's name</label><input id="d_emp" list="empList2" autocomplete="off"></div>
+        <div><label for="d_drink">المشروب · Drink</label><input id="d_drink" list="drinkList" autocomplete="off"></div>
+        <div><label for="d_price">السعر (ريال) · Price (SAR)</label><input id="d_price" type="number" inputmode="decimal" min="0" step="0.01"></div>
+      </div>
+      <p class="hint" id="d_warn"></p>
+      <datalist id="empList2"></datalist><datalist id="drinkList"></datalist>
+      <div class="send2"><button class="btn" type="submit" id="dBtn">حفظ · Save</button><span class="msg" id="dMsg" role="status"></span></div>
+    </div>
+  </form>
+  <h3 class="h" id="dTodayH">مشروبات اليوم <span class="en">Today's drinks</span></h3>
+  <div id="dToday"></div>
+</section>
+
+<section class="view" id="v-accrep" hidden>
+  <form id="fa2" novalidate>
+    <div class="sec">
+      <h2>تقرير المحاسب <span class="en">Accountant report</span></h2>
+      <div class="grid">
+        <div><label for="x_type">نوع التقرير · Report type</label><select id="x_type"></select></div>
+        <div><label for="x_branch">الفرع · Branch</label><select id="x_branch"></select></div>
+        <div data-x="day other"><label for="x_date">التاريخ · Date</label><input id="x_date" type="date"></div>
+        <div data-x="apps"><label for="x_app">التطبيق · App</label><select id="x_app"></select></div>
+        <div data-x="apps"><label for="x_from">من · From</label><input id="x_from" type="date"></div>
+        <div data-x="apps"><label for="x_to">إلى · To</label><input id="x_to" type="date"></div>
+        <div data-x="other" class="wide"><label for="x_title">العنوان · Title</label><input id="x_title"></div>
+      </div>
+    </div>
+    <div class="sec" data-x="day">
+      <h2>مطابقة اليوم <span class="en">Daily check</span></h2>
+      <p class="hint" id="x_auto"></p>
+      <div class="grid sm">
+        <div><label for="x_foodics">صافي المبيعات في فودكس · Net sales per Foodics</label><input id="x_foodics" type="number" inputmode="decimal" min="0" step="0.01"></div>
+        <div><label for="x_orders">عدد الطلبات في فودكس · Orders per Foodics</label><input id="x_orders" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div><label for="x_cash">الكاش المودع في البنك · Cash deposited in the bank</label><input id="x_cash" type="number" inputmode="decimal" min="0" step="0.01"></div>
+        <div><label for="x_card">الشبكة المستلمة في البنك · Card money received in the bank</label><input id="x_card" type="number" inputmode="decimal" min="0" step="0.01"></div>
+        <div><label for="x_apps">التطبيقات · Delivery apps</label><input id="x_apps" type="number" inputmode="decimal" min="0" step="0.01"></div>
+        <div><label for="x_bills">الفواتير المطابقة (ريال) · Bills checked (SAR)</label><input id="x_bills" type="number" inputmode="decimal" min="0" step="0.01"></div>
+      </div>
+      <div class="calc">الفرق عن فودكس · Difference vs Foodics<output id="x_diff">—</output></div>
+    </div>
+    <div class="sec" data-x="apps">
+      <h2>مطابقة التطبيق <span class="en">Delivery app check</span></h2>
+      <div class="grid sm">
+        <div><label for="x_ford">الطلبات في فودكس · Orders per Foodics</label><input id="x_ford" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div><label for="x_aord">الطلبات في كشف التطبيق · Orders per the app's statement</label><input id="x_aord" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div><label for="x_fsales">المبيعات في فودكس · Sales per Foodics</label><input id="x_fsales" type="number" inputmode="decimal" min="0" step="0.01"></div>
+        <div><label for="x_asales">المبيعات في كشف التطبيق · Sales per the app's statement</label><input id="x_asales" type="number" inputmode="decimal" min="0" step="0.01"></div>
+        <div><label for="x_comm">عمولة التطبيق · App commission</label><input id="x_comm" type="number" inputmode="decimal" min="0" step="0.01"></div>
+        <div><label for="x_paid">المبلغ المستلم · Amount received</label><input id="x_paid" type="number" inputmode="decimal" min="0" step="0.01"></div>
+      </div>
+    </div>
+    <div class="sec" data-x="day apps">
+      <h2>طلبات خاطئة أو ناقصة <span class="en">Mistaken or missing orders</span></h2>
+      <div class="grid sm">
+        <div><label for="x_mn">العدد · Number</label><input id="x_mn" type="number" inputmode="numeric" min="0" step="1"></div>
+        <div><label for="x_mv">القيمة (ريال) · Value (SAR)</label><input id="x_mv" type="number" inputmode="decimal" min="0" step="0.01"></div>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="grid"><div><label for="x_status">النتيجة · Result</label><select id="x_status"></select></div></div>
+      <div style="margin-top:12px"><label for="x_note">الملاحظات · Notes</label><textarea id="x_note" rows="4"></textarea></div>
+      <div style="margin-top:12px"><label class="qbtn" for="x_files">+ صورة أو PDF · + Photo or PDF</label>
+      <input id="x_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple>
+      <p class="msg" id="x_fMsg" role="status"></p><div class="thumbs" id="x_flist"></div></div>
+    </div>
+    <div class="send"><button class="btn" type="submit" id="xBtn">إرسال التقرير · Send report</button><span class="msg" id="xMsg" role="status"></span></div>
+  </form>
 </section>
 
 <section class="view" id="v-messages" hidden>
@@ -767,6 +961,7 @@ a.dep:hover{border-color:var(--teal)}
 </section>
 </main>
 
+<a id="fab" href="#quick" hidden><b>+</b><span class="lbl">ملاحظة سريعة · Quick note</span></a>
 <div id="lightbox" hidden><button class="btn small" type="button" id="lbClose">إغلاق · Close</button><img id="lbImg" alt="صورة · Photo"></div>
 
 <script src="vendor/firebase-app-compat.js"></script>
