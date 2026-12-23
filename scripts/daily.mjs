@@ -16,11 +16,14 @@ export const DEPTS = [
   { id: 'kj-a', ar: 'كنزو جدة — السكن', en: 'Kenzo Jeddah accommodation', b: 'jeddah', sales: false },
   { id: 'qaf', ar: 'قاف الطائف — المقهى', en: 'Qaf Taif café', b: 'qaf', sales: true },
   { id: 'qaf-a', ar: 'قاف — السكن', en: 'Qaf accommodation', b: 'qaf', sales: false },
-  { id: 'ck', ar: 'المطبخ المركزي', en: 'Main kitchen', b: 'hq', sales: false },
-  { id: 'wh', ar: 'المستودع', en: 'Warehouse', b: 'hq', sales: false }
+  { id: 'ck', ar: 'المطبخ المركزي', en: 'Main kitchen', b: 'ck', sales: false },
+  { id: 'wh', ar: 'المستودع', en: 'Warehouse', b: 'wh', sales: false }
 ];
-// who runs a department and sends its end-of-day report
-const LEADS = ['head', 'headchef', 'supervisor'];
+// who sends a department's end-of-day report: the branch manager, officer and supervisor for every department
+// of their branch, the warehouse officer for the warehouse, and the roles of the earlier version for their department
+const BR_ROLES = ['brmgr', 'brhead', 'brsup'], LEGACY = ['head', 'headchef', 'supervisor'];
+const deptsOf = u => BR_ROLES.includes(u.role) && u.branch ? DEPTS.filter(d => d.b === u.branch).map(d => d.id)
+  : u.role === 'whead' ? ['wh'] : LEGACY.includes(u.role) && u.dept ? [u.dept] : [];
 const KIND = {
   wrong: ['طبق خطأ', 'wrong plate'], mod: ['طلب خاص لم يُنفّذ', 'request not followed'], missing: ['صنف ناقص', 'missing item'],
   quality: ['مشكلة جودة', 'quality problem'], foreign: ['جسم غريب', 'foreign object'], late: ['تأخير', 'late order'],
@@ -118,7 +121,7 @@ export function buildSummary(all, users, D) {
   const st = stats(day), pv = stats(before);
   const avg = v => v / 6;
   // every department that has someone running it and no cashier report sends an end-of-day report
-  const heads = [...new Set(users.filter(u => LEADS.includes(u.role) && u.dept && !dept(u.dept).sales).map(u => u.dept))];
+  const heads = [...new Set(users.flatMap(deptsOf).filter(d => !dept(d).sales))];
   const sent = new Set(st.rep.map(r => r.dept));
   const missing = heads.filter(d => !sent.has(d));
   const tone = (bad, good) => bad ? 'bad' : good ? 'good' : '';
@@ -162,7 +165,7 @@ export function buildSummary(all, users, D) {
   st.rep.filter(r => r.sales && num(r.sales.diff) && !String(r.sales.note || '').trim()).forEach(r => follow.push({ ar: `فرق ${sar(r.sales.diff)} ريال بدون سبب — ${dept(r.dept).ar}`, en: `Variance of ${sar(r.sales.diff)} SAR with no reason — ${dept(r.dept).en}` }));
   st.cash.filter(c => num(c.diff) && !String(c.note || '').trim()).forEach(c => follow.push({ ar: `فرق ${sar(c.diff)} ريال بدون سبب — ${dept(c.dept).ar} (${c.cashier || c.byName || ''})`, en: `Difference of ${sar(c.diff)} SAR with no reason — ${dept(c.dept).en} (${c.cashier || c.byName || ''})` }));
   // departments with a cashier (or a head of service) are expected to send at least one cash report a day
-  const cashDepts = [...new Set(users.filter(u => (u.role === 'cashier' || LEADS.includes(u.role)) && u.dept && dept(u.dept).sales).map(u => u.dept))];
+  const cashDepts = [...new Set([...users.filter(u => u.role === 'cashier' && u.dept).map(u => u.dept), ...users.flatMap(deptsOf)].filter(d => dept(d).sales))];
   const noCash = cashDepts.filter(d => !st.cash.some(c => c.dept === d) && !st.rep.some(r => r.dept === d && r.sales));
   if (noCash.length) follow.push({ ar: 'لا يوجد تقرير كاشير: ' + noCash.map(d => dept(d).ar).join('، '), en: 'No cash report from: ' + noCash.map(d => dept(d).en).join(', ') });
   const unconf = st.cash.filter(c => !c.mgr);
@@ -271,28 +274,25 @@ async function main() {
 
   if (mode === 'remind') {
     const D = businessDay();
-    const heads = users.filter(u => LEADS.includes(u.role) && u.dept);
     let sent = 0;
-    // cashiers: one reminder per department with sales that has no cash report yet today
+    // day closings: the cashiers of a sales department that has none yet today
     for (const d of [...new Set(users.filter(u => u.role === 'cashier' && u.dept).map(u => u.dept))]) {
       const cash = (await db.collection(`depts/${d}/money`).where('date', '==', D).get()).docs.map(x => x.data()).filter(x => x.t === 'cash' && !x.void);
       if (cash.length) continue;
       sent += await notify(users.filter(u => u.role === 'cashier' && u.dept === d), 'تذكير · Reminder',
-        'لم يُرسل تقرير الكاشير اليوم بعد · Today\'s cash report hasn\'t been sent yet.', '#cash');
+        'لم يُرسل تقفيل اليوم بعد · Today\'s closing hasn\'t been sent yet.', '#cash');
     }
-    for (const d of [...new Set(heads.map(h => h.dept))]) {
-      // sales departments send the cashier's daily report instead, so only quick notes are reminded there
-      const reported = dept(d).sales || (await db.doc(`depts/${d}/notes/r_${D}`).get()).exists;
-      // quick notes (photo and voice saved in rush time) that still need their details
-      const quick = (await db.collection(`depts/${d}/notes`).where('t', '==', 'quick').get()).size;
-      if (reported && !quick) continue;
-      const q = quick === 1 ? '1 quick note' : `${quick} quick notes`;
-      const body = !reported && quick
-        ? `لم يُرسل تقرير نهاية اليوم، وملاحظات سريعة لم تكتمل: ${quick} · The end-of-day report isn't sent yet, and ${q} still need details.`
-        : !reported
-          ? 'لم يُرسل تقرير نهاية اليوم لقسمك بعد · Your department\'s end-of-day report hasn\'t been sent yet.'
-          : `ملاحظات سريعة لم تكتمل: ${quick} · ${q} still need details.`;
-      sent += await notify(heads.filter(h => h.dept === d), 'تذكير · Reminder', body, quick ? '#home' : '#report');
+    // end-of-day reports, to the people who send them for that department
+    for (const d of [...new Set(users.flatMap(deptsOf))].filter(d => !dept(d).sales)) {
+      if ((await db.doc(`depts/${d}/notes/r_${D}`).get()).exists) continue;
+      sent += await notify(users.filter(u => deptsOf(u).includes(d)), 'تذكير · Reminder',
+        `لم يُرسل تقرير نهاية اليوم لـ ${dept(d).ar} · ${dept(d).en}: the end-of-day report hasn't been sent yet.`, '#report');
+    }
+    // quick notes (photo and voice saved in rush time) that still need their details: to whoever saved them
+    const quick = {};
+    for (const d of DEPTS) (await db.collection(`depts/${d.id}/notes`).where('t', '==', 'quick').get()).docs.forEach(x => { const u = x.data().uid; quick[u] = (quick[u] || 0) + 1; });
+    for (const [uid, n] of Object.entries(quick)) {
+      sent += await notify(users.filter(u => u.id === uid), 'تذكير · Reminder', `ملاحظات سريعة لم تكتمل: ${n} · ${n === 1 ? '1 quick note still needs' : n + ' quick notes still need'} details.`, '#home');
     }
     console.log('Reminders sent:', sent);
     return;

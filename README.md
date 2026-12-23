@@ -15,28 +15,31 @@ An installable web app that collects every operation in one place for Kenzo (Tai
 
 Branches and departments:
 - **Kenzo Taif, Kenzo Makkah, Kenzo Jeddah**: kitchen, service (with the cashiers) and accommodation each. Each branch has its own bank account and Foodics account.
-- **Qaf Taif**: the café (one supervisor, several cashiers, its own bank and Foodics account) and its accommodation.
-- **Main kitchen and warehouse**: shared by all branches. The warehouse sends every bill with its amount.
+- **Qaf Taif**: the café (several cashiers, its own bank and Foodics account) and its accommodation.
+- **Main kitchen** and **Warehouse**: each is a branch of its own, shared by all branches.
 
-Who sees what (the main user chooses each person's role, department or branch in **Team**):
-- **Cashier** (a service department or Qaf): sends the cashier daily report after every shift and purchases.
-- **Supervisor / head chef / head of department**: their department's notes, reports, purchases and penalties. A supervisor confirms (signs) the cashier reports.
-- **Branch manager**: everything in his branch, including the branch daily report and the cashier reports, which he confirms.
-- **Executive chef**: every kitchen.
-- **Operations manager, CEO**: everything, read and reply.
-- **Accountant**: the money only: cashier reports, purchases and bills of every branch, the finance page per branch, and his own reports (daily check of a branch against Foodics and the bank, delivery-app checks). Marks each one checked.
-- **Procurement officer**: every purchase and bill, and the notes (to see what runs out).
-- **HR**: penalties and decisions of every department, records each of her decisions, and Qaf staff drinks.
-- **Main user** (the email in the rules): everything, sets the team, sends messages, and can give anyone extra departments to read in **Team → Can also read** (notes, reports and purchases; never penalties).
-- Whoever logged a note marks it solved, with what was done, the root cause and how to stop it happening again. Others only reply.
+Roles (the main user sets each person's role and branch in **Team**):
+- **CEO, operations manager**: every note and report.
+- **Branch manager, branch officer, branch supervisor**: send for every department of their branch: notes, day closings, end-of-day reports, purchases, penalties.
+- **Cashier**: the day closing after every shift, notes, purchases. **Order captain**: notes and quick notes.
+- **Warehouse officer**: warehouse bills, the end-of-day report, notes. **Procurement officer**: opens on New bill; sees every bill; weekly suppliers PDF.
+- **Accountant**: every closing and bill, the finance page, his own reports. **HR**: penalties and decisions.
+
+Privacy: **each person sees only what they sent.** The CEO, the operations manager and the main user see everything; the accountant also sees closings and bills, procurement the bills, HR the penalties. To let anyone else see a branch or departments in full, open **Team → Notes and reports** under that person. Penalties stay with management and HR.
+
+On any note or report, whoever reads it can open **Details** to:
+- ask the sender (it goes to the sender's Messages; the answer comes back),
+- forward it to someone else to ask about it, with or without the sender's name (management),
+- star it into **Important ★**.
+The sender can add a note later without changing the report. Repeated notes (same branch and type, same plate, staff member or a similar description) are marked "Repeated ×N", and a cashier's repeated shortages "Shortage ×N this month".
 
 ## Money · المال
-- **Cashier daily report** (التقرير اليومي للكاشير): the paper Daily Report in the app: 1. sales (cash A, Mada, Visa, Mastercard B, the delivery apps C, net sales per Foodics, orders); 2. operations and service (86 list, cancelled and returned orders, lost and found, maintenance, waiting list and time, peak hour, complaints, compliments, order errors, kitchen delays, accidents); 3. operational notes. One per cashier per shift; the supervisor or branch manager confirms it, the accountant checks it.
-- **Branch daily report** (التقرير اليومي): management and branch managers open **Daily report**, choose a branch and a day, and read it laid out like the paper form, with the other departments' end-of-day reports, notes, purchases, drinks and decisions. **Save as PDF or print** gives the paper copy.
-- **Purchase** (مشتريات): what it was bought for (kitchen, service, maintenance, café, accommodation, warehouse, other), each item on its own line, the exact total, how it was paid, and the bill (required).
-- **Finance**: per branch, per day: Foodics against actual, the difference, orders, average check, bills. The accountant's reports are listed under it.
+- **Day closing** (تقفيل اليوم): the paper Daily Report in the app, sent by the cashier, the branch officer, supervisor or manager after every shift: 1. sales (cash A, Mada, Visa, Mastercard B, the delivery apps C, net sales per Foodics, orders); 2. operations and service (13 lines); 3. operational notes. Management (or a branch manager given that branch) confirms it, the accountant checks it. Each closing has a **PDF** button; Finance downloads all closings of a period as one PDF for the accounting program, and lists **shortages by cashier**.
+- **Daily report** (management): one branch and one day, laid out like the paper form, or **Week**: sales by day, closings, shortages, notes by type, repeated notes, purchases by supplier, waste. **Download PDF** for either.
+- **Purchase**: supplier name, exact amount, how it was paid, and the bill (camera, photo or PDF) are required; the items are optional. **Purchases → Suppliers report PDF** for any period.
+- **Logos**: in **Team**, the main user uploads the logo of each payment method and delivery app once; until then a plain icon shows. Amounts show the Saudi riyal sign.
+- **Speak to write**: beside the main text boxes, the phone writes what you say (Arabic or English). It uses the phone's own speech recognition (on iPhone, Siri & Dictation must be on) and doesn't run during a voice recording.
 - **Qaf staff drinks**: one free drink a day per employee: name, drink, price. A second drink is flagged. Weekly and monthly totals per employee, downloadable for Excel.
-- Whoever sent a cashier report or purchase can cancel it until the accountant has checked it.
 
 ## Quick notes in rush time · ملاحظة سريعة وقت الزحمة
 - Anyone who logs notes taps the orange **Quick note** button (on every page that isn't a form), takes a photo and records up to a minute of voice, and saves. It takes a few seconds.
@@ -77,7 +80,7 @@ The values in steps 5 and 6 are not secret; the rules protect the data.
 
 ## Data
 - Each department's notes are in `depts/<department>/notes`, photos (shrunk to about 200 KB) in `depts/<department>/photos`, voice notes (up to about a minute) in `depts/<department>/voice`.
-- Cashier reports are in `depts/<department>/money` (files in `mfiles`), purchases in `depts/<department>/buys` (bills in `bfiles`; older purchases stay in `money`), penalties and HR decisions in `depts/<department>/staff`, Qaf staff drinks in `depts/qaf/drinks`, the accountant's reports in `fin`.
+- Day closings are in `depts/<department>/money` (files in `mfiles`), purchases in `depts/<department>/buys` (bills in `bfiles`; older purchases stay in `money`), penalties and HR decisions in `depts/<department>/staff`, Qaf staff drinks in `depts/qaf/drinks`, the accountant's reports in `fin`, the logos in `config/logos`. Questions, answers and forwarded items go to each person's `users/<uid>/inbox`.
 - Messages are in `messages` (read only by the main user), with each person's copy in `users/<person>/inbox` and attachments in `messages/<message>/files`. People are in `users`, morning summaries in `summaries`.
 - The app keeps the last 7 days live and reads older days only when someone picks an older period (up to 100 days back), so the free plan's daily reads last.
 - Departments: `kt-k`, `kt-s`, `kt-a` Kenzo Taif kitchen, service, accommodation; `km-k`, `km-s`, `km-a` Makkah; `kj-k`, `kj-s`, `kj-a` Jeddah; `qaf`, `qaf-a` Qaf café and accommodation; `ck` main kitchen; `wh` warehouse. To open a new branch, add it to `BRANCHES` and `DEPTS` near the top of `web/app.js`, to `DEPTS` in `scripts/daily.mjs`, and to `branchOf`, `kitchen` and `salesDept` in `firebase/firestore.rules` (then paste the rules in Firebase again).
