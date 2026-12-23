@@ -52,7 +52,7 @@ export const businessDay = (now = new Date()) => { const s = ymd(now); return ho
 
 function latestReports(reps) {
   const m = new Map();
-  reps.forEach(r => { const k = r.dept + '|' + r.date, o = m.get(k); if (!o || r.at > o.at) m.set(k, r); });
+  reps.forEach(r => { const k = r.dept + '|' + r.date + '|' + (r.uid || ''), o = m.get(k); if (!o || r.at > o.at) m.set(k, r); });
   return [...m.values()];
 }
 function maxCount(inc, rep, test, key) {
@@ -291,6 +291,17 @@ async function main() {
       sent += await notify(to, 'رسالة جديدة من الإدارة · New message from management', text, '#messages');
       await m.ref.update({ pushed: true });
     }
+    // questions about a report, answers and forwarded items of the last hours: tell each person once
+    const HEAD = { ask: 'سؤال عن تقرير أرسلته · A question about something you sent', reply: 'وصلك جواب · You have an answer', fwd: 'محوّلة إليك للاستفسار · Forwarded to you' };
+    for (const u of users.filter(u => (u.tokens || []).length && !['pending', 'off'].includes(u.role))) {
+      const box = await db.collection(`users/${u.id}/inbox`).where('at', '>', Date.now() - 6 * 36e5).get();
+      for (const m of box.docs) {
+        const v = m.data();
+        if (!HEAD[v.kind] || v.read || v.pushed) continue;
+        sent += await notify([u], HEAD[v.kind], `${v.fromName || ''}: ${String(v.text || '').slice(0, 120)}`, '#messages');
+        await m.ref.update({ pushed: true });
+      }
+    }
     console.log('Message notifications sent:', sent);
     return;
   }
@@ -307,7 +318,7 @@ async function main() {
     }
     // end-of-day reports, to the people who send them for that department
     for (const d of [...new Set(users.flatMap(deptsOf))].filter(d => !dept(d).sales)) {
-      if ((await db.doc(`depts/${d}/notes/r_${D}`).get()).exists) continue;
+      if ((await db.collection(`depts/${d}/notes`).where('date', '==', D).get()).docs.some(x => x.data().t === 'rep')) continue;
       sent += await notify(users.filter(u => deptsOf(u).includes(d)), 'تذكير · Reminder',
         `لم يُرسل تقرير نهاية اليوم لـ ${dept(d).ar} · ${dept(d).en}: the end-of-day report hasn't been sent yet.`, '#report');
     }

@@ -75,8 +75,10 @@ service cloud.firestore {
       return isMgmt() || (sees(d) && c in ['notes', 'money', 'buys'])
         || (isAccountant() && c in ['money', 'buys']) || (isProcurement() && c == 'buys') || (isHR() && c == 'staff');
     }
-    function own() { return signedIn() && resource.data.uid == request.auth.uid; }
-    function author() { return resource.data.uid == request.auth.uid; }
+    // Someone whose access is on. A person who is turned off loses everything, also what they sent themselves.
+    function active() { return isOwner() || (hasProfile() && !(role() in ['pending', 'off'])); }
+    function own() { return active() && resource.data.uid == request.auth.uid; }
+    function author() { return active() && resource.data.uid == request.auth.uid; }
     function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     function mine() { return request.resource.data.uid == request.auth.uid; }
     function smallFile() { return request.resource.data.data is string && request.resource.data.data.size() < 900000; }
@@ -90,6 +92,8 @@ service cloud.firestore {
         && request.resource.data.get('askers', []).hasAll(resource.data.get('askers', []))
         && request.resource.data.get('askers', []).size() <= resource.data.get('askers', []).size() + 1;
     }
+    // Questions, answers, added notes and the star stay as they are when the sender writes something up.
+    function keepsTalk() { return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['talk', 'talkAt', 'askers', 'adds', 'addsAt', 'star', 'starAt', 'starBy', 'reply', 'replyAt', 'replyBy']); }
     function starSet() { return onlyChanged(['star', 'starAt', 'starBy']); }
     // The sender adds a note later; the report itself does not change.
     function addNote() {
@@ -98,12 +102,12 @@ service cloud.firestore {
     }
     // Someone management forwarded this item to, to ask about it.
     function forwardedTo(c, id) {
-      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)/inbox/$('f-' + c + '-' + id));
+      return active() && exists(/databases/$(database)/documents/users/$(request.auth.uid)/inbox/$('f-' + c + '-' + id));
     }
 
     function itemPath(r) { return /databases/$(database)/documents/depts/$(r.d)/$(r.c)/$(r.id); }
     function msgBase() {
-      return signedIn() && request.resource.data.from == request.auth.uid && request.resource.data.ref is map
+      return active() && request.resource.data.from == request.auth.uid && request.resource.data.ref is map
         && request.resource.data.ref.c in ['notes', 'money', 'buys', 'staff']
         && request.resource.data.text is string && request.resource.data.text.size() < 3000;
     }
@@ -137,14 +141,14 @@ service cloud.firestore {
         && ((request.resource.data.role == 'pending' && request.resource.data.dept == '') || isOwner());
       allow update: if isOwner()
         || (signedIn() && request.auth.uid == uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'tokens']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tokens']));
       allow delete: if isOwner();
 
       // Each person's inbox: messages from the main user, questions about what they sent, answers, forwarded items.
       match /inbox/{mid} {
-        allow read: if signedIn() && (request.auth.uid == uid || isOwner());
+        allow read: if isOwner() || (request.auth.uid == uid && active());
         allow create: if (isOwner() && request.resource.data.mid == mid) || askOk(uid) || replyOk(uid) || fwdOk(mid);
-        allow update: if signedIn() && ((request.auth.uid == uid && onlyChanged(['read', 'readAt', 'answers']))
+        allow update: if active() && ((request.auth.uid == uid && onlyChanged(['read', 'readAt', 'answers']))
           || (resource.data.get('kind', '') == 'fwd' && fwdOk(mid)));
         allow delete: if isOwner();
       }
@@ -153,10 +157,14 @@ service cloud.firestore {
     match /depts/{dept}/notes/{id} {
       allow read: if isMgmt() || sees(dept) || own();
       allow create: if sendsTo(dept) && mine() && request.resource.data.dept == dept;
-      // Whoever sent it writes it up, marks it solved, adds notes and answers questions; an end-of-day report can be sent again.
+      // Whoever sent it writes up a quick note, sends their own end-of-day report again, marks a note solved,
+      // adds notes and answers questions. A sent note cannot be rewritten, and nobody replaces a colleague's report.
       allow update: if isOwner()
-        || (author() && mine() && request.resource.data.dept == dept)
-        || (sendsTo(dept) && resource.data.t == 'rep' && request.resource.data.t == 'rep' && mine() && request.resource.data.dept == dept)
+        || (author() && mine() && request.resource.data.dept == dept && keepsTalk()
+            && ((resource.data.t == 'quick' && request.resource.data.t == 'inc')
+              || (resource.data.t == 'rep' && request.resource.data.t == 'rep' && request.resource.data.date == resource.data.date)))
+        || (author() && onlyChanged(['status', 'solution', 'cause', 'prevent', 'doneAt', 'doneBy']))
+        || (author() && (addNote() || talkAdd()))
         || ((isMgmt() || sees(dept)) && (talkAdd() || starSet() || onlyChanged(['reply', 'replyAt', 'replyBy'])))
         || (forwardedTo('notes', id) && talkAdd());
       // A quick note saved by mistake can be deleted by whoever saved it, before it is written up.

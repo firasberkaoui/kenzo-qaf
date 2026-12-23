@@ -7,7 +7,10 @@ const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-const bizDate=()=>{const d=new Date();if(d.getHours()<5)d.setDate(d.getDate()-1);return ymd(d)};
+/* the company's clock is Saudi time (UTC+3, no summer time), wherever the phone is; the working day ends at 5 in the morning */
+const ksa=ms=>new Date(ms+3*36e5);
+const ksaDay=ms=>ksa(ms).toISOString().slice(0,10);
+const bizDate=()=>ksaDay(Date.now()-5*36e5);
 const parseD=s=>{const p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2])};
 const addDays=(s,n)=>{const d=parseD(s);d.setDate(d.getDate()+n);return ymd(d)};
 const daysBetween=(a,b)=>{const p=s=>{const x=s.split('-').map(Number);return Date.UTC(x[0],x[1]-1,x[2])};return Math.round((p(b)-p(a))/864e5)+1};
@@ -15,7 +18,7 @@ const num=v=>{if(v===''||v==null)return null;const n=parseFloat(v);return isFini
 const sar=n=>n==null?'—':(Math.round(n*100)/100).toLocaleString('en-US',{maximumFractionDigits:2});
 const pctf=(a,b)=>b?a/b*100:null;
 const pfmt=p=>p==null?'—':(Math.round(p*10)/10)+'%';
-const fmtTime=ms=>ms?new Date(ms).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
+const fmtTime=ms=>ms?ksa(ms).toISOString().slice(11,16):'';
 const sum=(a,f)=>a.reduce((t,x)=>t+(num(f(x))||0),0);
 const val=id=>$(id).value.trim();
 const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -496,7 +499,7 @@ const ROLE_L={owner:['المستخدم الرئيسي','Main user'],ceo:['الم
   execchef:['الشيف التنفيذي (قديم)','Executive chef (old)'],headchef:['رئيس الطهاة (قديم)','Head chef (old)'],supervisor:['المشرف (قديم)','Supervisor (old)'],head:['رئيس قسم (قديم)','Head of department (old)'],
   pending:['بانتظار الموافقة','Waiting'],off:['موقوف','Access off']};
 const isAcc=()=>role==='accountant',isHR=()=>role==='hr';
-const fmtDay=ms=>ms?ymd(new Date(ms))+' '+fmtTime(ms):'';
+const fmtDay=ms=>ms?ksaDay(ms)+' '+fmtTime(ms):'';
 const sgn=n=>(n>0?'+':'')+sar(n);
 const brL=id=>{const b=BRANCHES.find(x=>x.id===id);return b?L(b.ar,b.en):id||''};
 const deptsOfBranch=b=>DEPTS.filter(d=>d.b===b).map(d=>d.id);
@@ -612,15 +615,20 @@ $('scrim').onclick=()=>setMenu(false);
 $('nav').addEventListener('click',e=>{if(e.target.closest('a'))setMenu(false)});
 addEventListener('keydown',e=>{if(e.key==='Escape')setMenu(false)});
 
-/* a list redraws when anything changes: keep what is being typed in its cards */
+/* a list redraws when anything changes: keep what is being typed, chosen or open in it */
 function keepTyping(box,html){
-  const el=$(box),kept={};let focus=null;
-  el.querySelectorAll('[data-id] input[data-keep]').forEach(i=>{const k=i.closest('[data-id]').dataset.id+'|'+i.dataset.keep;if(i.value)kept[k]=i.value;if(document.activeElement===i)focus=k});
-  el.innerHTML=html;
-  if(!Object.keys(kept).length&&!focus)return;
-  el.querySelectorAll('[data-id] input[data-keep]').forEach(i=>{const k=i.closest('[data-id]').dataset.id+'|'+i.dataset.keep;if(kept[k])i.value=kept[k];if(k===focus)i.focus()});
+  const el=$(box),kept={},opened=new Set();let focus=null,sel=null;
+  const card=n=>{const c=n.closest('[data-id]');return c&&el.contains(c)?c.dataset.id:''};
+  const key=n=>card(n)+'|'+(n.dataset.keep||n.id),fields=()=>[...el.querySelectorAll('input,textarea,select')].filter(n=>n.type!=='file'&&(n.dataset.keep||n.id));
+  const dkey=d=>card(d)+'|'+(d.querySelector('summary')||d).textContent;
+  fields().forEach(n=>{const tick=n.type==='checkbox';if(tick||n.value)kept[key(n)]=tick?n.checked:n.value;if(document.activeElement===n){focus=key(n);try{sel=[n.selectionStart,n.selectionEnd]}catch(err){}}});
+  el.querySelectorAll('details[open]').forEach(d=>opened.add(dkey(d)));
+  el.innerHTML=html;langify(el);
+  el.querySelectorAll('details').forEach(d=>{if(opened.has(dkey(d)))d.open=true});
+  fields().forEach(n=>{const k=key(n);if(k in kept){if(n.type==='checkbox')n.checked=kept[k];else n.value=kept[k]}
+    if(k===focus){n.focus({preventScroll:true});if(sel&&sel[0]!=null)try{n.setSelectionRange(sel[0],sel[1])}catch(err){}}});
 }
-document.addEventListener('click',e=>{if(e.target.closest('[data-signout]')&&auth)auth.signOut()});
+document.addEventListener('click',e=>{if(e.target.closest('[data-signout]'))signOutNow()});
 
 /* ---------- data: the last week stays live; older days are read once, when a screen needs them ----------
    Live listeners on a short window keep the free Firebase plan's daily reads low. */
@@ -771,8 +779,7 @@ $('r_fs').innerHTML=FS_CHECKS.map(c=>`<label><input type="checkbox" id="r_fs_${c
 const cPick=makePicker('c'),bPick=makePicker('b'),mPick=makePicker('m'),xPick=makePicker('x');
 const mRec=makeRecorder('m');
 function extraDefaults(){
-  const d=bizDate();
-  ['c_date','b_date','p_date','d_date','x_date'].forEach(id=>{if(!$(id).value||$(id).value<addDays(d,-1))$(id).value=d});
+  ['c_date','b_date','p_date','d_date','x_date'].forEach(freshDate);
   scopeSelect('c_dept',cashSendDepts());scopeSelect('b_dept',buySendDepts());scopeSelect('p_dept',penSendDepts());scopeSelect('d_dept',drinkSendDepts());
   /* procurement and the warehouse mostly buy stock for the warehouse */
   if(['procurement','whead','owner'].includes(role)&&!$('b_dept').dataset.set&&buySendDepts().includes('wh')){$('b_dept').value='wh';$('b_dept').dataset.set='1';if(!$('b_for').value)$('b_for').value='warehouse'}
@@ -792,6 +799,8 @@ function extraDefaults(){
 
 /* ---------- the cashier daily report: the paper Daily Report, one per shift ---------- */
 const C_OPS={l86:'c_86',cancel:'c_cancel',ret:'c_return',lost:'c_lost',maint:'c_maint',wait:'c_wait',waitmin:'c_waitmin',peak:'c_peak',compl:'c_compl',praise:'c_praise',errors:'c_errors',delays:'c_delays',acc:'c_acc'};
+/* the same thing sent twice needs a second tap */
+function sureTwice(btn){if(btn.dataset.armed==='1'){btn.dataset.armed='';return true}btn.dataset.armed='1';setTimeout(()=>{btn.dataset.armed=''},8000);return false}
 function calcCash(){
   const v={};SALES_IDS.forEach(k=>v[k]=num($('c_'+k).value));
   const any=SALES_IDS.some(k=>v[k]!=null);
@@ -814,7 +823,10 @@ $('fc').addEventListener('submit',async e=>{
   if(T.foodics==null){say('cMsg','أدخل صافي المبيعات في فودكس · Enter the net sales per Foodics',1);$('c_foodics').focus();return}
   if(num($('c_orders').value)==null){say('cMsg','أدخل عدد الطلبات من فودكس · Enter the number of orders from Foodics',1);$('c_orders').focus();return}
   if(T.diff&&Math.abs(T.diff)>=0.01&&!val('c_mnote')){say('cMsg','اكتب سبب الفرق · Explain the difference',1);$('c_mnote').focus();return}
-  const btn=$('cBtn');btn.disabled=true;say('cMsg','جاري الإرسال… · Sending…');
+  if(!dateOk('c_date','cMsg'))return;
+  const btn=$('cBtn');
+  if(allCash().some(c=>!c.void&&c.uid===fbUser.uid&&c.dept===dept&&c.date===$('c_date').value&&c.shift===$('c_shift').value)&&!sureTwice(btn)){say('cMsg','أرسلت تقفيل هذه الوردية من قبل. اضغط مرة ثانية إذا كان تقريراً إضافياً · You already sent this shift\'s closing. Tap again if this is an extra one.',1);return}
+  btn.disabled=true;say('cMsg','جاري الإرسال… · Sending…');
   try{
     const fr=await saveFiles(`depts/${dept}/mfiles`,cPick.items);
     const ops={};for(const k in C_OPS){const el=$(C_OPS[k]),v=OPS_NUM.has(k)?num(el.value):el.value.trim();if(v!==null&&v!=='')ops[k]=v}
@@ -855,7 +867,10 @@ $('fb').addEventListener('submit',async e=>{
   const items=bItems.filter(x=>String(x.n).trim()).map(x=>({n:String(x.n).trim(),q:String(x.q||'').trim(),a:num(x.a)}));
   if(!(amount>0)){say('bMsg','أدخل المجموع بالضبط · Enter the exact total',1);$('b_amount').focus();return}
   if(!$('b_paid').value){say('bMsg','اختر طريقة الدفع · Choose how it was paid',1);$('b_paid').focus();return}
-  const btn=$('bBtn');btn.disabled=true;say('bMsg','جاري الإرسال… · Sending…');
+  if(!dateOk('b_date','bMsg'))return;
+  const btn=$('bBtn');
+  if(allBuys().some(b=>!b.void&&b.date===$('b_date').value&&num(b.amount)===amount&&norm(b.shop)===norm(val('b_shop')))&&!sureTwice(btn)){say('bMsg','فاتورة بنفس المورد والمبلغ والتاريخ موجودة. اضغط مرة ثانية إذا كانت فاتورة أخرى · A bill with the same supplier, amount and date is already in. Tap again if this is another bill.',1);return}
+  btn.disabled=true;say('bMsg','جاري الإرسال… · Sending…');
   try{
     const fr=await saveFiles(`depts/${dept}/bfiles`,bPick.items);
     if(!fr.files.length){say('bMsg','لم نتمكن من حفظ صورة الفاتورة، حاول مرة ثانية · The bill photo couldn\'t be saved, try again',1);return}
@@ -875,6 +890,7 @@ $('fp').addEventListener('submit',async e=>{
   if(!fs||!fbUser)return;
   const t=$('p_type').value,dept=$('p_dept').value;
   if(!penSendDepts().includes(dept)){say('pMsg','اختر القسم · Choose the department',1);return}
+  if(!dateOk('p_date','pMsg'))return;
   if(!val('p_emp')){say('pMsg','اكتب اسم الموظف · Write the employee\'s name',1);$('p_emp').focus();return}
   if(!t){say('pMsg','اختر نوع الجزاء أو القرار · Choose the penalty or decision',1);$('p_type').focus();return}
   if(!val('p_what')){say('pMsg','اكتب ماذا حدث · Write what happened',1);$('p_what').focus();return}
@@ -906,6 +922,7 @@ $('fd').addEventListener('submit',async e=>{
   if(!fs||!fbUser)return;
   const dept=$('d_dept').value,price=num($('d_price').value);
   if(!drinkSendDepts().includes(dept)){say('dMsg','اختر القسم · Choose the department',1);return}
+  if(!dateOk('d_date','dMsg'))return;
   if(!val('d_emp')){say('dMsg','اكتب اسم الموظف · Write the employee\'s name',1);$('d_emp').focus();return}
   if(!val('d_drink')){say('dMsg','اكتب المشروب · Write the drink',1);$('d_drink').focus();return}
   if(price==null){say('dMsg','أدخل سعر المشروب · Enter the drink\'s price',1);$('d_price').focus();return}
@@ -965,6 +982,7 @@ $('fa2').addEventListener('submit',async e=>{
   const t=$('x_type').value;
   if(t==='apps'&&(!$('x_app').value||!$('x_from').value||!$('x_to').value)){say('xMsg','اختر التطبيق والفترة · Choose the app and the period',1);return}
   if(t==='other'&&!val('x_title')){say('xMsg','اكتب عنواناً · Write a title',1);$('x_title').focus();return}
+  if(t!=='apps'&&!dateOk('x_date','xMsg'))return;
   if(!$('x_status').value){say('xMsg','اختر النتيجة · Choose the result',1);$('x_status').focus();return}
   const btn=$('xBtn');btn.disabled=true;say('xMsg','جاري الإرسال… · Sending…');
   try{
@@ -1102,7 +1120,7 @@ function homeButtons(){
   return out.join('');
 }
 function renderHome(){
-  const d=bizDate(),h=new Date().getHours(),uid=fbUser&&fbUser.uid,nd=noteDepts(),un=unreadCount();
+  const d=bizDate(),h=ksa(Date.now()).getUTCHours(),uid=fbUser&&fbUser.uid,nd=noteDepts(),un=unreadCount();
   $('hDept').textContent=(BR_ROLES.includes(role)||STAFF_ROLES.includes(role)||role==='whead')&&myBranch()?brL(myBranch()):nd.length===1?deptL(nd[0]):L(`${nd.length} أقسام`,`${nd.length} departments`);
   $('hMsg').innerHTML=un?`<a class="msgbar" href="#messages">${esc(L(`رسائل وأسئلة جديدة: ${un}`,un===1?'1 new message or question':`${un} new messages and questions`))}</a>`:'';
   const notes=allItems().filter(x=>x.uid===uid),cash=allCash().filter(x=>x.date===d&&!x.void&&x.uid===uid),rd=repDepts();
@@ -1198,14 +1216,16 @@ function branchReport(b,d){
     h+=`<div class="signs">${x.cash.map(c=>`<div><b>${esc(L('الكاشير','Cashier'))}:</b> <span data-raw>${esc(c.cashier||c.byName||'')} · ${esc(fmtTime(c.at))}</span><br><b>${esc(L('المدير','Manager'))}:</b> <span data-raw>${c.mgr?'✓ '+esc(c.mgrBy||'')+' · '+esc(fmtTime(c.mgrAt)):esc(L('لم يؤكد بعد','not confirmed yet'))}</span></div>`).join('')}</div>`;
   }
   others.forEach(id=>{
-    const r=x.reps.find(v=>v.dept===id),o=r&&r.ops||{},fsx=r&&r.fs;
+    const rs=x.reps.filter(v=>v.dept===id);
     h+=`<h3>${esc(deptS(id))}</h3>`;
-    if(!r){h+=`<p class="muted">${esc(L('لم يُرسل تقرير نهاية اليوم','No end-of-day report'))}</p>`;return}
+    if(!rs.length){h+=`<p class="muted">${esc(L('لم يُرسل تقرير نهاية اليوم','No end-of-day report'))}</p>`;return}
+    rs.forEach(r=>{const o=r.ops||{},fsx=r.fs;
     const kv=[[L('أُرسل','Sent'),fmtTime(r.at)+' · '+(r.byName||'')],...OPS.filter(k=>o[k[0]]!=null&&o[k[0]]!=='').map(k=>[L(k[1],k[2]),o[k[0]]]),
       r.low&&[L('قارب على النفاد','Running low'),r.low],r.train&&[L('احتياج تدريب','Training needs'),r.train],r.notes&&[L('ملاحظات','Notes'),r.notes]].filter(Boolean);
     h+=`<div class="dwrap"><table class="dtbl"><tbody>${kv.map(([a,v])=>`<tr><td>${esc(a)}</td><td data-raw>${esc(String(v))}</td></tr>`).join('')}</tbody></table></div>`;
     if(fsx)h+=`<p class="mline">${FS_CHECKS.map(c=>`<span class="nw">${fsx[c[0]]?'✓':'✗'} ${esc(L(c[1],c[2]))}</span>`).join(' · ')}</p>`;
     if((r.waste||[]).length)h+=`<p class="mline"><b>${esc(L('الهدر','Waste'))}:</b> <span data-raw>${esc(r.waste.map(w=>`${w.item} ${w.qty??''} ${w.unit||''}${w.value!=null?' ('+sar(w.value)+' SAR)':''}`).join(' · '))}</span></p>`;
+    });
   });
   const incRows=[...x.quick,...x.inc].sort((a,c)=>(a.at||0)-(c.at||0));
   h+=`<h3>${esc(L(`الملاحظات والمشاكل (${incRows.length})`,`Notes and problems (${incRows.length})`))}</h3>`;
@@ -1703,12 +1723,12 @@ function xfoot(x,mode){
 let openRef=null;
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-open]');if(!b)return;
-  const [c,d,id]=b.dataset.open.split('|');openRef={c,d,id};
+  const [c,d,id]=b.dataset.open.split('|');openRef={c,d,id};delete itemCache[c+'/'+d+'/'+id];
   if(location.hash==='#item')route();else location.hash='#item';
 });
 function renderItem(){
   const box=$('itBody');
-  if(box.dataset.ref!==JSON.stringify(openRef)){box.dataset.ref=JSON.stringify(openRef);say('itMsg','')}
+  if(box.dataset.ref!==JSON.stringify(openRef)){box.dataset.ref=JSON.stringify(openRef);box.innerHTML='';say('itMsg','')}
   if(!openRef){box.innerHTML='<div class="empty">—</div>';return}
   const x=findItem(openRef);
   if(!x){box.innerHTML=itemCache[openRef.c+'/'+openRef.d+'/'+openRef.id]===false?`<div class="empty">${esc(L('لا يمكن فتح هذا العنصر','This item cannot be opened'))}</div>`:'<div class="empty">… جاري التحميل · Loading…</div>';return}
@@ -1731,9 +1751,9 @@ function renderItem(){
       <label for="itQ">${esc(L('سؤالك','Your question'))}</label><textarea id="itQ" rows="3"></textarea>${dictRow('itQ')}
       <button class="btn" type="button" data-itdo="fwd">${esc(L('تحويل','Forward'))}</button></details>`;
   }
-  box.innerHTML=`<p><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a></p>${card}${addsHTML(x)}
+  keepTyping('itBody',`<p><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a></p>${card}${addsHTML(x)}
     <div class="sec"><h3>${esc(L('الأسئلة والأجوبة','Questions and answers'))}</h3>${t.length?talkHTML(x,true):`<p class="muted">${esc(L('لا توجد أسئلة بعد','No questions yet'))}</p>`}</div>
-    ${act}`;
+    ${act}`);
 }
 const snapLines=x=>{
   const o=[];const P=(a,e,v)=>{if(v!=null&&v!=='')o.push([L(a,e),String(v)])};
@@ -1768,7 +1788,8 @@ async function itemDo(kind){
       await ref.update({talk:FV.arrayUnion(Object.assign({k:'fwd',text:L(`حُوّلت إلى ${users[to]&&users[to].name||''}: `,`Forwarded to ${users[to]&&users[to].name||''}: `)+q},me1)),talkAt:now});
       await inbox(to,{kind:'fwd',to,text:q,snap},'f-'+r.c+'-'+r.id);
       msg(L('حُوّلت ✓ يصلك رده في رسائلك','Forwarded ✓ Their answer comes to your messages'))}
-    render();
+    ['itAsk','itAns','itAdd','itQ'].forEach((id,n)=>{if($(id)&&['ask','ans','add','fwd'][n]===kind)$(id).value=''});
+    delete itemCache[r.c+'/'+r.d+'/'+r.id];render();
   }catch(err){msg(errText(err),1)}
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-itdo]');if(!b)return;b.disabled=true;itemDo(b.dataset.itdo).finally(()=>{b.disabled=false})});
@@ -1801,7 +1822,7 @@ document.addEventListener('click',async e=>{
     await fs.doc(`depts/${r.d}/${r.c}/${r.id}`).update({talk:FV.arrayUnion({k:'fans',text:t,by:fbUser.uid,byName:myName(),at:now}),talkAt:now});
     await fs.collection(`users/${m.from}/inbox`).doc().set({kind:'reply',from:fbUser.uid,fromName:myName(),ref:r,text:t,title:(m.snap&&m.snap.title)||'',at:now,read:false});
     await fs.doc(`users/${fbUser.uid}/inbox/${m.id}`).update({answers:FV.arrayUnion({text:t,at:now})}).catch(()=>{});
-    out.textContent=L('أُرسل ✓','Sent ✓');
+    const ta=$('fa_'+m.id);if(ta)ta.value='';note(L('أُرسل ✓','Sent ✓'),1);
   }catch(err){out.textContent=errText(err)}finally{b.disabled=false}
 });
 
@@ -1849,10 +1870,18 @@ function scopeSelect(id,list){
   el.value=want;el.disabled=list.length<2;
   const box=el.closest('div');if(box)box.hidden=list.length<2&&!!list.length;
 }
+/* The date on a form: today, unless the person picked another one today or is still filling in yesterday's.
+   An empty form never keeps yesterday's date, and nothing can be dated in the future. */
+const FORM_DATES={i_date:['i_detail','i_item'],r_date:['r_notes','r_low','r_train'],c_date:['c_cash','c_mada','c_visa','c_mc','c_kapp','c_hunger','c_jahez','c_toyou','c_keeta','c_chefz','c_foodics'],b_date:['b_shop','b_amount'],p_date:['p_emp','p_what'],d_date:['d_emp','d_drink'],x_date:['x_foodics','x_note']};
+Object.keys(FORM_DATES).forEach(id=>$(id).addEventListener('change',()=>{$(id).dataset.picked=bizDate()}));
+function freshDate(id){
+  const el=$(id),d=bizDate(),v=el.value;el.max=d;
+  if(!v||v>d||(el.dataset.picked!==d&&(v<addDays(d,-1)||(v<d&&FORM_DATES[id].every(f=>!val(f))))))el.value=d;
+}
+function dateOk(id,msg){if($(id).value<=bizDate())return true;say(msg,'التاريخ في المستقبل، اختر اليوم أو يوماً قبله · The date is in the future; choose today or an earlier day',1);$(id).focus();return false}
 function setFormDefaults(){
-  const d=bizDate();
-  if(!editing&&(!$('i_date').value||$('i_date').value<addDays(d,-1)))$('i_date').value=d;
-  if(!$('r_date').value||$('r_date').value<addDays(d,-1))$('r_date').value=d;
+  if(!editing)freshDate('i_date');
+  freshDate('r_date');
   scopeSelect('i_dept',noteDepts());scopeSelect('r_dept',repDepts());scopeSelect('q_dept',noteDepts());
   if(editing){$('i_dept').value=editing.dept;$('i_dept').disabled=true}
   drawKinds($('i_dept').value);toggleSales();
@@ -1869,6 +1898,7 @@ $('fi').addEventListener('submit',async e=>{
   if(iRec.busy()){say('iMsg','أوقف التسجيل أولاً · Stop the recording first',1);return}
   const ed=editing,dept=ed?ed.dept:$('i_dept').value;
   if(!noteDepts().includes(dept)){say('iMsg','اختر القسم · Choose the department',1);return}
+  if(!dateOk('i_date','iMsg'))return;
   const btn=$('iBtn');btn.disabled=true;say('iMsg','جاري الإرسال… · Sending…');
   try{
     const ids=[];let lost=0,queued=false;
@@ -1888,7 +1918,7 @@ $('fi').addEventListener('submit',async e=>{
     if(shown('i_reason'))doc.reason=val('i_reason');
     if(shown('i_appr'))doc.appr=val('i_appr');
     if(shown('i_value'))doc.value=num($('i_value').value);
-    if(await save(ed?fs.doc(`depts/${dept}/notes/${ed.id}`):fs.collection(`depts/${dept}/notes`).doc(),doc)==='queued')queued=true;
+    if(await save(ed?fs.doc(`depts/${dept}/notes/${ed.id}`):fs.collection(`depts/${dept}/notes`).doc(),doc,ed?{mergeFields:Object.keys(doc)}:undefined)==='queued')queued=true;
     ['i_item','i_order','i_table','i_asked','i_sent','i_staff','i_detail','i_value','i_appr'].forEach(id=>$(id).value='');
     ['i_ch','i_src','i_action','i_reason'].forEach(id=>$(id).value='');$('i_urg').value='med';$('i_allergy').checked=false;
     document.querySelectorAll('input[name=i_kind]').forEach(r=>r.checked=false);markTiles('i_kinds');showGroups();
@@ -1904,16 +1934,18 @@ $('fr').addEventListener('submit',async e=>{
   if(!fs||!fbUser)return;
   const dept=$('r_dept').value,date=$('r_date').value||bizDate();
   if(!repDepts().includes(dept)){say('rMsg','اختر القسم · Choose the department',1);return}
+  if(!dateOk('r_date','rMsg'))return;
   const btn=$('rBtn');btn.disabled=true;say('rMsg','جاري الإرسال… · Sending…');
   try{
-    const id='r_'+date,had=rows('notes').some(x=>x.id===id&&x.dept===dept);
+    /* each person has their own report for a department and day: sending again updates theirs, never a colleague's */
+    const old=rows('notes').find(x=>x.t==='rep'&&x.dept===dept&&x.date===date&&x.uid===fbUser.uid),had=!!old,id=old?old.id:`r_${date}_${fbUser.uid}`;
     const ops={};
     for(const k in OPS_ID){const el=$(OPS_ID[k]);if(el.closest('[hidden]'))continue;const v=OPS_NUM.has(k)?num(el.value):el.value.trim();if(v!==null&&v!=='')ops[k]=v}
     const doc={t:'rep',date,at:Date.now(),dept,uid:fbUser.uid,byName:myName(),none:$('r_none').checked,ops,
       waste:rDraft.waste.filter(w=>String(w.item||'').trim()).map(w=>({item:String(w.item).trim(),qty:num(w.qty),unit:w.unit,reason:w.reason,value:num(w.value)})),
       low:val('r_low'),notes:val('r_notes'),train:val('r_train')};
     if(deptOf(dept).cat==='kitchen')doc.fs=Object.fromEntries(FS_CHECKS.map(c=>[c[0],$('r_fs_'+c[0]).checked]));
-    const r=await save(fs.doc(`depts/${dept}/notes/${id}`),doc);
+    const r=await save(fs.doc(`depts/${dept}/notes/${id}`),doc,{mergeFields:Object.keys(doc)});
     rDraft={waste:[]};drawRows();
     document.querySelectorAll('#fr input:not([type=checkbox]):not([type=date]),#fr textarea').forEach(el=>{if(!el.dataset.k)el.value=''});
     $('r_none').checked=false;FS_CHECKS.forEach(c=>$('r_fs_'+c[0]).checked=false);$('r_prefill').textContent='';saveDraft();
@@ -1948,7 +1980,6 @@ function incCard(i,mode){
       <div><label>لمنع تكراره · To stop it happening again</label><input data-prev data-keep="prev"></div>
       <div><button class="btn small" type="button" data-solve>✓ تم الحل · Mark solved</button></div></div></details>`;
   }else foot+=`<div class="wait">${esc(L('ينتظر الحل من '+(i.byName||'صاحب الملاحظة'),'Waiting for '+(i.byName||'the person who logged it')+' to solve it'))}</div>`;
-  if(false)foot+='<div class="resolve"><input aria-label="رد · Reply" placeholder="ردك أو تعليماتك · Your reply or instructions" data-reply data-keep="reply"><button class="btn ghost small" type="button" data-replyb>إرسال الرد · Send reply</button></div>';
   return `<article class="iss ${isUrgent(i)?'high':i.urg==='med'?'med':''} ${i.status==='done'?'done':''}" data-dept="${esc(dept)}" data-id="${esc(i.id||'')}">
     <div class="top">${tags.join('')}</div>
     <div class="meta">${esc(deptL(i.dept))} · ${esc(i.date)} ${esc(fmtTime(i.at))}${i.byName?' · '+esc(i.byName):''}${i.writtenAt?' · '+esc(L('كُتبت '+fmtTime(i.writtenAt),'written '+fmtTime(i.writtenAt))):''}</div>
@@ -1979,7 +2010,7 @@ function repCard(r,mode){
 }
 
 /* ---------- numbers ---------- */
-function latestReps(reps){const m=new Map();reps.forEach(r=>{const k=r.dept+'|'+r.date,o=m.get(k);if(!o||r.at>o.at)m.set(k,r)});return [...m.values()]}
+function latestReps(reps){const m=new Map();reps.forEach(r=>{const k=r.dept+'|'+r.date+'|'+(r.uid||''),o=m.get(k);if(!o||r.at>o.at)m.set(k,r)});return [...m.values()]}
 const salesOf=r=>{const s=r.sales||{};return num(s.foodics)!=null?num(s.foodics):num(s.total)};
 function maxCount(inc,rep,kindTest,opKey){
   const m=new Map();
@@ -2118,7 +2149,7 @@ function renderAnalysis(){
   $('aItems').innerHTML=bars(itemsRows);
   $('aMix').innerHTML=bars(PAY.map(p=>({k:p[0],label:L(p[1],p[2]),n:st.sd.reduce((t,r)=>t+(r.mix[p[0]]||0),0)})),n=>sar(n)+' SAR');
   $('aGuest').innerHTML=bars([{k:'praise',label:'إشادات · Compliments',n:st.praise},{k:'compl',label:'شكاوى · Complaints',n:st.compl}],null,k=>k==='compl');
-  $('aComply').innerHTML=hd.length?hd.map(dp=>{const n=st.rep.filter(r=>r.dept===dp).length,p=pctf(n,days);return `<div class="br${p<90?' hot':''}"><span>${esc(dname(dp))}</span><span class="bt"><i style="width:${Math.min(100,p).toFixed(1)}%"></i></span><b>${n}/${days} · ${pfmt(p)}</b></div>`}).join(''):'<p class="muted">لم ينضم رؤساء الأقسام بعد · No heads have joined yet</p>';
+  $('aComply').innerHTML=hd.length?hd.map(dp=>{const n=new Set(st.rep.filter(r=>r.dept===dp).map(r=>r.date)).size,p=pctf(n,days);return `<div class="br${p<90?' hot':''}"><span>${esc(dname(dp))}</span><span class="bt"><i style="width:${Math.min(100,p).toFixed(1)}%"></i></span><b>${n}/${days} · ${pfmt(p)}</b></div>`}).join(''):'<p class="muted">لم ينضم رؤساء الأقسام بعد · No heads have joined yet</p>';
   const n=Math.min(days,62),start=addDays(to,-(n-1)),pts=[];
   for(let i=0;i<n;i++){const d=addDays(start,i);pts.push([d,st.inc.filter(x=>x.date===d).length])}
   const max=Math.max(1,...pts.map(p=>p[1]));
@@ -2279,12 +2310,19 @@ $('a_forgot').onclick=async()=>{
   const email=val('a_email');if(!email){say('a_msg','اكتب إيميلك أولاً · Enter your email first',1);$('a_email').focus();return}
   try{await auth.sendPasswordResetEmail(email);say('a_msg','أرسلنا رابط تغيير كلمة المرور إلى إيميلك · We sent a password reset link to your email')}catch(err){say('a_msg',authErr(err&&err.code),1)}
 };
-$('outBtn').onclick=()=>{if(auth)auth.signOut()};
+/* on a shared phone, notifications follow whoever is signed in */
+async function signOutNow(){
+  if(!auth)return;
+  let t='';pushFor='';try{t=localStorage.getItem('kq-push')||'';localStorage.removeItem('kq-push-uid')}catch(err){}
+  if(t&&fbUser)await Promise.race([fs.doc('users/'+fbUser.uid).update({tokens:FV.arrayRemove(t)}).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);
+  auth.signOut();
+}
+$('outBtn').onclick=signOutNow;
 $('sendVerify').onclick=async()=>{try{await fbUser.sendEmailVerification();say('vMsg','أرسلنا رابط التأكيد، افتحه ثم ارجع هنا · We sent the link; open it, then come back here')}catch(err){say('vMsg',authErr(err&&err.code),1)}};
 $('iVerified').onclick=async()=>{
   try{await fbUser.reload();fbUser=auth.currentUser;await fbUser.getIdToken(true)}catch(err){}
   if(!fbUser.emailVerified){say('vMsg','لم يتم التأكيد بعد · Not confirmed yet',1);return}
-  try{await fs.doc('users/'+fbUser.uid).update({role:'owner'});say('vMsg','تم ✓ · Done')}
+  try{await claimOwner(fbUser);say('vMsg','تم ✓ · Done')}
   catch(err){say('vMsg','تم تأكيد إيميلك. انتظر موافقة الإدارة · Your email is confirmed. Wait for management to approve you.')}
 };
 
@@ -2292,7 +2330,7 @@ $('iVerified').onclick=async()=>{
 let installEvt=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;updateBoxes()});
 addEventListener('appinstalled',()=>{installEvt=null;updateBoxes()});
-const pushOn=()=>{try{return !!localStorage.getItem('kq-push')&&window.Notification&&Notification.permission==='granted'}catch(err){return false}};
+const pushOn=()=>{try{return !!localStorage.getItem('kq-push')&&!!fbUser&&localStorage.getItem('kq-push-uid')===fbUser.uid&&window.Notification&&Notification.permission==='granted'}catch(err){return false}};
 const pushPossible=()=>CONFIGURED&&!!window.VAPID_KEY&&!/PASTE|YOUR_/i.test(window.VAPID_KEY)&&'serviceWorker' in navigator&&'Notification' in window;
 function updateBoxes(){
   const ib=$('installBox'),pb=$('pushBox'),active=ACTIVE_ROLES.includes(role);
@@ -2316,12 +2354,30 @@ async function enablePush(){
     const token=await messaging.getToken({vapidKey:window.VAPID_KEY,serviceWorkerRegistration:reg});
     if(!token)throw new Error('no token');
     await fs.doc('users/'+fbUser.uid).update({tokens:FV.arrayUnion(token)});
-    try{localStorage.setItem('kq-push',token)}catch(err){}
+    try{localStorage.setItem('kq-push',token);localStorage.setItem('kq-push-uid',fbUser.uid)}catch(err){}
     note('تم تفعيل الإشعارات ✓ · Notifications are on',1);updateBoxes();
   }catch(err){note('لم نتمكن من تفعيل الإشعارات، حاول لاحقاً · Couldn\'t turn on notifications, try later')}
 }
+/* this phone already allows notifications: make sure they reach the person signed in now, on the phone's current address */
+let pushFor='';
+async function syncPush(){
+  const uid=fbUser&&fbUser.uid;let had='';try{had=localStorage.getItem('kq-push')||''}catch(err){}
+  if(!uid||pushFor===uid||!ACTIVE_ROLES.includes(role)||!had||!pushPossible()||Notification.permission!=='granted')return;
+  pushFor=uid;
+  try{
+    if(!(await firebase.messaging.isSupported()))return;
+    const reg=await navigator.serviceWorker.ready;messaging=messaging||firebase.messaging();
+    const token=await messaging.getToken({vapidKey:window.VAPID_KEY,serviceWorkerRegistration:reg});
+    if(!token||!fbUser||fbUser.uid!==uid)return;
+    if(!((me&&me.tokens)||[]).includes(token))await fs.doc('users/'+uid).update({tokens:FV.arrayUnion(token)});
+    try{localStorage.setItem('kq-push',token);localStorage.setItem('kq-push-uid',uid)}catch(err){}
+    updateBoxes();listenForeground();
+  }catch(err){pushFor=''}
+}
+let fgOn=false;
 async function listenForeground(){
-  try{if(pushPossible()&&pushOn()&&await firebase.messaging.isSupported()){messaging=messaging||firebase.messaging();messaging.onMessage(p=>{const n=p&&p.notification||{};note([n.title,n.body].filter(Boolean).join(' — '),1)})}}catch(err){}
+  if(fgOn)return;
+  try{if(pushPossible()&&pushOn()&&await firebase.messaging.isSupported()){fgOn=true;messaging=messaging||firebase.messaging();messaging.onMessage(p=>{const n=p&&p.notification||{};note([n.title,n.body].filter(Boolean).join(' — '),1)})}}catch(err){}
 }
 
 /* ---------- sessions and data ---------- */
@@ -2345,9 +2401,11 @@ function setRole(r){
 }
 async function createMe(u){
   const base={name:pendingName||u.displayName||(u.email||'').split('@')[0],email:u.email||'',dept:'',at:Date.now(),tokens:[]};
-  try{await fs.doc('users/'+u.uid).set(Object.assign({},base,{role:'owner'}))}
-  catch(err){try{await fs.doc('users/'+u.uid).set(Object.assign({},base,{role:'pending'}))}catch(err2){note(errText(err2))}}
+  try{await fs.doc('users/'+u.uid).set(Object.assign({},base,{role:'pending'}))}catch(err){note(errText(err))}
 }
+/* only the main user's confirmed email is accepted by the database; a transaction, so nobody else sees the main user's
+   screens for a moment, and nothing waits for it when the phone is offline */
+const claimOwner=u=>fs.runTransaction(async t=>{t.update(fs.doc('users/'+u.uid),{role:'owner'})});
 if(!CONFIGURED){role='config';route()}
 else{
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
@@ -2362,13 +2420,25 @@ else{
     userUnsub=fs.doc('users/'+u.uid).onSnapshot(META,async s=>{
       if(!s.exists){if(!s.metadata.fromCache)await createMe(u);return}
       me=s.data();
-      if(me.role!=='owner'&&u.emailVerified&&!triedOwner){triedOwner=true;try{await fs.doc('users/'+u.uid).update({role:'owner'});return}catch(err){}}
+      if(me.role!=='owner'&&u.emailVerified&&!triedOwner){triedOwner=true;claimOwner(u).catch(()=>{})}
       const R=me.role;
       setRole(LEGACY_ROLES.includes(R)?(me.dept?R:'pending'):BR_ROLES.includes(R)||STAFF_ROLES.includes(R)?(me.branch||me.dept?R:'pending'):ACTIVE_ROLES.includes(R)||R==='off'?R:'pending');
-      listenForeground();
+      listenForeground();syncPush();
     },err=>{note(errText(err));setRole('pending')});
   });
 }
+/* the app stays open for days on a phone: when a new working day starts, move to it */
+let dayNow=bizDate();
+function checkDay(){
+  const d=bizDate(),was=dayNow;if(d===was)return;dayNow=d;
+  if($('tDate').value===was)$('tDate').value=d;
+  if($('nTo').value===was){$('nTo').value=d;$('nFrom').value=addDays(d,-29)}
+  if(role&&dataKey){dataKey='';startData()}
+  document.querySelectorAll('#aChips,#fChips,#pChips,#bChips,#dChips').forEach(b=>{const c=b.querySelector('.chip[aria-pressed=true]');if(c)c.click()});
+  if(role)route();
+}
+setInterval(checkDay,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDay()});
 addEventListener('online',()=>note(''));
 addEventListener('offline',()=>note('لا يوجد إنترنت. ما ترسله يُحفظ ويُرسل لاحقاً · You are offline. What you send is saved and sent later.'));
 showGroups();toggleSales();route();
