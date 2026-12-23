@@ -233,13 +233,34 @@ async function claudeText(summary, day) {
   return summary;
 }
 
+// Reads the admin key: the file's JSON text, the same as base64, or "key  value" lines
+// (what some phone file viewers show when the file is copied). Never prints the key.
+function readKey(raw) {
+  raw = String(raw || '').trim();
+  try { return JSON.parse(raw); } catch (e) {}
+  try { const d = Buffer.from(raw, 'base64').toString('utf8').trim(); if (d.startsWith('{')) return JSON.parse(d); } catch (e) {}
+  const o = {};
+  for (const line of raw.split(/\r?\n/)) {
+    const m = line.match(/^\s*"?([a-z0-9_]+)"?\s*(?::|\t|\s)\s*(.+?)\s*,?\s*$/i);
+    if (!m) continue;
+    let v = m[2];
+    try { v = JSON.parse(v); } catch (e) { v = v.replace(/^"|"$/g, ''); }
+    o[m[1]] = v;
+  }
+  if (o.private_key && o.client_email && o.project_id) {
+    o.private_key = String(o.private_key).replace(/\\n/g, '\n');
+    return o;
+  }
+  throw new Error('The secret FIREBASE_SERVICE_ACCOUNT is not the key file. Open the downloaded .json file as text and paste all of it, from { to }.');
+}
+
 async function main() {
   const mode = process.argv[2] || 'summary';
   if (!process.env.FIREBASE_SERVICE_ACCOUNT) { console.log('FIREBASE_SERVICE_ACCOUNT is not set yet; nothing to do.'); return; }
   const { initializeApp, cert } = await import('firebase-admin/app');
   const { getFirestore } = await import('firebase-admin/firestore');
   const { getMessaging } = await import('firebase-admin/messaging');
-  initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
+  initializeApp({ credential: cert(readKey(process.env.FIREBASE_SERVICE_ACCOUNT)) });
   const db = getFirestore();
   const repo = process.env.GITHUB_REPOSITORY || '';
   const APP_URL = process.env.APP_URL || (repo ? `https://${repo.split('/')[0].toLowerCase()}.github.io/${repo.split('/')[1]}/` : '');
