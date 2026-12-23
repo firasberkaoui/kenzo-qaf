@@ -176,13 +176,13 @@ service cloud.firestore {
     }
 
     // Day closings (t "cash"), one per shift. Management confirms (or a branch manager given that branch),
-    // the accountant checks; whoever sent one can cancel it until it is checked.
+    // the accountant checks (never their own); whoever sent one can cancel it until it is checked.
     match /depts/{dept}/money/{id} {
       allow read: if isMgmt() || isAccountant() || sees(dept) || own();
       allow create: if closesFor(dept) && mine() && request.resource.data.dept == dept && request.resource.data.t == 'cash'
         && request.resource.data.get('chk', false) == false && request.resource.data.get('mgr', false) == false;
       allow update: if isOwner()
-        || ((isAccountant() || isMgmt()) && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
+        || ((isAccountant() || isMgmt()) && !author() && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
         || ((isMgmt() || (role() == 'brmgr' && sees(dept))) && !author() && onlyChanged(['mgr', 'mgrAt', 'mgrBy', 'mgrNote']))
         || (author() && resource.data.get('chk', false) != true && onlyChanged(['void', 'voidAt']))
         || (author() && (addNote() || talkAdd()))
@@ -197,13 +197,13 @@ service cloud.firestore {
       allow delete: if isOwner();
     }
 
-    // Purchases and bills. The accountant and procurement check them.
+    // Purchases and bills. The accountant (or management) checks them, never their own.
     match /depts/{dept}/buys/{id} {
       allow read: if isMgmt() || isAccountant() || isProcurement() || sees(dept) || own();
       allow create: if buysFor(dept) && mine() && request.resource.data.dept == dept
         && request.resource.data.t == 'buy' && request.resource.data.get('chk', false) == false;
       allow update: if isOwner()
-        || ((isAccountant() || isMgmt() || isProcurement()) && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
+        || ((isAccountant() || isMgmt()) && !author() && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
         || (author() && resource.data.get('chk', false) != true && onlyChanged(['void', 'voidAt']))
         || (author() && (addNote() || talkAdd()))
         || (readsAll('buys', dept) && (talkAdd() || starSet()))

@@ -983,7 +983,8 @@ $('fa2').addEventListener('submit',async e=>{
 
 /* ---------- cards ---------- */
 /* who may check (accountant), confirm (the manager's signature on a cashier report) and cancel (whoever sent it, until it is checked) */
-const canCheck=x=>isMgmt()||isAcc()||(role==='procurement'&&x.t==='buy');
+/* only the accountant (or management) checks, and never what they sent themselves */
+const canCheck=x=>(isMgmt()||isAcc())&&!(fbUser&&x.uid===fbUser.uid);
 /* the closing is confirmed by management, or a branch manager who reads that branch's closings */
 const canConfirm=x=>x.t==='cash'&&(isMgmt()||(role==='brmgr'&&seesAll('money',x.dept)))&&!(fbUser&&x.uid===fbUser.uid);
 function moneyActions(x){
@@ -993,7 +994,7 @@ function moneyActions(x){
     if(x.mgr)h+=`<div class="reply">✓ أكده المدير · Confirmed by the manager<span data-raw>${x.mgrBy?' — '+esc(x.mgrBy):''}${x.mgrAt?' · '+esc(fmtTime(x.mgrAt)):''}${x.mgrNote?'<br>'+esc(x.mgrNote):''}</span></div>`;
     else if(canConfirm(x))h+=`<div class="resolve"><input data-mgrnote data-keep="mgr" aria-label="ملاحظة المدير · Manager's note" placeholder="ملاحظة المدير (اختياري) · Manager's note (optional)"><button class="btn small" type="button" data-confirm>تأكيد التقرير · Confirm report</button></div>`;
   }
-  if(x.chk)h+=`<div class="reply">✓ راجعه المحاسب · Checked by the accountant<span data-raw>${x.chkBy?' — '+esc(x.chkBy):''}${x.chkNote?'<br>'+esc(x.chkNote):''}</span></div>`;
+  if(x.chk)h+=`<div class="reply">${esc(L('✓ تمت المراجعة','✓ Checked'))}<span data-raw>${x.chkBy?' — '+esc(x.chkBy):''}${x.chkNote?'<br>'+esc(x.chkNote):''}</span></div>`;
   else if(canCheck(x))h+=`<div class="resolve"><input data-chknote data-keep="chk" aria-label="ملاحظة المراجعة · Check note" placeholder="ملاحظة (اختياري) · Note (optional)"><button class="btn small" type="button" data-chk>تمت المراجعة ✓ · Mark checked</button></div>`;
   if(canCheck(x)&&x.chk)h+='<div><button class="btn ghost small" type="button" data-unchk>إلغاء المراجعة · Undo check</button></div>';
   if(mine&&!x.chk)h+='<div><button class="x" type="button" data-void>إلغاء هذا · Cancel this</button></div>';
@@ -1007,7 +1008,7 @@ function cashCard(c,mode){
   if(c.shift)tags.push(`<span class="tag">${esc(lab(SHIFTS,c.shift))}</span>`);
   if(num(c.diff))tags.push(`<span class="tag ${c.diff<0?'r':'a'}">الفرق ${esc(sgn(c.diff))} · Difference ${esc(sgn(c.diff))}</span>`);
   if(c.mgr)tags.push('<span class="tag ok">✓ أكده المدير · Confirmed</span>');else tags.push('<span class="tag a">بانتظار تأكيد المدير · Waiting for the manager</span>');
-  if(c.chk)tags.push('<span class="tag ok">✓ راجعه المحاسب · Checked</span>');
+  if(c.chk)tags.push(`<span class="tag ok">${esc(L('✓ تمت المراجعة','✓ Checked'))}</span>`);
   if(c.void)tags.push('<span class="tag r">ملغي · Cancelled</span>');
   tags.push(shortTag(c));
   const net=cashSales(c),M=(ar,en,v)=>v==null||v===''?'':`<span class="nw">${esc(L(ar,en))} <b>${esc(sar(num(v)))}</b></span>`;
@@ -1030,7 +1031,7 @@ function buyCard(b,mode){
   const d=b._dept||b.dept,col=b._c||'buys',base=`depts/${d}/${col==='money'?'mfiles':'bfiles'}`,tags=['<span class="tag">مشتريات · Purchase</span>'];
   if(b.for)tags.push(`<span class="tag">${esc(lab(BUY_FOR,b.for))}</span>`);
   if(b.paid)tags.push(`<span class="tag${b.paid==='own'?' a':''}">${esc(lab(PAID,b.paid))}</span>`);
-  if(b.chk)tags.push('<span class="tag ok">✓ راجعه المحاسب · Checked</span>');
+  if(b.chk)tags.push(`<span class="tag ok">${esc(L('✓ تمت المراجعة','✓ Checked'))}</span>`);
   if(b.void)tags.push('<span class="tag r">ملغي · Cancelled</span>');
   const items=(b.items||[]).length?`<ul class="items">${b.items.map(i=>`<li data-raw>${esc(i.n)}${i.q?' × '+esc(i.q):''}${i.a!=null?' — '+esc(sar(i.a)):''}</li>`).join('')}</ul>`:b.what?`<p class="txt"><b>${esc(b.what)}</b></p>`:'';
   return `<article class="iss money buy${b.void?' done':''}" data-col="${esc(col)}" data-dept="${esc(d)}" data-id="${esc(b.id||'')}">
@@ -1276,7 +1277,8 @@ function chipRange(box,fromId,toId,after){
 setRange('fFrom','fTo',7);setRange('pFrom','pTo',30);setRange('bFrom','bTo',7);setRange('dFrom','dTo',7);
 chipRange('fChips','fFrom','fTo',()=>renderFinance());chipRange('pChips','pFrom','pTo',()=>renderPenalties());chipRange('bChips','bFrom','bTo',()=>renderBuys());chipRange('dChips','dFrom','dTo',()=>renderDrinks());
 let fBranch='';
-const finBranches=()=>(isMgmt()||isAcc()?BRANCHES.map(b=>b.id):uniq(extraSee().filter(d=>deptOf(d).sales).map(d=>deptOf(d).b))).filter(b=>salesDeptsOf(b).length);
+/* every branch whose closings or bills this person reads (the main kitchen and the warehouse have bills only) */
+const finBranches=()=>isMgmt()||isAcc()?BRANCHES.map(b=>b.id):uniq(extraSee().map(d=>deptOf(d).b));
 ['fType','fOnly'].forEach(i=>$(i).addEventListener('change',()=>renderFinance()));
 document.addEventListener('click',e=>{const c=e.target.closest('#fBranches [data-fb]');if(!c)return;fBranch=c.dataset.fb;renderFinance()});
 function renderFinance(){
@@ -1543,6 +1545,7 @@ async function makePDF(html,name,btn){
   finally{host.remove();pdfBusy=false;if(btn){btn.disabled=false;btn.textContent=old}}
 }
 /* the file is ready: one more tap saves or shares it (phones only allow that straight after a tap) */
+addEventListener('hashchange',()=>{const b=$('fileReady');if(b)b.hidden=true});
 function offerFile(blob,name){
   const url=URL.createObjectURL(blob),file=typeof File==='function'?new File([blob],name,{type:'application/pdf'}):null;
   const box=$('fileReady');box.hidden=false;
