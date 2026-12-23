@@ -3,12 +3,10 @@
 # Every 15 minutes: sends a notification for each new message from the main user.
 name: Reminders and daily summary
 on:
-  # Paused until Firebase is set up (the job has nothing to do before that).
-  # To switch it on, remove the # in front of the next four lines.
-  # schedule:
-  #   - cron: '17 20 * * *'
-  #   - cron: '23 5 * * *'
-  #   - cron: '*/15 * * * *'
+  schedule:
+    - cron: '17 20 * * *'
+    - cron: '23 5 * * *'
+    - cron: '*/15 * * * *'
   workflow_dispatch:
     inputs:
       mode:
