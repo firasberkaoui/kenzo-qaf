@@ -236,9 +236,11 @@ async function claudeText(summary, day) {
 async function main() {
   const mode = process.argv[2] || 'summary';
   if (!process.env.FIREBASE_SERVICE_ACCOUNT) { console.log('FIREBASE_SERVICE_ACCOUNT is not set yet; nothing to do.'); return; }
-  const { default: admin } = await import('firebase-admin');
-  admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
-  const db = admin.firestore();
+  const { initializeApp, cert } = await import('firebase-admin/app');
+  const { getFirestore } = await import('firebase-admin/firestore');
+  const { getMessaging } = await import('firebase-admin/messaging');
+  initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
+  const db = getFirestore();
   const repo = process.env.GITHUB_REPOSITORY || '';
   const APP_URL = process.env.APP_URL || (repo ? `https://${repo.split('/')[0].toLowerCase()}.github.io/${repo.split('/')[1]}/` : '');
   const users = (await db.collection('users').get()).docs.map(d => ({ id: d.id, ...d.data() }));
@@ -248,7 +250,7 @@ async function main() {
     if (!tokens.length) return 0;
     const webpush = { notification: { icon: APP_URL + 'icons/icon-192.png' } };
     if (APP_URL) webpush.fcmOptions = { link: APP_URL + hash };
-    const res = await admin.messaging().sendEachForMulticast({ tokens, notification: { title, body }, webpush });
+    const res = await getMessaging().sendEachForMulticast({ tokens, notification: { title, body }, webpush });
     const dead = new Set();
     res.responses.forEach((r, i) => { const c = r.error && r.error.code; if (c === 'messaging/registration-token-not-registered' || c === 'messaging/invalid-registration-token') dead.add(tokens[i]); });
     for (const u of list) {
