@@ -338,6 +338,12 @@ details.see{grid-column:1/-1;border:1px solid var(--line);border-radius:12px;pad
 html{scroll-padding:70px 0 160px}
 body:not(.nonav) .wrap{padding-top:16px}
 #viewBar{position:sticky;top:58px;z-index:25;background:#f0b44c;color:#1d1500;padding:10px 16px;display:flex;gap:10px 14px;align-items:center;justify-content:space-between;flex-wrap:wrap}#viewBar[hidden]{display:none}#viewBar b{display:block;font-size:16px}#viewBar small{font-size:14px}#viewBar button{font:inherit;font-weight:700;min-height:44px;padding:8px 16px;border-radius:12px;border:0;background:#1d1500;color:#fff;cursor:pointer}
+.dayline{margin:8px 0 0;font-weight:700;font-size:16px;color:var(--ink)}.dayline:empty{display:none}.sec .dayline{color:var(--ink);background:var(--tint);border-radius:10px;padding:8px 12px;margin:8px 0}
+.hrow{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0;border-top:1px solid var(--line)}.hrow b,.hrow small{grid-column:1/-1}.hrow small{color:var(--soft);font-size:14px}
+.hcard .deth h3{font-size:20px;margin:0}.resolve2{display:grid;gap:8px;margin-top:12px}details.more .resolve2{padding:0 14px 14px;margin:0}
+.ntabs.two{grid-template-columns:1fr 1fr}.rvq{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:14px}.rvq .ntab{flex-direction:column;gap:2px}.rvq small{font-weight:500;font-size:14px}
+.rvrow{display:grid;grid-template-columns:1fr 130px;gap:0 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.rvrow label{margin:0;font-size:16.5px;font-weight:700}.rvrow small{grid-row:2;color:var(--soft);font-size:14px}.rvrow input{grid-row:1/3;grid-column:2;text-align:end;font-weight:700}.rvrow.fixed1{background:light-dark(#fdf0d8,#3b2c10);margin:0 -8px;padding-inline:8px;border-radius:10px}tr.fixed1 td{background:light-dark(#fdf0d8,#3b2c10)}
+.rvbank{border:1.5px solid var(--teal);border-radius:14px;padding:12px 14px;margin:0 0 14px}.rvbank small{display:block;font-weight:700;font-size:15px;margin-top:6px}
 @media print{.rl{break-inside:avoid}}
 .dwrap{overflow-x:auto}
 .signs{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px}
@@ -561,7 +567,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <p>نفس التقرير الورقي: المبيعات والعمليات والملاحظات. يرسله كل كاشير في نهاية ورديته، ويؤكده المشرف أو مدير الفرع · The paper Daily Report: sales, operations and notes. Each cashier sends one at the end of their shift; the supervisor or branch manager confirms it.</p>
       <div class="grid">
         <div><label for="c_dept">الفرع · Branch</label><select id="c_dept"></select></div>
-        <div><label for="c_date">التاريخ · Date</label><input id="c_date" type="date"></div>
+        <div><label for="c_date">التاريخ · Date</label><input id="c_date" type="date"><p class="dayline" id="c_date_day" data-raw></p></div>
         <div><label for="c_shift">الوردية · Shift</label><select id="c_shift"></select></div>
         <div><label for="c_name">اسم الكاشير · Cashier's name</label><input id="c_name" autocomplete="name"></div>
       </div>
@@ -648,6 +654,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     <div class="sec">
       <div class="grid">
         <div><label for="b_shop">اسم المورد · Supplier name</label><input id="b_shop" list="b_shops" autocomplete="off"><datalist id="b_shops"></datalist></div>
+        <div><label for="b_no">رقم الفاتورة (اختياري) · Bill number (optional)</label><input id="b_no" autocomplete="off"></div>
         <div><label for="b_amount">مبلغ الفاتورة بالضبط (ريال) · Exact amount on the bill (SAR)</label><input id="b_amount" type="number" inputmode="decimal" min="0" step="0.01"></div>
         <div><label for="b_paid">طريقة الدفع · Paid with</label><select id="b_paid"></select></div>
       </div>
@@ -695,7 +702,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <p>العمليات والهدر في قسمك. إذا أرسلته مرة ثانية يُحدَّث تقريرك أنت فقط · Operations and waste for your department. Sending again updates your own report only.</p>
       <div class="grid">
         <div><label for="r_dept">القسم · Department</label><select id="r_dept"></select></div>
-        <div><label for="r_date">التاريخ · Date</label><input id="r_date" type="date"></div>
+        <div><label for="r_date">التاريخ · Date</label><input id="r_date" type="date"><p class="dayline" id="r_date_day" data-raw></p></div>
       </div>
 
       <label class="check"><input type="checkbox" id="r_none"><span>✓ لا توجد مشاكل اليوم <span class="en">· No problems today</span></span></label>
@@ -896,10 +903,20 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <div id="dToday"></div>
 </section>
 
+<section class="view" id="v-review" hidden>
+  <div id="rvWait" data-raw></div>
+  <details class="more filt"><summary>افتح يوماً آخر · Open another day</summary><div class="grid">
+    <div><label for="rvBranch">الفرع · Branch</label><select id="rvBranch"></select></div>
+    <div><label for="rvDate">التاريخ · Date</label><input id="rvDate" type="date"></div></div></details>
+  <div id="rvBody"></div>
+  <div class="send" id="rvSend" hidden><button class="btn" type="button" id="rvBtn">اعتماد النسخة النهائية · Approve the final copy</button><span class="msg" id="rvMsg" role="status"></span></div>
+</section>
+
 <section class="view" id="v-accrep" hidden>
   <form id="fa2" novalidate>
     <div class="sec">
       <h2>تقرير المحاسب <span class="en">Accountant report</span></h2>
+      <p>مراجعة مبيعات الفروع صارت في <a class="linkbtn" href="#review">المراجعة النهائية</a> · Branch sales are now checked in the <a class="linkbtn" href="#review">final review</a>.</p>
       <div class="grid">
         <div><label for="x_type">نوع التقرير · Report type</label><select id="x_type"></select></div>
         <div><label for="x_branch">الفرع · Branch</label><select id="x_branch"></select></div>
@@ -953,11 +970,32 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   </form>
 </section>
 
+<section class="view" id="v-hand" hidden>
+  <form id="fh" novalidate>
+    <div class="sec">
+      <h2>تسليم كاش للإيداع <span class="en">Hand over cash</span></h2>
+      <p>سجّل المبلغ الذي سلّمته. يصل المستلم تنبيه ليعدّه ويؤكده · Record the cash you handed over. The receiver is told to count and confirm it.</p>
+      <div class="grid">
+        <div><label for="h_dept">الفرع · Branch</label><select id="h_dept"></select></div>
+        <div><label for="h_date">كاش أي يوم؟ · Which day's cash?</label><input id="h_date" type="date"></div>
+        <div><label for="h_amount">المبلغ المسلَّم (ريال) · Amount handed over (SAR)</label><input id="h_amount" type="number" inputmode="decimal" min="0" step="0.01"><p class="hint" id="hHint" data-raw></p></div>
+        <div><label for="h_to">سلّمته إلى (الاسم) · Given to (name)</label><input id="h_to" autocomplete="off"></div>
+      </div>
+      <div style="margin-top:12px"><label for="h_note">ملاحظة (اختياري) · Note (optional)</label><textarea id="h_note" data-dictate></textarea></div>
+    </div>
+    <div class="send"><button class="btn" type="submit" id="hdBtn">إرسال · Send</button><span class="msg" id="hdMsg" role="status"></span></div>
+  </form>
+  <h3 class="h">ما سلّمته <span class="en">What you handed over</span></h3>
+  <div id="hdList"></div>
+</section>
+
 <section class="view" id="v-dep" hidden>
+  <div id="dpWait"></div>
   <form id="fy" novalidate>
     <div class="sec">
       <h2>إيداع في البنك <span class="en">Bank deposit</span></h2>
       <p>يصل للمحاسب والإدارة · Goes to the accountant and management.</p>
+      <p class="dayline" id="yLinked" data-raw></p>
       <h4 class="sub">1. استلام الكاش · Cash received</h4>
       <div class="grid">
         <div><label for="y_dept">كاش أي فرع؟ · Which branch's cash?</label><select id="y_dept"></select></div>
@@ -991,6 +1029,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
         <div><label for="k_dept">الفرع · Branch</label><select id="k_dept"></select></div>
         <div><label for="k_date">التاريخ · Date</label><input id="k_date" type="date"></div>
         <div id="k_shopBox"><label for="k_shop">اسم المورد · Supplier name</label><input id="k_shop" list="b_shops" autocomplete="off"></div>
+        <div data-kret><label for="k_buyno">رقم فاتورة الشراء · Purchase bill number</label><input id="k_buyno" list="k_bills" autocomplete="off"><datalist id="k_bills"></datalist></div>
+        <div data-kret><label for="k_retno">رقم فاتورة الإرجاع · Return bill number</label><input id="k_retno" autocomplete="off"><label class="check"><input type="checkbox" id="k_wait"><span>لم تصل بعد · Not issued yet</span></label></div>
         <div><label for="k_item">الصنف · Item</label><input id="k_item"></div>
         <div><label for="k_qty">الكمية · Quantity</label><input id="k_qty" placeholder="مثال: 5 كجم · e.g. 5 kg"></div>
         <div><label for="k_amount">القيمة (ريال) · Value (SAR)</label><input id="k_amount" type="number" inputmode="decimal" min="0" step="0.01"></div>
@@ -1067,6 +1107,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 </section>
 
 <section class="view" id="v-analysis" hidden>
+  <div class="ntabs two" id="aMode" role="group" aria-label="نوع الأرقام · Which figures"><button type="button" class="ntab" data-am="sent" aria-pressed="true">الأرقام المرسلة · As sent</button><button type="button" class="ntab" data-am="final" aria-pressed="false">الأرقام النهائية · Final figures</button></div>
+  <p class="dayline" id="aFinInfo" data-raw hidden></p>
   <div class="bar">
     <div class="wide"><span class="lbl" id="aLbl">الفترة · Period</span>
       <div class="chips" id="aChips" role="group" aria-labelledby="aLbl">
@@ -1133,6 +1175,9 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     </details>
   </div>
   <details class="sec" id="logoBox" hidden></details>
+  <details class="sec" id="hoursBox" hidden><summary><b>أوقات عمل الفروع <span class="en">Branch working hours</span></b></summary>
+    <p class="hint">حتى تُسجّل التقارير المرسلة بعد منتصف الليل في يومها الصحيح. التغيير يخص التقارير الجديدة فقط · So reports sent after midnight land on the right day. A change only affects new reports.</p>
+    <div id="hoursRows" data-raw></div><div class="send2"><button class="btn" type="button" id="hoursSave">حفظ الأوقات · Save the hours</button><span class="msg" id="hoursMsg" role="status"></span></div></details>
   <div id="pList"></div>
 </section>
 </main>

@@ -67,6 +67,8 @@ service cloud.firestore {
     function penFor(d) { return isOwner() || isHR() || (sendsTo(d) && !(role() in ['ceo', 'opsmgr', 'cashier', 'captain', 'whead'])); }
     // Qaf's staff drinks are logged by its cashiers and branch team.
     function drinksTeam(d) { return branchRole(d) || (role() == 'cashier' && myDept() == d) || (role() in ['head', 'supervisor'] && myDept() == d); }
+    // The accountant, HR and procurement write notes about any department, and read only what they wrote.
+    function officeRole() { return role() in ['accountant', 'hr', 'procurement']; }
     // Returns to the supplier, waste and expiry: the warehouse and the main kitchen.
     function stockDept(d) { return d in ['ck', 'wh']; }
     // Takes cash to the bank.
@@ -162,7 +164,8 @@ service cloud.firestore {
     // Notes, quick notes and end-of-day reports, one folder per department.
     match /depts/{dept}/notes/{id} {
       allow read: if isMgmt() || sees(dept) || own();
-      allow create: if sendsTo(dept) && mine() && request.resource.data.dept == dept;
+      allow create: if (sendsTo(dept) || (officeRole() && request.resource.data.t in ['inc', 'quick']))
+        && mine() && request.resource.data.dept == dept;
       // Whoever sent it writes up a quick note, sends their own end-of-day report again, marks a note solved,
       // adds notes and answers questions. A sent note cannot be rewritten, and nobody replaces a colleague's report.
       allow update: if isOwner()
@@ -180,12 +183,12 @@ service cloud.firestore {
     // Photos and voice notes attached to notes (stored small, inside the database).
     match /depts/{dept}/photos/{id} {
       allow read: if isMgmt() || sees(dept) || own();
-      allow create: if (sendsTo(dept) || closesFor(dept)) && mine() && smallFile();
+      allow create: if (sendsTo(dept) || closesFor(dept) || officeRole()) && mine() && smallFile();
       allow delete: if isOwner();
     }
     match /depts/{dept}/voice/{id} {
       allow read: if isMgmt() || sees(dept) || own();
-      allow create: if sendsTo(dept) && mine() && smallFile();
+      allow create: if (sendsTo(dept) || officeRole()) && mine() && smallFile();
       allow delete: if isOwner();
     }
 
@@ -239,6 +242,9 @@ service cloud.firestore {
         || ((isAccountant() || isMgmt()) && !author() && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
         || (author() && resource.data.get('chk', false) != true && onlyChanged(['void', 'voidAt']))
         || (author() && (addNote() || talkAdd()))
+        // The supplier's return bill came later: its number is added once, by whoever recorded the return.
+        || (author() && resource.data.t == 'ret' && resource.data.get('retNo', '') == '' && onlyChanged(['retNo', 'retNoAt'])
+            && request.resource.data.retNo is string && request.resource.data.retNo.size() > 0 && request.resource.data.retNo.size() <= 60)
         || (readsAll('stock', dept) && (talkAdd() || starSet()))
         || (forwardedTo('stock', id) && talkAdd());
       allow delete: if isOwner();
@@ -268,6 +274,36 @@ service cloud.firestore {
     match /depts/{dept}/dfiles/{id} {
       allow read: if readsAll('deps', dept) || own();
       allow create: if deposits() && salesDept(dept) && mine() && smallFile();
+      allow delete: if isOwner();
+    }
+
+    // Cash handed over (t "hand"): the giver writes the amount, whoever may deposit counts it and confirms, then deposits it.
+    // Nobody can change the giver's amount, not even the main user, and every count stays in "log".
+    match /depts/{dept}/hand/{id} {
+      function counts() {
+        return deposits() && !author() && resource.data.get('void', false) != true
+          && (resource.data.st == 'sent' || (resource.data.st == 'recv' && resource.data.recvUid == request.auth.uid))
+          && onlyChanged(['st', 'recv', 'recvUid', 'recvBy', 'recvAt', 'recvNote', 'log'])
+          && request.resource.data.st == 'recv' && request.resource.data.recvUid == request.auth.uid
+          && request.resource.data.recv is number && request.resource.data.recv >= 0
+          && request.resource.data.recvNote is string
+          && (request.resource.data.recv == resource.data.gave || request.resource.data.recvNote != '')
+          && request.resource.data.log is list
+          && request.resource.data.log.size() == resource.data.get('log', []).size() + 1
+          && request.resource.data.log.hasAll(resource.data.get('log', []));
+      }
+      function deposited() {
+        return deposits() && resource.data.st == 'recv' && resource.data.recvUid == request.auth.uid
+          && onlyChanged(['st', 'dep', 'depAt']) && request.resource.data.st == 'dep' && request.resource.data.dep is string
+          && get(/databases/$(database)/documents/depts/$(dept)/deps/$(request.resource.data.dep)).data.uid == request.auth.uid;
+      }
+      allow read: if isMgmt() || isAccountant() || deposits() || own();
+      allow create: if closesFor(dept) && mine() && request.resource.data.dept == dept && request.resource.data.t == 'hand'
+        && request.resource.data.st == 'sent' && request.resource.data.get('void', true) == false
+        && request.resource.data.gave is number && request.resource.data.gave > 0
+        && !request.resource.data.keys().hasAny(['recv', 'recvUid', 'log', 'dep']);
+      allow update: if counts() || deposited()
+        || (author() && resource.data.st == 'sent' && onlyChanged(['void', 'voidAt']));
       allow delete: if isOwner();
     }
 
@@ -312,8 +348,16 @@ service cloud.firestore {
     // The accountant's reports: daily check of a branch, delivery-app checks, others.
     match /fin/{id} {
       allow read: if isMgmt() || isAccountant();
+      // The final copy of a day (t "final") keeps every earlier version in "hist"; its branch and day never change.
+      function keepsHistory() {
+        return resource.data.get('t', '') != 'final'
+          || (request.resource.data.t == 'final' && request.resource.data.branch == resource.data.branch
+              && request.resource.data.date == resource.data.date && request.resource.data.hist is list
+              && request.resource.data.hist.size() == resource.data.get('hist', []).size() + 1
+              && request.resource.data.hist.hasAll(resource.data.get('hist', [])));
+      }
       allow create: if (isAccountant() || isOwner()) && mine();
-      allow update: if isOwner() || (isAccountant() && resource.data.uid == request.auth.uid && mine());
+      allow update: if keepsHistory() && (isOwner() || (isAccountant() && resource.data.uid == request.auth.uid && mine()));
       allow delete: if isOwner();
       match /files/{fid} {
         allow read: if isMgmt() || isAccountant();

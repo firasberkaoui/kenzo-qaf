@@ -316,6 +316,23 @@ async function main() {
         await m.ref.update({ pushed: true });
       }
     }
+    // cash handed over: tell whoever may deposit, once; and tell the accountant, the CEO and the main user when the count differs
+    const receivers = v => { const l = users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role) && u.id !== v.uid); return l.length ? l : users.filter(u => u.role === 'owner'); };
+    for (const d of DEPTS.filter(v => v.sales)) {
+      for (const m of (await db.collection(`depts/${d.id}/hand`).where('at', '>', Date.now() - 48 * 36e5).get()).docs) {
+        const v = m.data();
+        if (v.void) continue;
+        if (!v.pushed && v.st === 'sent') {
+          sent += await notify(receivers(v), 'كاش ينتظر استلامك · Cash waiting for you', `${d.ar}: ${sar(v.gave)} ريال من ${v.byName || ''} · ${sar(v.gave)} SAR`, '#dep');
+          await m.ref.update({ pushed: true });
+        }
+        if (!v.pushedDiff && num(v.recv) != null && num(v.recv) !== num(v.gave)) {
+          sent += await notify(users.filter(u => ['accountant', 'ceo', 'owner'].includes(u.role)), 'فرق في تسليم الكاش · Cash handover differs',
+            `${d.ar}: سلّم ${v.byName || ''} ${sar(v.gave)}، وعدّ ${v.recvBy || ''} ${sar(v.recv)} ريال · Given ${sar(v.gave)}, counted ${sar(v.recv)} SAR`, '#finance');
+          await m.ref.update({ pushedDiff: true });
+        }
+      }
+    }
     console.log('Message notifications sent:', sent);
     return;
   }
@@ -341,6 +358,20 @@ async function main() {
     for (const d of DEPTS) (await db.collection(`depts/${d.id}/notes`).where('t', '==', 'quick').get()).docs.forEach(x => { const u = x.data().uid; quick[u] = (quick[u] || 0) + 1; });
     for (const [uid, n] of Object.entries(quick)) {
       sent += await notify(users.filter(u => u.id === uid), 'تذكير · Reminder', `ملاحظات سريعة لم تكتمل: ${n} · ${n === 1 ? '1 quick note still needs' : n + ' quick notes still need'} details.`, '#home');
+    }
+    // cash still waiting after a day: to be received, or to go to the bank; and supplier returns without the return bill
+    const old = Date.now() - 20 * 36e5, seen = addDays(D, -30);
+    for (const d of DEPTS.filter(v => v.sales)) {
+      const l = (await db.collection(`depts/${d.id}/hand`).where('date', '>=', seen).get()).docs.map(x => x.data()).filter(v => !v.void && v.at < old);
+      const wait = l.filter(v => v.st === 'sent'), held = {};
+      l.filter(v => v.st === 'recv').forEach(v => { (held[v.recvUid] = held[v.recvUid] || []).push(v); });
+      if (wait.length) sent += await notify(users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role)), 'تذكير · Reminder', `${d.ar}: كاش لم يُؤكد استلامه (${wait.length}) · Cash not confirmed yet`, '#dep');
+      for (const [uid, x] of Object.entries(held)) sent += await notify(users.filter(u => u.id === uid), 'تذكير · Reminder', `${d.ar}: عندك ${sar(sum(x, v => v.recv))} ريال لم تُودع · ${sar(sum(x, v => v.recv))} SAR not deposited yet`, '#dep');
+    }
+    for (const d of ['ck', 'wh']) {
+      const n = {};
+      (await db.collection(`depts/${d}/stock`).where('date', '>=', seen).get()).docs.map(x => x.data()).filter(v => v.t === 'ret' && !v.void && v.buyNo && !v.retNo && v.at < old).forEach(v => { n[v.uid] = (n[v.uid] || 0) + 1; });
+      for (const [uid, c] of Object.entries(n)) sent += await notify(users.filter(u => u.id === uid), 'تذكير · Reminder', `إرجاع ينتظر فاتورة المورد: ${c} · Returns waiting for the supplier's bill: ${c}`, '#mine');
     }
     console.log('Reminders sent:', sent);
     return;
