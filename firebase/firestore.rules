@@ -61,6 +61,8 @@ service cloud.firestore {
     // Day closings: the cashier, the branch manager, officer and supervisor.
     function closesFor(d) {
       return salesDept(d) && (isOwner() || branchRole(d) || (role() == 'cashier' && myDept() == d)
+        // an order captain only when the main user allows it in Team (users/<uid>.cls)
+        || (role() == 'captain' && myDept() == d && profile().get('cls', false) == true)
         || (role() in ['head', 'supervisor'] && myDept() == d));
     }
     function buysFor(d) { return isOwner() || isProcurement() || (sendsTo(d) && !(role() in ['ceo', 'opsmgr', 'captain'])); }
@@ -109,6 +111,12 @@ service cloud.firestore {
       return onlyChanged(['adds', 'addsAt']) && request.resource.data.adds is list
         && request.resource.data.adds.hasAll(resource.data.get('adds', []));
     }
+    // Closings and bills are never deleted, only hidden: "h3" and "h15" are turned on by the scheduled job after 3 and 15 days.
+    // Files are checked by their own time (half a day longer, so a file never goes before its report).
+    function newerThan(days) { return resource.data.at > request.time.toMillis() - days * 86400000; }
+    // The day in Saudi Arabia, today or a number of days back, as 2026-12-25.
+    function ymd(t) { return string(t.year()) + (t.month() < 10 ? '-0' : '-') + string(t.month()) + (t.day() < 10 ? '-0' : '-') + string(t.day()); }
+    function ksaDay(back) { return ymd(request.time + duration.value(3 - 24 * back, 'h')); }
     // One line added to the follow-up of a maintenance request, by this person; earlier lines stay.
     function repairStep(keys) {
       return resource.data.get('kind', '') == 'equipment' && resource.data.get('status', '') != 'done' && onlyChanged(keys)
@@ -180,6 +188,11 @@ service cloud.firestore {
         allow delete: if isOwner();
       }
 
+      // Closings no longer shown to whoever sent them: the day and the shift only, no figures. Written by the scheduled job.
+      match /old/{id} {
+        allow read: if active() && request.auth.uid == uid;
+        allow write: if false;
+      }
       // Quick notes a person keeps to themselves until they send them, and their attachments. Only that person:
       // not management, and not the main user.
       match /drafts/{id} {
@@ -272,30 +285,44 @@ service cloud.firestore {
     // Day closings (t "cash"), one per shift. Management confirms (or a branch manager given that branch),
     // the accountant checks (never their own); whoever sent one can cancel it until it is checked.
     match /depts/{dept}/money/{id} {
-      allow read: if isMgmt() || isAccountant() || sees(dept) || own();
+      // Branch staff allowed to read reports: 15 days. Whoever sent it, and the cashier it was sent for: 3 days
+      // (a branch manager 15), and again for 3 days when management asks about it.
+      allow read: if isMgmt() || isAccountant() || (sees(dept) && resource.data.h15 == false)
+        || (own() && (resource.data.h3 == false || (role() == 'brmgr' && resource.data.h15 == false)
+            || resource.data.talkAt > request.time.toMillis() - 259200000))
+        || (active() && resource.data.cashierUid == request.auth.uid && resource.data.h3 == false);
+      // Only on its own working day (after midnight that is still yesterday). A branch manager can send a missed day, marked late.
+      // A cashier only in their own name.
       allow create: if closesFor(dept) && mine() && request.resource.data.dept == dept && request.resource.data.t == 'cash'
-        && request.resource.data.get('chk', false) == false && request.resource.data.get('mgr', false) == false;
+        && request.resource.data.get('chk', false) == false && request.resource.data.get('mgr', false) == false
+        && request.resource.data.get('h3', false) == false && request.resource.data.get('h15', false) == false
+        && (request.resource.data.date in [ksaDay(0), ksaDay(1)]
+          || ((isOwner() || role() == 'brmgr') && request.resource.data.get('late', false) == true && request.resource.data.date >= ksaDay(9)))
+        && (role() != 'cashier' || (request.resource.data.get('cashierUid', request.auth.uid) == request.auth.uid
+          && request.resource.data.cashier == profile().get('name', '')));
       allow update: if isOwner()
         || ((isAccountant() || isMgmt()) && !author() && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
         || ((isMgmt() || (role() == 'brmgr' && sees(dept))) && !author() && onlyChanged(['mgr', 'mgrAt', 'mgrBy', 'mgrNote']))
         || (author() && resource.data.get('chk', false) != true && onlyChanged(['void', 'voidAt']))
-        || (author() && (addNote() || talkAdd()))
+        // A note can be added for 3 days (a branch manager 15); a question can always be answered.
+        || (author() && ((addNote() && (resource.data.get('h3', false) == false || (role() == 'brmgr' && resource.data.get('h15', false) == false))) || talkAdd()))
         || (readsAll('money', dept) && (talkAdd() || starSet()))
         || (forwardedTo('money', id) && talkAdd());
       allow delete: if isOwner();
     }
     // Photos and PDFs attached to closings (Foodics reports, card machine slips).
     match /depts/{dept}/mfiles/{id} {
-      allow read: if isMgmt() || isAccountant() || sees(dept) || own();
+      allow read: if isMgmt() || isAccountant() || (sees(dept) && newerThan(15.5))
+        || (own() && (newerThan(3.5) || (role() == 'brmgr' && newerThan(15.5))));
       allow create: if closesFor(dept) && mine() && smallFile();
       allow delete: if isOwner();
     }
 
     // Purchases and bills. The accountant (or management) checks them, never their own.
     match /depts/{dept}/buys/{id} {
-      allow read: if isMgmt() || isAccountant() || isProcurement() || sees(dept) || own();
+      allow read: if isMgmt() || isAccountant() || isProcurement() || own() || (sees(dept) && resource.data.h15 == false);
       allow create: if buysFor(dept) && mine() && request.resource.data.dept == dept
-        && request.resource.data.t == 'buy' && request.resource.data.get('chk', false) == false;
+        && request.resource.data.t == 'buy' && request.resource.data.get('chk', false) == false && request.resource.data.get('h15', false) == false;
       allow update: if isOwner()
         || ((isAccountant() || isMgmt()) && !author() && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
         || (author() && resource.data.get('chk', false) != true && onlyChanged(['void', 'voidAt']))
@@ -305,7 +332,7 @@ service cloud.firestore {
       allow delete: if isOwner();
     }
     match /depts/{dept}/bfiles/{id} {
-      allow read: if isMgmt() || isAccountant() || isProcurement() || sees(dept) || own();
+      allow read: if isMgmt() || isAccountant() || isProcurement() || own() || (sees(dept) && newerThan(15.5));
       allow create: if buysFor(dept) && mine() && smallFile();
       allow delete: if isOwner();
     }
@@ -357,8 +384,15 @@ service cloud.firestore {
     // Cash handed over (t "hand"): the giver writes the amount, whoever may deposit counts it and confirms, then deposits it.
     // Nobody can change the giver's amount, not even the main user, and every count stays in "log".
     match /depts/{dept}/hand/{id} {
+      // The person it was given to. Handovers from before names were chosen have an empty "toUid".
+      function toMe() { return resource.data.get('toUid', '') in ['', request.auth.uid]; }
+      function mayReceive(uid) {
+        return uid is string && uid != request.auth.uid && exists(/databases/$(database)/documents/users/$(uid))
+          && get(/databases/$(database)/documents/users/$(uid)).data.get('dep', false) == true
+          && !(get(/databases/$(database)/documents/users/$(uid)).data.role in ['pending', 'off']);
+      }
       function counts() {
-        return deposits() && !author() && resource.data.get('void', false) != true
+        return deposits() && !author() && resource.data.get('void', false) != true && toMe()
           && (resource.data.st == 'sent' || (resource.data.st == 'recv' && resource.data.recvUid == request.auth.uid))
           && onlyChanged(['st', 'recv', 'recvUid', 'recvBy', 'recvAt', 'recvNote', 'log'])
           && request.resource.data.st == 'recv' && request.resource.data.recvUid == request.auth.uid
@@ -374,10 +408,11 @@ service cloud.firestore {
           && onlyChanged(['st', 'dep', 'depAt']) && request.resource.data.st == 'dep' && request.resource.data.dep is string
           && get(/databases/$(database)/documents/depts/$(dept)/deps/$(request.resource.data.dep)).data.uid == request.auth.uid;
       }
-      allow read: if isMgmt() || isAccountant() || deposits() || own();
+      allow read: if isMgmt() || isAccountant() || own() || (active() && resource.data.toUid == request.auth.uid)
+        || (deposits() && resource.data.toUid == '');
       allow create: if closesFor(dept) && mine() && request.resource.data.dept == dept && request.resource.data.t == 'hand'
         && request.resource.data.st == 'sent' && request.resource.data.get('void', true) == false
-        && request.resource.data.gave is number && request.resource.data.gave > 0
+        && request.resource.data.gave is number && request.resource.data.gave > 0 && mayReceive(request.resource.data.toUid)
         && !request.resource.data.keys().hasAny(['recv', 'recvUid', 'log', 'dep']);
       allow update: if counts() || deposited()
         || (author() && resource.data.st == 'sent' && onlyChanged(['void', 'voidAt']));

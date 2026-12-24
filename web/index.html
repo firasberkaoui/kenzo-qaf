@@ -588,9 +588,10 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <p>نفس التقرير الورقي: المبيعات والعمليات والملاحظات. يرسله كل كاشير في نهاية ورديته، ويؤكده المشرف أو مدير الفرع · The paper Daily Report: sales, operations and notes. Each cashier sends one at the end of their shift; the supervisor or branch manager confirms it.</p>
       <div class="grid">
         <div><label for="c_dept">الفرع · Branch</label><select id="c_dept"></select></div>
-        <div><label for="c_date">التاريخ · Date</label><input id="c_date" type="date"><p class="dayline" id="c_date_day" data-raw></p></div>
+        <div><label for="c_date">التاريخ · Date</label><input id="c_date" type="date"><p class="dayline" id="c_date_day" data-raw></p><p class="hint" id="c_late" data-raw></p></div>
         <div><label for="c_shift">الوردية · Shift</label><select id="c_shift"></select></div>
-        <div><label for="c_name">اسم الكاشير · Cashier's name</label><input id="c_name" autocomplete="name"></div>
+        <div id="c_nameBox"><label for="c_name">اسم الكاشير · Cashier's name</label><input id="c_name" readonly></div>
+        <div id="c_whoBox" hidden><label for="c_who">اسم الكاشير · Cashier's name</label><select id="c_who"></select></div>
       </div>
     </div>
     <div class="sec">
@@ -838,6 +839,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     <div><label for="fTo">إلى · To</label><input id="fTo" type="date"></div>
   </div>
   <div class="chips" id="fBranches" role="group" aria-label="الفرع · Branch"></div>
+  <p class="hint" id="fLim" hidden>تظهر لك تقارير آخر 15 يوماً فقط · You see the last 15 days only.</p>
   <p class="hint" id="fWin" hidden>جاري تحميل الأيام الأقدم… · Loading older days…</p>
   <div class="figs" id="fFigs"></div>
   <div class="bar"><div><label for="fType">اعرض · Show</label><select id="fType"><option value="">الكل · All</option><option value="buy">الفواتير · Bills</option><option value="cash">التقفيلات · Closings</option><option value="dep">الإيداعات · Deposits</option><option value="stock">إرجاع وهدر وانتهاء صلاحية · Returns, waste, expiry</option></select></div></div>
@@ -1017,7 +1019,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
         <div><label for="h_dept">الفرع · Branch</label><select id="h_dept"></select></div>
         <div><label for="h_date">كاش أي يوم؟ · Which day's cash?</label><input id="h_date" type="date"></div>
         <div><label for="h_amount">المبلغ المسلَّم (ريال) · Amount handed over (SAR)</label><input id="h_amount" type="number" inputmode="decimal" min="0" step="0.01"><p class="hint" id="hHint" data-raw></p></div>
-        <div><label for="h_to">سلّمته إلى (الاسم) · Given to (name)</label><input id="h_to" autocomplete="off"></div>
+        <div><label for="h_to">سلّمته إلى · Given to</label><select id="h_to"></select><p class="hint" id="h_none" hidden>لا أحد لديه صلاحية الإيداع بعد. اطلب من الإدارة إضافتها لشخص من «الفريق» · Nobody may deposit yet. Ask management to allow someone in Team.</p></div>
       </div>
       <div style="margin-top:12px"><label for="h_note">ملاحظة (اختياري) · Note (optional)</label><textarea id="h_note" data-dictate></textarea></div>
     </div>

@@ -192,7 +192,7 @@ const OFFICE_ROLES=['accountant','hr','procurement','maint'];
 const leadDepts=sendDepts,noteDepts=()=>OFFICE_ROLES.includes(role)?ALL_DEPTS:sendDepts();
 const extraSee=()=>isMgmt()||!me||!Array.isArray(me.see)?[]:me.see.filter(d=>ALL_DEPTS.includes(d));
 const DRINK_DEPTS=DEPTS.filter(d=>d.drinks).map(d=>d.id);
-const cashSendDepts=()=>role==='owner'?SALES_DEPTS:BR_ROLES.includes(role)?salesDeptsOf(myBranch()):role==='cashier'?sendDepts():['head','supervisor'].includes(role)&&deptOf(myDept()).sales?[myDept()]:[];
+const cashSendDepts=()=>role==='owner'?SALES_DEPTS:BR_ROLES.includes(role)?salesDeptsOf(myBranch()):role==='cashier'||(role==='captain'&&me&&me.cls===true)?sendDepts():['head','supervisor'].includes(role)&&deptOf(myDept()).sales?[myDept()]:[];
 const buySendDepts=()=>role==='procurement'||role==='owner'?ALL_DEPTS:['ceo','opsmgr','accountant','hr','captain'].includes(role)?[]:sendDepts();
 const penSendDepts=()=>role==='hr'||role==='owner'?ALL_DEPTS:['ceo','opsmgr','cashier','captain','whead'].includes(role)?[]:sendDepts();
 const drinkSendDepts=()=>['ceo','opsmgr','accountant','hr','captain'].includes(role)?[]:DRINK_DEPTS.filter(d=>sendDepts().includes(d));
@@ -215,7 +215,7 @@ function fullDepts(c){
   if(c==='staff')return isMgmt()||role==='hr'?ALL_DEPTS:[];
   if(c==='stock')return isMgmt()||['accountant','procurement'].includes(role)?STOCK_DEPTS:see.filter(d=>STOCK_DEPTS.includes(d));
   if(c==='deps')return isMgmt()||role==='accountant'?SALES_DEPTS:[];
-  if(c==='hand')return isMgmt()||role==='accountant'||depSendDepts().length?SALES_DEPTS:[];
+  if(c==='hand')return isMgmt()||role==='accountant'?SALES_DEPTS:[];
   if(c==='drinks')return isMgmt()||['accountant','hr'].includes(role)?DRINK_DEPTS:DRINK_DEPTS.filter(d=>sendDepts().includes(d)&&role!=='captain');
   if(c==='fin')return isMgmt()||role==='accountant'?['_']:[];
   return [];
@@ -707,7 +707,7 @@ function updateBadges(){
   const sees=allowedView('notes');
   const c={open:sees?live('notes').filter(x=>(x.t==='inc'&&x.status!=='done')||x.t==='quick').length:0,unread:unreadCount()+sharedNew(),dr:DRAFTS.length,mt:allowedView('maint')?rows('notes').filter(x=>isMt(x)&&['new','doing','parts'].includes(stageOf(x))).length:0,
     pend:role==='owner'?Object.values(users).filter(u=>u.role==='pending').length:0,
-    hand:depSendDepts().length?live('hand').filter(x=>!x.void&&x.st==='sent'&&x.uid!==(fbUser&&fbUser.uid)).length:0,rev:isAcc()?reviewDays().length:0,
+    hand:depSendDepts().length?rows('hand').filter(x=>x.st==='sent'&&forMe(x)).length:0,rev:isAcc()?reviewDays().length:0,
     chk:isAcc()?[...live('money'),...live('buys'),...live('stock'),...live('deps')].filter(x=>!x.void&&!x.chk).length:0};
   document.querySelectorAll('[data-b]').forEach(b=>{const n=c[b.dataset.b]||0;b.hidden=!n;b.textContent=n});
   $('menuBtn').classList.toggle('dot',!!(c.unread||c.pend));
@@ -742,7 +742,15 @@ const liveFrom=()=>addDays(bizDate(),-LIVE_DAYS);
 /* each listener: [key, department, 'all' (everything) or 'me' (only what this person sent)] */
 function colSubs(c){
   if(c==='fin')return readsFin()?[['_','_','all']]:[];
-  const out=[...fullDepts(c).map(d=>[d,d,'all']),...ownDepts(c).map(d=>['me:'+d,d,'me'])];
+  /* branch staff allowed to read reports see closings and bills for 15 days; whoever sends a closing sees it for 3 (a branch manager 15).
+     Nothing is deleted: "h3" and "h15" are turned on by the scheduled job, and the database rules check them */
+  const lim=(c==='money'&&!isMgmt()&&role!=='accountant')||(c==='buys'&&!isMgmt()&&!['accountant','procurement'].includes(role)),full=fullDepts(c);
+  const out=[...full.map(d=>[(lim?'h15:':'')+d,d,lim?'h15':'all']),...ownDepts(c).map(d=>c==='money'&&lim?['ow:'+d,d,role==='brmgr'?'o15':'o3']:['me:'+d,d,'me'])];
+  if(c==='buys'&&lim)buySendDepts().filter(d=>full.includes(d)).forEach(d=>out.push(['me:'+d,d,'me']));
+  /* a closing someone else sent in my name */
+  if(c==='money'&&lim&&salesDeptsOf(myBranch()).length)salesDeptsOf(myBranch()).forEach(d=>out.push(['cu:'+d,d,'cu']));
+  /* cash handed to me by name; and older handovers without a name */
+  if(c==='hand'&&!isMgmt()&&role!=='accountant'&&depSendDepts().length)SALES_DEPTS.forEach(d=>out.push(['h1:'+d,d,'h1'],['h2:'+d,d,'h2'],['h0:'+d,d,'h0']));
   /* notes: maintenance reads every maintenance request; a sender keeps their open requests however old; and what someone chose to show them */
   if(c==='notes'&&!isMgmt()){
     if(role==='maint')ALL_DEPTS.forEach(d=>out.push(['mt:'+d,d,'mt']));
@@ -765,13 +773,16 @@ function startLive(){
   COLS.forEach(c=>{LIVE[c]={};OLD[c]={};RDY[c]={};colSubs(c).forEach(([k,d,m])=>{
     const ref=fs.collection(colPath(c,d)),onS=s=>{LIVE[c][k]=s.docs.map(docOf(c,d));if(!s.metadata.fromCache)RDY[c][k]=true;renderSoon()};
     if(m==='all'){dataSubs.push(ref.where('date','>=',from).orderBy('date','desc').limit(1500).onSnapshot(META,onS,fail));return}
+    const lq={h15:()=>ref.where('h15','==',false),o3:()=>ref.where('uid','==',fbUser.uid).where('h3','==',false),o15:()=>ref.where('uid','==',fbUser.uid).where('h15','==',false),cu:()=>ref.where('cashierUid','==',fbUser.uid).where('h3','==',false),
+      h1:()=>ref.where('toUid','==',fbUser.uid).where('st','in',['sent','recv']),h2:()=>ref.where('toUid','==',fbUser.uid).where('date','in',days),h0:()=>ref.where('toUid','==','').where('st','in',['sent','recv'])}[m];
+    if(lq){dataSubs.push(lq().limit(600).onSnapshot(META,onS,fail));return}
     if(m==='mt'){dataSubs.push(ref.where('kind','==','equipment').limit(400).onSnapshot(META,onS,fail));return}
     if(m==='mo'){dataSubs.push(ref.where('uid','==',fbUser.uid).where('kind','==','equipment').where('status','==','open').limit(100).onSnapshot(META,onS,fail));return}
     if(m==='to'){dataSubs.push(ref.where('to','array-contains',fbUser.uid).limit(200).onSnapshot(META,onS,fail));return}
     const sub=(q,again)=>dataSubs.push(q.onSnapshot(META,onS,e=>{if(again&&e&&e.code==='failed-precondition'){ownAll[c+k]=true;again()}else fail(e)}));
     sub(ref.where('uid','==',fbUser.uid).where('date','in',days),()=>sub(ref.where('uid','==',fbUser.uid).limit(400)));
   })});
-  if(fbUser){if(viewAs)msgReady=inReady=draftsReady=true;else{subMsgs();subDrafts()}subLogos();subDir()}
+  if(fbUser){if(viewAs)msgReady=inReady=draftsReady=true;else{subMsgs();subDrafts();subOldSent()}subLogos();subDir()}
 }
 function rows(c){
   const out=[],seen=new Set();
@@ -791,7 +802,7 @@ function needFrom(from){
     const n=daysBetween(from,addDays(have,-1)),dates=lastDays(n-1,addDays(have,-1));
     colSubs(c).forEach(([k,d,m])=>{
       const add=s=>{OLD[c]=OLD[c]||{};OLD[c][k]=(OLD[c][k]||[]).concat(s.docs.map(docOf(c,d)))};
-      if(['mt','mo','to'].includes(m))return;
+      if(!['all','me'].includes(m))return;
       const ref=fs.collection(colPath(c,d)),qs=[];
       if(m==='all')qs.push(ref.where('date','>=',from).where('date','<',have));
       else if(!ownAll[c+k])for(let i=0;i<dates.length;i+=30)qs.push(ref.where('uid','==',fbUser.uid).where('date','in',dates.slice(i,i+30)));
@@ -803,9 +814,12 @@ function needFrom(from){
 let DRAFTS=[],draftsReady=false,STAT=null,mtOn=false,DIR={};
 const DRAFT_DAYS=60;
 const draftBase=()=>`users/${fbUser.uid}/dfiles`;
+/* closings no longer shown to whoever sent them: only the day and the shift stay, written by the scheduled job */
+let OLDSENT=[];
+function subOldSent(){OLDSENT=[];if(cashSendDepts().length&&!isMgmt())dataSubs.push(fs.collection(`users/${fbUser.uid}/old`).limit(200).onSnapshot(META,s=>{OLDSENT=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>a.date<b.date?1:-1);if(current==='mine')renderSoon()},()=>{}))}
 function subDrafts(){dataSubs.push(fs.collection(`users/${fbUser.uid}/drafts`).onSnapshot(META,s=>{DRAFTS=s.docs.map(x=>({id:x.id,...x.data()})).sort(sortInc);if(!s.metadata.fromCache)draftsReady=true;renderSoon()},fail))}
 /* names and jobs of colleagues a note can be shown to: the same branch, and the office */
-function subDir(){if(isMgmt())return;const l=OFFICE_ROLES.includes(role)||role==='whead'?['office']:uniq(['office',myBranch()]).filter(Boolean);l.forEach(b=>dataSubs.push(fs.doc('dir/'+b).onSnapshot(s=>{DIR[b]=s.exists?s.data().list||[]:[];drawTo()},()=>{})))}
+function subDir(){if(isMgmt())return;const l=OFFICE_ROLES.includes(role)||role==='whead'?['office']:uniq(['office',myBranch()]).filter(Boolean);l.forEach(b=>dataSubs.push(fs.doc('dir/'+b).onSnapshot(s=>{DIR[b]=s.exists?s.data().list||[]:[];if(b==='office')DEPL=s.exists?s.data().dep||[]:[];drawTo()},()=>{})))}
 const DIR_OFFICE=['procurement','maint','whead'];
 function dirLists(us){
   const out={office:[]};BRANCHES.forEach(b=>{if(b.id!=='wh')out[b.id]=[]});
@@ -817,12 +831,13 @@ function dirLists(us){
 /* the main user's app keeps these lists right when the team changes (the scheduled job does too) */
 let dirKey='';
 async function syncDir(){
-  if(role!=='owner'||viewAs||!fs)return;const l=dirLists(users),k=JSON.stringify(l);if(k===dirKey)return;dirKey=k;
-  for(const b in l)try{const s=await fs.doc('dir/'+b).get();if(!s.exists||JSON.stringify(s.data().list)!==JSON.stringify(l[b]))await fs.doc('dir/'+b).set({list:l[b]})}catch(err){dirKey='';return}
+  if(role!=='owner'||viewAs||!fs)return;const l=dirLists(users),dep=depPeople(users),k=JSON.stringify([l,dep]);if(k===dirKey)return;dirKey=k;
+  for(const b in l)try{const s=await fs.doc('dir/'+b).get();const want=b==='office'?{list:l[b],dep}:{list:l[b]};if(!s.exists||JSON.stringify(s.data().list)!==JSON.stringify(l[b])||(b==='office'&&JSON.stringify(s.data().dep)!==JSON.stringify(dep)))await fs.doc('dir/'+b).set(want)}catch(err){dirKey='';return}
 }
 const toPeople=()=>{const all=isMgmt()?Object.entries(users).filter(([,u])=>ACTIVE_ROLES.includes(u.role)&&!['owner','ceo','opsmgr','accountant','hr'].includes(u.role)).map(([id,u])=>({id,name:u.name||u.email||'',role:u.role})):Object.values(DIR).flat();
   return all.filter(p=>!fbUser||p.id!==fbUser.uid).sort((a,b)=>String(a.name).localeCompare(String(b.name)))};
 function drawTo(){
+  if(fbUser&&$('c_dept').options.length)drawCashier();if(fbUser&&$('h_dept').options.length)drawDepTo();
   const l=toPeople(),h=`<option value="">${esc(L('لا أحد غير الإدارة','Nobody besides management'))}</option>`+l.map(p=>`<option value="${esc(p.id)}">${esc(p.name+(ROLE_L[p.role]?' — '+L(...ROLE_L[p.role]):''))}</option>`).join('');
   ['i_to','r_to'].forEach(i=>{const el=$(i),v=el.value;$(i+'Box').hidden=!l.length;if(el.dataset.h===h)return;el.dataset.h=h;el.innerHTML=h;if(v&&l.some(p=>p.id===v))el.value=v});
 }
@@ -931,6 +946,8 @@ const allBuys=()=>rows('buys').concat(rows('money').filter(x=>x.t==='buy'));
 const allStaff=()=>rows('staff');
 const allStock=()=>rows('stock');
 const allDeps=()=>rows('deps');
+/* cash waiting for this person: given to them by name, or an older handover without one */
+const forMe=x=>!x.void&&!!fbUser&&x.uid!==fbUser.uid&&(!x.toUid||x.toUid===fbUser.uid);
 const allHand=()=>rows('hand').filter(x=>!x.void);
 const toCheck=()=>[...allCash(),...allBuys(),...allStock(),...allDeps()];
 /* everyone's inbox: messages from the main user, questions about what they sent, answers, forwarded items.
@@ -1035,6 +1052,31 @@ $('r_fs').innerHTML=FS_CHECKS.map(c=>`<label><input type="checkbox" id="r_fs_${c
 const cPick=makePicker('c'),bPick=makePicker('b'),mPick=makePicker('m'),xPick=makePicker('x'),iPick=makePicker('i'),qPick=makePicker('q'),rPick=makePicker('r'),pPick=makePicker('p'),yPick=makePicker('y'),kPick=makePicker('k');
 [ 'tAsk','tAns','tAdd','tFwd' ].forEach(p=>makePicker(p));
 const mRec=makeRecorder('m');
+/* a cashier closes in their own name. Anyone else picks the cashier from the branch's registered staff */
+const branchPeople=b=>{const l=isMgmt()?dirLists(users)[b]||[]:DIR[b]||[];return fbUser&&!l.some(p=>p.id===fbUser.uid)&&!isMgmt()?[{id:fbUser.uid,name:myName(),role},...l]:l};
+function drawCashier(){
+  const own=role==='cashier';$('c_nameBox').hidden=!own;$('c_whoBox').hidden=own;$('c_name').value=myName();
+  const el=$('c_who'),v=el.value,l=branchPeople(deptOf($('c_dept').value).b).slice().sort((a,b)=>(a.role==='cashier'?0:1)-(b.role==='cashier'?0:1)||String(a.name).localeCompare(String(b.name)));
+  const h=`<option value="">${esc(CHOOSE)}</option>`+l.map(p=>`<option value="${esc(p.id)}">${esc(p.name+(ROLE_L[p.role]?' — '+L(...ROLE_L[p.role]):''))}</option>`).join('');
+  if(el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h;langify(el);if(l.some(p=>p.id===v))el.value=v}
+  /* the day cannot be changed; a branch manager can send a missed day, marked late */
+  const free=canLate(),d=bizDate(deptOf($('c_dept').value).b),c=$('c_date');
+  if(!free&&c.value!==d){c.value=d;dayLine('c_date')}c.disabled=!free;c.min=free?addDays(d,-7):'';
+  const late=free&&c.value&&c.value<d;$('c_late').hidden=free&&!late;$('c_late').textContent=late?L('يوم سابق: سيُسجّل التقفيل «متأخر».','An earlier day: this closing will be marked "late".'):L('التقفيل ليوم العمل نفسه فقط. إذا فاتكم يوم، مدير الفرع يرسله.','Only for today\'s working day. If a day was missed, the branch manager sends it.');
+}
+const canLate=()=>role==='brmgr'||role==='owner';
+['c_dept','c_date'].forEach(i=>$(i).addEventListener('change',drawCashier));
+/* cash goes only to a registered person who may deposit it */
+let DEPL=[];
+const depPeople=us=>Object.entries(us).filter(([,u])=>u.dep===true&&ACTIVE_ROLES.includes(u.role)).sort((a,b)=>a[0]<b[0]?-1:1).map(([id,u])=>({id,name:u.name||'',role:u.role,b:u.branch||(u.dept?deptOf(u.dept).b:'')||''}));
+function drawDepTo(){
+  const b=deptOf($('h_dept').value).b,l=(isMgmt()?depPeople(users):DEPL).filter(p=>!fbUser||p.id!==fbUser.uid).sort((x,y)=>(x.b===b?0:1)-(y.b===b?0:1)||String(x.name).localeCompare(String(y.name))),el=$('h_to'),v=el.value;
+  const h=`<option value="">${esc(CHOOSE)}</option>`+l.map(p=>`<option value="${esc(p.id)}">${esc([p.name,ROLE_L[p.role]?L(...ROLE_L[p.role]):'',p.b?brL(p.b):''].filter(Boolean).join(' — '))}</option>`).join('');
+  $('h_none').hidden=l.length>0;if(el.dataset.h===h)return;el.dataset.h=h;el.innerHTML=h;langify(el);if(l.some(p=>p.id===v))el.value=v;
+}
+$('h_dept').addEventListener('change',drawDepTo);
+/* late, or sent for someone else: said on the closing itself */
+const closeTags=x=>x.t!=='cash'?'':`${x.late?`<span class="tag a">${esc(L('متأخر','Late'))}</span>`:''}${x.cashierUid&&x.cashierUid!==x.uid?`<span class="tag k">${esc(L(`أرسلها ${x.byName||''} عن ${x.cashier||''}`,`Sent by ${x.byName||''} for ${x.cashier||''}`))}</span>`:''}`;
 function extraDefaults(){
   scopeSelect('y_dept',depSendDepts());scopeSelect('k_dept',stockSendDepts());stockBoxes();calcDep();
   scopeSelect('c_dept',cashSendDepts());scopeSelect('b_dept',buySendDepts());scopeSelect('p_dept',penSendDepts());scopeSelect('d_dept',drinkSendDepts());
@@ -1044,7 +1086,7 @@ function extraDefaults(){
   const shops=uniq(allBuys().map(b=>String(b.shop||'').trim()).filter(Boolean)).sort();
   if($('b_shops').dataset.n!==String(shops.length)){$('b_shops').innerHTML=shops.map(x=>`<option value="${esc(x)}"></option>`).join('');$('b_shops').dataset.n=String(shops.length)}
   {const l=allBuys().filter(b=>b.no&&!b.void).slice(0,200),h=l.map(b=>`<option value="${esc(b.no)}">${esc((b.shop||'')+' · '+b.date)}</option>`).join('');if($('k_bills').dataset.h!==h){$('k_bills').innerHTML=h;$('k_bills').dataset.h=h}}
-  if($('c_name').dataset.uid!==(fbUser&&fbUser.uid)||!val('c_name')){$('c_name').value=myName();$('c_name').dataset.uid=fbUser?fbUser.uid:''}
+  drawCashier();drawDepTo();
   scopeSelect('h_dept',handSendDepts());
   ['c_date','b_date','p_date','d_date','x_date','y_date','k_date','h_date'].forEach(freshDate);
   penBoxes();calcCash();
@@ -1084,17 +1126,21 @@ $('fc').addEventListener('submit',async e=>{
   if(T.foodics==null){say('cMsg','أدخل صافي المبيعات في فودكس · Enter the net sales per Foodics',1);$('c_foodics').focus();return}
   if(T.diff&&Math.abs(T.diff)>=0.01&&!val('c_mnote')){say('cMsg','اكتب سبب الفرق · Explain the difference',1);$('c_mnote').focus();return}
   if(!dateOk('c_date','cMsg'))return;
+  const who=role==='cashier'?{id:fbUser.uid,name:myName()}:branchPeople(deptOf(dept).b).find(p=>p.id===$('c_who').value);
+  if(!who){say('cMsg','اختر اسم الكاشير · Choose the cashier',1);$('c_who').focus();return}
+  const workDay=bizDate(deptOf(dept).b),day=canLate()?$('c_date').value||workDay:workDay,late=day<workDay;
+  if(late&&day<addDays(workDay,-7)){say('cMsg','آخر 7 أيام فقط · Only the last 7 days',1);return}
   const btn=$('cBtn');
-  if(allCash().some(c=>!c.void&&c.uid===fbUser.uid&&c.dept===dept&&c.date===$('c_date').value&&c.shift===$('c_shift').value)&&!sureTwice(btn)){say('cMsg','أرسلت تقفيل هذه الوردية من قبل. اضغط مرة ثانية إذا كان تقريراً إضافياً · You already sent this shift\'s closing. Tap again if this is an extra one.',1);return}
+  if(allCash().some(c=>!c.void&&c.uid===fbUser.uid&&c.dept===dept&&c.date===day&&c.shift===$('c_shift').value)&&!sureTwice(btn)){say('cMsg','أرسلت تقفيل هذه الوردية من قبل. اضغط مرة ثانية إذا كان تقريراً إضافياً · You already sent this shift\'s closing. Tap again if this is an extra one.',1);return}
   btn.disabled=true;say('cMsg','جاري الإرسال… · Sending…');
   try{
     const fr=await saveFiles(`depts/${dept}/mfiles`,cPick.items);
     const ops={};for(const k in C_OPS){const el=$(C_OPS[k]),v=OPS_NUM.has(k)?num(el.value):el.value.trim();if(v!==null&&v!=='')ops[k]=v}
-    const doc=Object.assign({t:'cash',date:$('c_date').value||bizDate(),at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,cashier:val('c_name')||myName(),shift:$('c_shift').value},T.v,
+    const doc=Object.assign({t:'cash',date:day,at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,cashier:who.name,cashierUid:who.id,h3:false,h15:false,...(late?{late:true}:{}),shift:$('c_shift').value},T.v,
       {card:T.B,apps:T.C,total:T.actual,foodics:T.foodics,diff:T.diff,note:val('c_mnote'),orders:num($('c_orders').value),ops,opnotes:val('c_opnotes'),notes:val('c_notes'),files:fr.files,void:false});
     const r=await save(fs.collection(`depts/${dept}/money`).doc(),doc);
     [...SALES_IDS,'foodics','orders','mnote','notes','opnotes'].forEach(k=>$('c_'+k).value='');Object.values(C_OPS).forEach(id=>$(id).value='');$('c_shift').value='';
-    $('c_opsBox').open=false;cPick.clear();calcCash();saveDraft();
+    $('c_who').value='';$('c_date').value=workDay;drawCashier();$('c_opsBox').open=false;cPick.clear();calcCash();saveDraft();
     say('cMsg',r==='queued'||fr.queued?QUEUED:fr.big?'أُرسل التقرير، لكن ملف PDF كان كبيراً جداً · Report sent, but a PDF was too large':fr.lost?'أُرسل التقرير بدون بعض المرفقات · Report sent without some attachments':'تم إرسال التقرير ✓ · Report sent',!!(fr.big||fr.lost));
   }catch(err){say('cMsg',errText(err),1)}finally{btn.disabled=false}
 });
@@ -1133,7 +1179,7 @@ $('fb').addEventListener('submit',async e=>{
   try{
     const fr=await saveFiles(`depts/${dept}/bfiles`,bPick.items);
     if(!fr.files.length){say('bMsg','لم نتمكن من حفظ صورة الفاتورة، حاول مرة ثانية · The bill photo couldn\'t be saved, try again',1);return}
-    const r=await save(fs.collection(`depts/${dept}/buys`).doc(),{t:'buy',date:$('b_date').value||bizDate(),at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,
+    const r=await save(fs.collection(`depts/${dept}/buys`).doc(),{t:'buy',h15:false,date:$('b_date').value||bizDate(),at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,
       for:$('b_for').value,items,what:items.map(x=>x.n).join('، '),shop:val('b_shop'),no:val('b_no'),amount,paid:$('b_paid').value,note:val('b_note'),files:fr.files,void:false});
     bItems=[{n:'',q:'',a:''}];drawItems();['b_shop','b_no','b_amount','b_note'].forEach(id=>$(id).value='');$('b_amount').dataset.typed='';$('b_paid').value='';$('b_for').value='';bPick.clear();saveDraft();
     say('bMsg',r==='queued'||fr.queued?QUEUED:'تم إرسال المشتريات ✓ · Purchase sent');
@@ -1295,7 +1341,7 @@ function cashCard(c,mode){
   if(c.mgr)tags.push('<span class="tag ok">✓ أكده المدير · Confirmed</span>');else tags.push('<span class="tag a">بانتظار تأكيد المدير · Waiting for the manager</span>');
   if(c.chk)tags.unshift(chkTag(c));
   if(c.void)tags.push('<span class="tag x">ملغي · Cancelled</span>');
-  tags.push(shortTag(c));
+  tags.push(closeTags(c),shortTag(c));
   const net=cashSales(c),M=(ar,en,v)=>v==null||v===''?'':`<span class="nw">${esc(L(ar,en))} <b>${esc(sar(num(v)))}</b></span>`;
   const line=[M('كاش','Cash',c.cash),M('شبكة','Card',c.card),M('تطبيقات','Apps',c.apps),c.orders!=null?`<span class="nw">${esc(L(`${c.orders} طلب`,`${c.orders} orders`))}</span>`:''].filter(Boolean).join(' · ');
   const det=[['الكاش · Cash (A)',c.cash],...PAY.filter(p=>p[0]!=='cash'&&num(c[p[0]])).map(p=>[p[1]+' · '+p[2],c[p[0]]]),['الفعلي · Actual (A+B+C)',c.total],['فودكس · Foodics',c.foodics]].filter(r=>num(r[1])!=null);
@@ -1400,7 +1446,7 @@ function renderHome(){
   const d=bizDate(myBranch()),h=ksa(Date.now()).getUTCHours(),uid=fbUser&&fbUser.uid,nd=noteDepts(),un=unreadCount()+sharedNew();
   $('hDept').textContent=(BR_ROLES.includes(role)||STAFF_ROLES.includes(role)||role==='whead')&&myBranch()?brL(myBranch()):nd.length===1?deptL(nd[0]):L(`${nd.length} أقسام`,`${nd.length} departments`);
   $('hMsg').innerHTML=un?`<a class="msgbar" href="#messages">${esc(L(`رسائل وأسئلة جديدة: ${un}`,un===1?'1 new message or question':`${un} new messages and questions`))}</a>`:'';
-  const notes=allItems().filter(x=>x.uid===uid),cash=allCash().filter(x=>x.date===d&&!x.void&&x.uid===uid),rd=repDepts();
+  const notes=allItems().filter(x=>x.uid===uid),cash=allCash().filter(x=>x.date===d&&!x.void&&(x.uid===uid||x.cashierUid===uid)),rd=repDepts();
   const n=notes.filter(x=>(x.t==='inc'||x.t==='quick')&&x.date===d).length;
   if(cashSendDepts().length){
     $('hStateL').textContent='تقفيل اليوم · Day closing';
@@ -1440,11 +1486,13 @@ function renderMine(){
   $('mineCats').innerHTML=cats.map(c=>`<button type="button" class="chip" data-mc="${c[0]}" aria-pressed="${c[0]===mineCat}">${c[1]} · ${c[2]}</button>`).join('');
   $('mineTitle').innerHTML='ما أرسلته <span class="en">What I sent</span>';
   $('mineHint').textContent='يراها أنت والمدير التنفيذي ومدير التشغيل، ومن أعطته الإدارة صلاحية. التقفيل والفواتير يراها المحاسب، والجزاءات الموارد البشرية، وطلبات الصيانة مسؤول الصيانة · You, the CEO and the operations manager see these, and anyone management gave permission. Maintenance sees the maintenance requests. The accountant sees closings and bills, HR the penalties.';
-  const own=x=>x.uid===uid;
+  const own=x=>x.uid===uid||x.cashierUid===uid;
   const pick={notes:()=>allItems().filter(x=>own(x)&&(x.t==='inc'||x.t==='quick')),reports:()=>[...allItems().filter(x=>own(x)&&x.t==='rep'),...allCash().filter(own)],buys:()=>allBuys().filter(own),pen:()=>allStaff().filter(own),stock:()=>allStock().filter(own),deps:()=>allDeps().filter(own),drinks:()=>[]};
   if(mineCat==='drinks'){const l=rows('drinks').filter(inD);$('mList').innerHTML=l.length?`${drinkList(l,0)}`:waiting(ready('drinks'),'','لا يوجد شيء هنا · Nothing here');return}
   const list=(mineCat==='all'?['notes','reports','buys','pen','stock','deps'].filter(k=>has[k]).flatMap(k=>pick[k]()):pick[mineCat]()).filter(inD).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,150);
-  keepTyping('mList',waiting(ready('notes'),list.map(x=>itemRow(x)).join(''),'لا يوجد شيء هنا · Nothing here'));
+  const gone=['all','reports'].includes(mineCat)&&!viewAs?OLDSENT.filter(inD):[];
+  keepTyping('mList',waiting(ready('notes'),list.map(x=>itemRow(x)).join(''),gone.length?'':'لا يوجد شيء هنا · Nothing here')
+    +(gone.length?`<details class="more"><summary>${esc(L(`تقفيلات سابقة: ${gone.length}`,`Earlier closings: ${gone.length}`))}</summary><p class="hint">${esc(L('مضى عليها 3 أيام، فلم تعد أرقامها تظهر لك. هي محفوظة عند الإدارة والمحاسب.','More than 3 days old, so you no longer see the figures. Management and the accountant keep them.'))}</p>${gone.slice(0,60).map(x=>`<div class="irow" data-raw><b class="t">✓ ${esc(L('تقفيل','Closing'))} · ${esc(x.date)}</b><span class="v"></span><small>${esc(deptS(x.dept))} · ${esc(lab(SHIFTS,x.shift))}</small></div>`).join('')}</details>`:''));
 }
 $('mineCats').addEventListener('click',e=>{const c=e.target.closest('[data-mc]');if(!c)return;mineCat=c.dataset.mc;renderMine();hydratePhotos();hydrateFiles()});
 $('mineDept').addEventListener('change',()=>{renderMine();hydratePhotos();hydrateFiles()});
@@ -1599,7 +1647,7 @@ document.addEventListener('click',e=>{const c=e.target.closest('#fBranches [data
 function renderFinance(){
   const bs=finBranches();if(bs.length===1)fBranch=bs[0];if(fBranch&&!bs.includes(fBranch))fBranch='';
   const from=$('fFrom').value,to=$('fTo').value,ty=$('fType').value;needFrom(from);
-  $('fWin').hidden=!olderBusy();
+  $('fWin').hidden=!olderBusy();$('fLim').hidden=isMgmt()||isAcc();
   $('fBranches').innerHTML=bs.length>1?[['','كل الفروع','All branches'],...bs.map(b=>{const x=BRANCHES.find(v=>v.id===b);return [b,x.ar,x.en]})].map(c=>`<button type="button" class="chip" data-fb="${c[0]}" aria-pressed="${c[0]===fBranch}">${esc(c[1])} · ${esc(c[2])}</button>`).join(''):'';
   const inB=x=>x.date>=from&&x.date<=to&&(fBranch?deptOf(x.dept).b===fBranch:bs.includes(deptOf(x.dept).b));
   const cash=allCash().filter(x=>inB(x)&&!x.void),buys=allBuys().filter(x=>inB(x)&&!x.void);
@@ -1629,7 +1677,7 @@ function renderFinance(){
     <tbody>${list.map(r=>`<tr><td>${fBranch?`<span class="w">${esc(r.k)}</span><span class="p">${esc(r.k.slice(5))}</span>`:`<button type="button" class="linkbtn" data-fb="${esc(r.k)}">${esc(brL(r.k))}</button>`}</td>${nums(r)}</tr>`).join('')}</tbody>
     <tfoot><tr><td>${esc(L('المجموع','Total'))}</td>${nums(T)}</tr></tfoot></table>`:'<p class="muted">لا توجد بيانات في هذه الفترة · No data in this period</p>';
   $('fNewRep').hidden=!(isAcc()||role==='owner');
-  const sh=cash.filter(c=>num(c.diff)<0),byC={};sh.forEach(c=>{const k=c.uid||c.cashier;(byC[k]=byC[k]||{k,name:c.cashier||c.byName||'',br:deptOf(c.dept).b,n:0,t:0});byC[k].n++;byC[k].t+=num(c.diff)});
+  const sh=cash.filter(c=>num(c.diff)<0),byC={};sh.forEach(c=>{const k=whoOf(c);(byC[k]=byC[k]||{k,name:c.cashier||c.byName||'',br:deptOf(c.dept).b,n:0,t:0});byC[k].n++;byC[k].t+=num(c.diff)});
   const shl=Object.values(byC).sort((a,b)=>b.n-a.n||a.t-b.t);
   $('fShort').innerHTML=shl.length?`<table class="tbl sm"><thead><tr>${TH('الكاشير','Cashier')}${TH('الفرع','Branch')}${TH('مرات العجز','Shortages')}${TH('مجموع العجز','Total short')}</tr></thead><tbody>${shl.map(r=>`<tr${r.n>1?' class="warnrow"':''}><td data-raw>${esc(r.name)}</td><td>${esc(brL(r.br))}</td><td class="n"><button type="button" class="linkbtn" data-dr="short:${esc(r.k)}" data-drt="${esc(L('العجز','Shortages')+' — '+r.name)}">${r.n}${r.n>1?' ⚠':''}</button></td><td class="n neg" dir="ltr">${esc(sar(r.t))}</td></tr>`).join('')}</tbody></table>`:`<p class="muted">${esc(L('لا يوجد عجز في هذه الفترة','No shortages in this period'))}</p>`;
   $('fClosePdf').hidden=!cash.length;
@@ -2264,10 +2312,12 @@ function repeatsOf(x){
 }
 const repeatTag=x=>{const n=x.t==='inc'?repeatsOf(x):0;return n>1?`<span class="tag r">${esc(L(`مكررة ×${n}`,`Repeated ×${n}`))}</span>`:''};
 /* a cashier's shortages this month, up to this closing */
+/* a shortage belongs to the cashier, whoever sent the closing */
+const whoOf=c=>c.cashierUid||c.uid||c.cashier;
 function shortages(x){
   if(!(num(x.diff)<0))return 0;
   const m=x.date.slice(0,7);
-  return allCash().filter(c=>!c.void&&c.uid===x.uid&&num(c.diff)<0&&c.date.slice(0,7)===m&&c.date<=x.date).length;
+  return allCash().filter(c=>!c.void&&whoOf(c)===whoOf(x)&&num(c.diff)<0&&c.date.slice(0,7)===m&&c.date<=x.date).length;
 }
 const shortTag=x=>{const n=x.t==='cash'?shortages(x):0;return n>1?`<span class="tag r">${esc(L(`عجز متكرر ×${n} هذا الشهر`,`Shortage ×${n} this month`))}</span>`:''};
 
@@ -2528,13 +2578,14 @@ $('fh').addEventListener('submit',async e=>{
   const dept=$('h_dept').value,gave=num($('h_amount').value),bad=(m,id)=>{say('hdMsg',m,1);if(id)$(id).focus()};
   if(!handSendDepts().includes(dept))return bad('اختر الفرع · Choose the branch');
   if(!(gave>0))return bad('أدخل المبلغ الذي سلّمته · Enter the amount you handed over','h_amount');
-  if(!val('h_to'))return bad('اكتب اسم من استلم الكاش · Write who took the cash','h_to');
+  const toP=(isMgmt()?depPeople(users):DEPL).find(p=>p.id===$('h_to').value);
+  if(!toP)return bad('اختر من يستلم الكاش · Choose who receives the cash','h_to');
   if(!dateOk('h_date','hdMsg'))return;
   const btn=$('hdBtn');
   if(allHand().some(x=>x.uid===fbUser.uid&&x.dept===dept&&x.date===$('h_date').value&&x.gave===gave)&&!sureTwice(btn))return bad('سجّلت نفس المبلغ لنفس اليوم. اضغط مرة ثانية إذا كان تسليماً آخر · The same amount is already in for this day. Tap again if this is another handover.');
   btn.disabled=true;say('hdMsg','جاري الإرسال… · Sending…');
   try{
-    const r=await save(fs.collection(`depts/${dept}/hand`).doc(),{t:'hand',st:'sent',date:$('h_date').value,at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,gave,toName:val('h_to'),note:val('h_note'),void:false});
+    const r=await save(fs.collection(`depts/${dept}/hand`).doc(),{t:'hand',st:'sent',date:$('h_date').value,at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,gave,toUid:toP.id,toName:toP.name,note:val('h_note'),void:false});
     ['h_amount','h_to','h_note'].forEach(i=>$(i).value='');saveDraft();
     say('hdMsg',r==='queued'?QUEUED:'تم تسجيل التسليم ✓ ينتظر تأكيد المستلم · Recorded ✓ Waiting for the receiver to confirm');
   }catch(err){say('hdMsg',errText(err),1)}finally{btn.disabled=false}
@@ -2544,7 +2595,7 @@ let depSel=new Set();
 const heldCash=()=>allHand().filter(x=>x.st==='recv'&&x.recvUid===(fbUser&&fbUser.uid)).sort(sortInc);
 function renderDepPage(){
   needFrom(addDays(bizDate(),-30));
-  const uid=fbUser&&fbUser.uid,wait=allHand().filter(x=>x.st==='sent'&&x.uid!==uid).sort(sortInc),held=heldCash();
+  const uid=fbUser&&fbUser.uid,wait=allHand().filter(x=>x.st==='sent'&&forMe(x)).sort(sortInc),held=heldCash();
   [...depSel].forEach(id=>{if(!held.some(x=>x.id===id))depSel.delete(id)});
   keepTyping('dpWait',(wait.length?`<h3 class="grp todo">${esc(L('كاش ينتظر استلامك','Cash waiting for you'))} <span class="cnt">${wait.length}</span></h3>`+wait.map(x=>handCard(x,`<div class="resolve2"><label for="hr_${esc(x.id)}">${esc(L('عدّ الكاش واكتب المبلغ الفعلي','Count the cash and write the real amount'))}</label><input id="hr_${esc(x.id)}" data-hrecv type="number" inputmode="decimal" min="0" step="0.01"><label for="hn_${esc(x.id)}">${esc(L('ملاحظة (مطلوبة إذا اختلف المبلغ)','Note (required if the amount differs)'))}</label><input id="hn_${esc(x.id)}" data-hnote><button class="btn" type="button" data-hok>${esc(L('استلمت هذا المبلغ','I received this amount'))}</button><p class="msg near" data-hmsg></p></div>`)).join(''):'')
     +(held.length?`<h3 class="grp todo">${esc(L('كاش عندك، لم يُودع بعد','Cash you hold, not deposited yet'))} <span class="cnt">${held.length}</span></h3><p class="hint">${esc(L('علّم على ما ستودعه، ثم أكمل الإيداع بالأسفل.','Tick what you are depositing, then complete the deposit below.'))}</p>`+held.map(x=>handCard(x,`<label class="check"><input type="checkbox" data-hsel="${esc(x.id)}"${depSel.has(x.id)?' checked':''}><span>${esc(L('أودع هذا المبلغ الآن','Deposit this now'))}</span></label>
@@ -2663,7 +2714,7 @@ function checkCard(x){
   const R=(a,e,v)=>v?`<span class="nw">${esc(L(a,e))}: <b>${v}</b></span>`:'';
   return `<article class="iss money${x.t==='buy'?' buy':''}${x.void?' void':num(x.diff)<0?' short':''}" data-raw data-col="${esc(c)}" data-dept="${esc(d)}" data-id="${esc(x.id)}">
     <div class="deth"><h4 class="emp">${esc(cardTitle(x))}</h4><b class="amt">${rowVal(x)}</b></div>
-    <div class="top"><span class="tag k">${esc(KIND_T(x))}</span>${rowState(x)}${x.t==='cash'?shortTag(x):''}${diffTag(x.diff)}</div>
+    <div class="top"><span class="tag k">${esc(KIND_T(x))}</span>${rowState(x)}${closeTags(x)}${x.t==='cash'?shortTag(x):''}${diffTag(x.diff)}</div>
     <div class="mline">${[R('الفرع','Branch',esc(deptS(d))),R('التاريخ','Date',esc(x.date)),R('أدخلها','Entered by',esc(x.byName||'')),R('الدفع','Paid with',x.paid?esc(lab(PAID,x.paid)):''),R('استلمه من','Received from',esc(x.from||''))].filter(Boolean).join(' · ')}</div>
     ${x.note?`<p class="txt">${esc(x.note)}</p>`:''}
     <div class="xopen">${b.join('')}<button class="btn ghost small" type="button" data-open="${esc(c)}|${esc(d)}|${esc(x.id)}">${esc(L('التفاصيل','Details'))}</button></div></article>`;
@@ -2693,7 +2744,7 @@ function detailHTML(x){
     P('المبلغ المستلم','Amount received',riyal(x.recv));P('المبلغ المودع','Amount deposited',riyal(x.amount));P('الفرق','Difference',`<span dir="ltr" class="${x.diff<0?'neg':''}">${T(sgn(num(x.diff)||0))}</span>`);P('اسم البنك','Bank',T(x.bank));
     P('استلمه من','Received from',T(x.from)+(x.fromRole?` <small class="muted">(${T(lab(FROM_ROLES,x.fromRole))})</small>`:''));P('أودعه','Deposited by',by);when('تاريخ الإيداع','Deposit date');P('الفرع','Branch',T(deptL(d)));
   }else if(x.t==='cash'){
-    P('الكاشير','Cashier',T(x.cashier||x.byName||''));P('الوردية','Shift',T(lab(SHIFTS,x.shift)));P('الفرع','Branch',T(deptL(d)));P('أرسلها','Sent by',by);when('تاريخ التقفيل','Closing date');
+    P('الكاشير','Cashier',T(x.cashier||x.byName||''));P('الوردية','Shift',T(lab(SHIFTS,x.shift)));P('الفرع','Branch',T(deptL(d)));P('أرسلها','Sent by',by);if(x.late)P('متأخر','Late',esc(L('أُرسل بعد يومه','Sent after its day')));when('تاريخ التقفيل','Closing date');
     PAY.forEach(p=>{if(num(x[p[0]])!=null)P(p[1],p[2],riyal(x[p[0]]))});
     P('المبيعات الفعلية','Actual sales',riyal(x.total));P('المبيعات في فودكس','Sales in Foodics',riyal(x.foodics));P('الفرق','Difference',num(x.diff)!=null?`<span dir="ltr" class="${x.diff<0?'neg':''}">${T(sgn(x.diff))}</span>`:'');P('سبب الفرق','Reason',T(x.note||''));P('عدد الطلبات','Orders',x.orders!=null?T(x.orders):'');
     ROWS_OPS.forEach(([k,a,e])=>{const v=(x.ops||{})[k];if(v!=null&&v!=='')P(a,e,T(v))});P('ملاحظات التشغيل','Operational notes',T(x.opnotes||''));P('ملاحظات','Notes',T(x.notes||''));
@@ -2763,7 +2814,7 @@ function drillList(D){
     kind:()=>inc().filter(x=>x.kind===v),src:()=>inc().filter(x=>x.src===v),dept:()=>inc().filter(x=>x.dept===v),ch:()=>inc().filter(x=>x.ch===v&&(ERR.has(x.kind)||x.kind==='late')),compr:()=>inc().filter(x=>x.kind==='comp'&&(x.reason||'other')===v),item:()=>inc().filter(x=>ERR.has(x.kind)&&norm(x.item)===norm(v)),
     mix:()=>cash().filter(x=>num(x[v])),guestk:()=>v==='praise'?op('praise'):M.compl(),lossk:()=>({comp:M.comp,wasted:()=>inc().filter(x=>WASTED.includes(x.kind)),err:()=>inc().filter(x=>!['comp',...WASTED].includes(x.kind)&&num(x.value)),waste:()=>wrep(),cash:()=>cash().filter(x=>num(x.diff)<0)}[v]||(()=>[]))(),
     ret:()=>st('ret'),swaste:()=>[...st('waste'),...wrep('waste')],sexp:()=>[...st('exp'),...wrep('exp')],deps:()=>allDeps().filter(x=>inR(x)&&!x.void),
-    hand:()=>allHand().filter(x=>inR(x)&&x.st!=='dep'),stk:()=>st(),pend:()=>[...cash(),...buys(),...st(),...allDeps().filter(x=>inR(x)&&!x.void)].filter(x=>!x.chk&&(D.p!=='buys'||x.t==='buy')),own:()=>buys().filter(x=>x.paid==='own'),day:()=>{const [a,d]=v.split('|');return buys().filter(x=>x.date===a&&x.dept===d)},short:()=>cash().filter(x=>num(x.diff)<0&&(x.uid||x.cashier)===v),
+    hand:()=>allHand().filter(x=>inR(x)&&x.st!=='dep'),stk:()=>st(),pend:()=>[...cash(),...buys(),...st(),...allDeps().filter(x=>inR(x)&&!x.void)].filter(x=>!x.chk&&(D.p!=='buys'||x.t==='buy')),own:()=>buys().filter(x=>x.paid==='own'),day:()=>{const [a,d]=v.split('|');return buys().filter(x=>x.date===a&&x.dept===d)},short:()=>cash().filter(x=>num(x.diff)<0&&whoOf(x)===v),
     pen:staff,penw:()=>staff().filter(x=>['verbal','written'].includes(x.type)),pens:()=>staff().filter(x=>x.type==='suspend'),peno:()=>staff().filter(x=>!x.hr),pend2:()=>staff().filter(x=>x.type==='deduct')};
   return (M[k]?M[k]():[]).sort(sortInc);
 }
@@ -3248,9 +3299,9 @@ function sumCard(s,open){
 function renderSummary(){$('sList').innerHTML=waiting(sumReady,sums.map((s,i)=>sumCard(s,i===0)).join(''),'أول ملخص يصل صباح الغد · The first summary arrives tomorrow morning')}
 function renderTeam(){renderLogoBox();renderHours();
   const keep={};
-  document.querySelectorAll('#pList [data-uid][data-dirty]').forEach(b=>{keep[b.dataset.uid]={r:b.querySelector('[data-role]').value,d:b.querySelector('[data-dept]').value,br:b.querySelector('[data-branch]').value,see:[...b.querySelectorAll('[data-see]:checked')].map(x=>x.value),open:b.querySelector('[data-seebox]').open,dep:b.querySelector('[data-dep]').checked}});
+  document.querySelectorAll('#pList [data-uid][data-dirty]').forEach(b=>{keep[b.dataset.uid]={r:b.querySelector('[data-role]').value,d:b.querySelector('[data-dept]').value,br:b.querySelector('[data-branch]').value,see:[...b.querySelectorAll('[data-see]:checked')].map(x=>x.value),open:b.querySelector('[data-seebox]').open,dep:b.querySelector('[data-dep]').checked,cls:b.querySelector('[data-cls]').checked}});
   renderTeamRows();
-  for(const id in keep){const b=document.querySelector(`#pList [data-uid="${CSS.escape(id)}"]`);if(!b)continue;b.dataset.dirty='1';b.querySelector('[data-role]').value=keep[id].r;b.querySelector('[data-dept]').value=keep[id].d;b.querySelector('[data-branch]').value=keep[id].br;b.querySelectorAll('[data-see]').forEach(x=>x.checked=keep[id].see.includes(x.value));b.querySelector('[data-seebox]').open=keep[id].open;b.querySelector('[data-dep]').checked=keep[id].dep;teamBoxes(b,keep[id].r)}
+  for(const id in keep){const b=document.querySelector(`#pList [data-uid="${CSS.escape(id)}"]`);if(!b)continue;b.dataset.dirty='1';b.querySelector('[data-role]').value=keep[id].r;b.querySelector('[data-dept]').value=keep[id].d;b.querySelector('[data-branch]').value=keep[id].br;b.querySelectorAll('[data-see]').forEach(x=>x.checked=keep[id].see.includes(x.value));b.querySelector('[data-seebox]').open=keep[id].open;b.querySelector('[data-dep]').checked=keep[id].dep;b.querySelector('[data-cls]').checked=keep[id].cls;teamBoxes(b,keep[id].r)}
 }
 const savedAt={};
 function renderTeamRows(){
@@ -3263,6 +3314,7 @@ function renderTeamRows(){
       <div${LEGACY_ROLES.includes(u.role)?'':' hidden'} data-deptbox><label for="de_${esc(id)}">القسم · Department</label><select id="de_${esc(id)}" data-dept>${opts(DEPT_O,u.dept||'',CHOOSE)}</select></div>
       <div${BR_ROLES.includes(u.role)||STAFF_ROLES.includes(u.role)?'':' hidden'} data-brbox><label for="br_${esc(id)}">الفرع · Branch</label><select id="br_${esc(id)}" data-branch>${opts(BR,u.branch||(u.dept?deptOf(u.dept).b:''),CHOOSE)}</select></div>
       <label class="check" style="margin:0"${SEE_ROLES.includes(u.role)?'':' hidden'} data-depbox><input type="checkbox" data-dep${u.dep===true?' checked':''}><span>${esc(L('صلاحية الإيداع في البنك','Can deposit cash in the bank'))}</span></label>
+      <label class="check" style="margin:0"${u.role==='captain'?'':' hidden'} data-clsbox><input type="checkbox" data-cls${u.cls===true?' checked':''}><span>${esc(L('صلاحية إرسال تقفيل اليوم','Can send the day closing'))}</span></label>
       ${seeBox(id,u)}
       <div><button class="btn small" type="button" data-saveuser>حفظ · Save</button> <span class="msg" data-umsg role="status"${Date.now()-(savedAt[id]||0)<5000?' style="color:var(--ok)"':''}>${Date.now()-(savedAt[id]||0)<5000?esc(L('تم الحفظ ✓','Saved ✓')):''}</span></div></div></div>`;
   }).join(''):'<div class="empty">لم ينضم أحد بعد · Nobody has joined yet</div>';
@@ -3346,12 +3398,12 @@ document.addEventListener('click',async e=>{
     if(STAFF_ROLES.includes(r)&&!salesDeptsOf(br).length)return bad(L('الكاشير والكابتن يكونون في فرع فيه مبيعات','Cashiers and order captains work in a branch with sales'));
     s.disabled=true;
     const see=SEE_ROLES.includes(r)?[...box.querySelectorAll('[data-see]:checked')].map(x=>x.value):[];
-    const upd={role:r,dept:STAFF_ROLES.includes(r)?salesDeptsOf(br)[0]:r==='whead'?'wh':'',branch:BR_ROLES.includes(r)||STAFF_ROLES.includes(r)?br:r==='whead'?'wh':'',see,dep:SEE_ROLES.includes(r)&&box.querySelector('[data-dep]').checked};
+    const upd={role:r,dept:STAFF_ROLES.includes(r)?salesDeptsOf(br)[0]:r==='whead'?'wh':'',branch:BR_ROLES.includes(r)||STAFF_ROLES.includes(r)?br:r==='whead'?'wh':'',see,dep:SEE_ROLES.includes(r)&&box.querySelector('[data-dep]').checked,cls:r==='captain'&&box.querySelector('[data-cls]').checked};
     try{delete box.dataset.dirty;await fs.doc('users/'+id).update(upd);savedAt[id]=Date.now();m.textContent=L('تم الحفظ ✓','Saved ✓');m.style.color='var(--ok)'}
     catch(err){m.textContent=errText(err);m.style.color='var(--redt)'}finally{s.disabled=false}
   }
 });
-function teamBoxes(box,r){box.querySelector('[data-deptbox]').hidden=!LEGACY_ROLES.includes(r);box.querySelector('[data-brbox]').hidden=!(BR_ROLES.includes(r)||STAFF_ROLES.includes(r));box.querySelector('[data-seebox]').hidden=box.querySelector('[data-depbox]').hidden=!SEE_ROLES.includes(r)}
+function teamBoxes(box,r){box.querySelector('[data-clsbox]').hidden=r!=='captain';box.querySelector('[data-deptbox]').hidden=!LEGACY_ROLES.includes(r);box.querySelector('[data-brbox]').hidden=!(BR_ROLES.includes(r)||STAFF_ROLES.includes(r));box.querySelector('[data-seebox]').hidden=box.querySelector('[data-depbox]').hidden=!SEE_ROLES.includes(r)}
 /* who can be given departments to read: everyone below management */
 const SEE_ROLES=[...BR_ROLES,...STAFF_ROLES,'accountant','whead','procurement','hr',...LEGACY_ROLES];
 function seeBox(id,u){

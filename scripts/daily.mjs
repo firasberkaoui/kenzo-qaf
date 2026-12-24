@@ -323,7 +323,8 @@ async function main() {
         const v = m.data();
         if (v.void) continue;
         if (!v.pushed && v.st === 'sent') {
-          sent += await notify(receivers(v), 'كاش ينتظر استلامك · Cash waiting for you', `${d.ar}: ${sar(v.gave)} ريال من ${v.byName || ''} · ${sar(v.gave)} SAR`, '#dep');
+          const one = v.toUid ? users.filter(u => u.id === v.toUid && !['pending', 'off'].includes(u.role)) : [];
+          sent += await notify(one.length ? one : receivers(v), 'كاش ينتظر استلامك · Cash waiting for you', `${d.ar}: ${sar(v.gave)} ريال من ${v.byName || ''} · ${sar(v.gave)} SAR`, '#dep');
           await m.ref.update({ pushed: true });
         }
         if (!v.pushedDiff && num(v.recv) != null && num(v.recv) !== num(v.gave)) {
@@ -343,8 +344,38 @@ async function main() {
         if (OFFICE.includes(u.role)) dir.office.push(p);
         else if (['brmgr', 'brhead', 'brsup', 'cashier', 'captain', 'execchef', 'headchef', 'supervisor', 'head'].includes(u.role)) { const b = u.branch || BR[String(u.dept || '').slice(0, 2)]; if (dir[b]) dir[b].push(p); }
       }
-      const cur = Object.fromEntries((await db.collection('dir').get()).docs.map(d => [d.id, d.data().list]));
-      for (const b in dir) if (JSON.stringify(cur[b]) !== JSON.stringify(dir[b])) await db.doc('dir/' + b).set({ list: dir[b] });
+      const dd = (await db.collection('dir').get()).docs, cur = Object.fromEntries(dd.map(d => [d.id, d.data().list])), curDep = (dd.find(d => d.id === 'office') || { data: () => ({}) }).data().dep;
+      // who may receive cash and deposit it: name, job and branch
+      const dep = users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role)).sort((a, b) => a.id < b.id ? -1 : 1).map(u => ({ id: u.id, name: u.name || '', role: u.role, b: u.branch || BR[String(u.dept || '').slice(0, 2)] || '' }));
+      for (const b in dir) if (JSON.stringify(cur[b]) !== JSON.stringify(dir[b]) || (b === 'office' && JSON.stringify(curDep) !== JSON.stringify(dep))) await db.doc('dir/' + b).set(b === 'office' ? { list: dir[b], dep } : { list: dir[b] });
+    }
+    // Closings and bills are hidden, never deleted: "h3" hides a closing from whoever sent it after 3 days (they keep the day and
+    // the shift, without figures), "h15" hides both from branch staff after 15 days. Looked at every 6 hours.
+    {
+      const ref = db.doc('stats/sweep'), s = await ref.get(), was = s.exists ? s.data() : {}, first = !was.done, DAY = 24 * H;
+      if (first || now - (was.at || 0) > 6 * H) {
+        for (const d of DEPTS) for (const c of d.sales ? ['money', 'buys'] : ['buys']) {
+          const col = db.collection(`depts/${d.id}/${c}`), seen = new Map(), take = async q => { for (const m of (await q.get()).docs) seen.set(m.id, m); };
+          if (first) await take(col.where('at', '>', now - 30 * DAY));
+          else {
+            await take(col.where('at', '>', now - 12 * H));
+            await take(col.where('at', '>', now - 22 * DAY).where('at', '<', now - 15 * DAY));
+            if (c === 'money') await take(col.where('at', '>', now - 10 * DAY).where('at', '<', now - 3 * DAY));
+          }
+          for (const m of seen.values()) {
+            const v = m.data(), age = now - (v.at || 0), up = {}, h15 = age >= 15 * DAY, h3 = age >= 3 * DAY;
+            if (v.h15 !== h15) up.h15 = h15;
+            if (c === 'money' && v.t === 'cash') {
+              if (v.h3 !== h3) up.h3 = h3;
+              if (h3 && v.h3 !== true && !v.void) await db.doc(`users/${v.uid}/old/${m.id}`).set({ t: 'cash', date: v.date || '', dept: d.id, shift: v.shift || '', at: v.at || 0 });
+            }
+            if (Object.keys(up).length) await m.ref.update(up);
+          }
+        }
+        // handovers from before the receiver was chosen by name
+        if (first) for (const d of DEPTS.filter(v => v.sales)) for (const m of (await db.collection(`depts/${d.id}/hand`).where('at', '>', now - 60 * DAY).get()).docs) if (m.data().toUid === undefined) await m.ref.update({ toUid: '' });
+        await ref.set({ at: now, done: true });
+      }
     }
     // Quick notes: a reminder after 2 hours, then once every 24 hours at the time it was written. "remK" is the last day reminded.
     const due = v => { const age = now - (v.at || now), k = Math.floor(age / (24 * H)); return k >= 1 ? (k > (v.remK || 0) ? k : null) : age >= 2 * H && v.remK == null ? 0 : null; };
@@ -447,7 +478,10 @@ async function main() {
       const l = (await db.collection(`depts/${d.id}/hand`).where('date', '>=', seen).get()).docs.map(x => x.data()).filter(v => !v.void && v.at < old);
       const wait = l.filter(v => v.st === 'sent'), held = {};
       l.filter(v => v.st === 'recv').forEach(v => { (held[v.recvUid] = held[v.recvUid] || []).push(v); });
-      if (wait.length) sent += await notify(users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role)), 'تذكير · Reminder', `${d.ar}: كاش لم يُؤكد استلامه (${wait.length}) · Cash not confirmed yet`, '#dep');
+      for (const u of users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role))) {
+        const n = wait.filter(v => !v.toUid || v.toUid === u.id).length;
+        if (n) sent += await notify([u], 'تذكير · Reminder', `${d.ar}: كاش لم يُؤكد استلامه (${n}) · Cash not confirmed yet`, '#dep');
+      }
       for (const [uid, x] of Object.entries(held)) sent += await notify(users.filter(u => u.id === uid), 'تذكير · Reminder', `${d.ar}: عندك ${sar(sum(x, v => v.recv))} ريال لم تُودع · ${sar(sum(x, v => v.recv))} SAR not deposited yet`, '#dep');
     }
     for (const d of ['ck', 'wh']) {
