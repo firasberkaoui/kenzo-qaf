@@ -70,15 +70,15 @@ function salesDays(rep, cash) {
   const cashSales = c => num(c.foodics) != null ? num(c.foodics) : num(c.total);
   cash.forEach(c => {
     const k = c.dept + '|' + c.date; let r = m.get(k);
-    if (!r) { r = { dept: c.dept, date: c.date, n: 0, sales: 0, orders: null, diff: 0, short: 0 }; m.set(k, r); }
-    const d = num(c.diff) || 0; r.n++; r.sales += cashSales(c) || 0; r.diff += d; r.short += Math.min(0, d);
+    if (!r) { r = { dept: c.dept, date: c.date, n: 0, sales: 0, orders: null, diff: 0, short: 0, over: 0 }; m.set(k, r); }
+    const d = num(c.diff) || 0; r.n++; r.sales += cashSales(c) || 0; r.diff += d; r.short += Math.min(0, d); r.over += Math.max(0, d);
     if (num(c.orders) != null) r.orders = (r.orders || 0) + num(c.orders);
   });
   const salesOf = r => { const s = r.sales || {}; return num(s.foodics) != null ? num(s.foodics) : num(s.total); };
   rep.filter(r => dept(r.dept).sales && (r.sales || num(r.orders) != null)).forEach(r => {
     const k = r.dept + '|' + r.date; if (m.has(k)) return;
     const d = num(r.sales && r.sales.diff) || 0;
-    m.set(k, { dept: r.dept, date: r.date, n: 0, sales: salesOf(r) || 0, orders: num(r.orders), diff: d, short: Math.min(0, d) });
+    m.set(k, { dept: r.dept, date: r.date, n: 0, sales: salesOf(r) || 0, orders: num(r.orders), diff: d, short: Math.min(0, d), over: Math.max(0, d) });
   });
   return [...m.values()];
 }
@@ -106,11 +106,11 @@ export function stats(list) {
   const comp = sum(inc.filter(i => i.kind === 'comp'), i => i.value);
   const wasted = sum(inc.filter(i => WASTED.includes(i.kind)), i => i.value) + sum(list.filter(x => ['waste', 'exp'].includes(x.t) && !x.void), x => x.amount) + sum(rep0.flatMap(r => r.waste || []), w => w.value);
   const otherLoss = sum(inc.filter(i => !['comp', ...WASTED].includes(i.kind)), i => i.value);
-  const variance = sd.reduce((t, r) => t + r.diff, 0), short = sd.reduce((t, r) => t + r.short, 0);
+  const variance = sd.reduce((t, r) => t + r.diff, 0), short = sd.reduce((t, r) => t + r.short, 0), over = sd.reduce((t, r) => t + r.over, 0);
   const compl = maxCount(inc, rep, i => i.kind === 'complaint', 'compl'), praise = sum(rep, r => r.ops && r.ops.praise);
   return {
     inc, rep: rep0, cash, buys, drinks, purch: sum(buys, b => b.amount), sd, sales, orders, errs, mistakes, acc: orders ? Math.max(0, 100 - errs / orders * 100) : null, comp, wasted, otherLoss,
-    loss: comp + wasted + otherLoss - short, variance, short, compl, praise,
+    loss: comp + wasted + otherLoss - short, variance, short, over, compl, praise,
     allergy: inc.filter(i => i.allergy), openUrgent: inc.filter(i => i.status !== 'done' && (i.allergy || i.urg === 'high'))
   };
 }
@@ -134,7 +134,7 @@ export function buildSummary(all, users, D) {
       : { ar: 'دقة الطلبات', en: 'Order accuracy', v: (Math.round(st.acc * 10) / 10) + '%', tone: st.acc < 98 ? 'bad' : 'good' },
     { ar: 'طلبات مجانية', en: 'Free orders', v: `${sar(st.comp)} SAR${st.sales ? ' · ' + pct(st.comp, st.sales) + '%' : ''}`, tone: tone(st.comp > avg(pv.comp) * 1.2 && st.comp > 0, false) },
     { ar: 'هدر وإتلاف', en: 'Waste', v: `${sar(st.wasted)} SAR${st.sales ? ' · ' + pct(st.wasted, st.sales) + '%' : ''}`, tone: tone(st.wasted > avg(pv.wasted) * 1.2 && st.wasted > 0, false) },
-    { ar: 'الفرق عن فودكس', en: 'Variance vs Foodics', v: `${sar(st.variance)} SAR`, tone: tone(st.short < 0, st.sd.length > 0 && st.short === 0) },
+    { ar: 'عجز الكاش / الزيادة', en: 'Cash short / extra', v: `${sar(st.short)} / ${st.over ? '+' : ''}${sar(st.over)} SAR`, tone: tone(st.short < 0, st.sd.length > 0 && st.short === 0) },
     { ar: 'المشتريات', en: 'Purchases', v: `${sar(st.purch)} SAR`, tone: '' },
     { ar: 'التقارير المرسلة', en: 'Reports sent', v: heads.length ? `${heads.length - missing.length}/${heads.length}` : '—', tone: tone(missing.length > 0, heads.length > 0 && !missing.length) },
     { ar: 'عاجلة مفتوحة', en: 'Urgent and open', v: String(st.openUrgent.length), tone: tone(st.openUrgent.length > 0, st.openUrgent.length === 0) }
@@ -336,7 +336,7 @@ async function main() {
     const live = u => !['pending', 'off'].includes(u.role), today = businessDay(), H = 36e5, now = Date.now();
     // the names and jobs people can choose from to show a note to (their branch and the office); written only when they change
     {
-      const OFFICE = ['accountant', 'procurement', 'hr', 'maint', 'whead'], dir = { office: [], taif: [], makkah: [], jeddah: [], qaf: [], ck: [] };
+      const OFFICE = ['procurement', 'maint', 'whead'], dir = { office: [], taif: [], makkah: [], jeddah: [], qaf: [], ck: [] };
       const BR = { kt: 'taif', km: 'makkah', kj: 'jeddah', qa: 'qaf', ck: 'ck' };
       for (const u of users.slice().sort((a, b) => a.id < b.id ? -1 : 1)) {
         const p = { id: u.id, name: u.name || '', role: u.role };

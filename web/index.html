@@ -105,6 +105,7 @@ h3.h{font-size:19px;margin:8px 0 12px}
 .meta{color:var(--soft);font-size:14px}
 .txt{white-space:pre-wrap;margin:0;unicode-bidi:plaintext;text-align:start}
 .tag{font-size:13px;padding:2px 10px;border-radius:99px;background:var(--tint);font-weight:600}
+.tag.chk{background:#1f7a3d;color:#fff;font-size:14.5px;padding:4px 12px}.pdfdoc .tag.chk{background:#e3f3e7;color:#14532b}.chkbar{background:#1f7a3d;color:#fff;border-radius:12px;padding:12px 14px;font-weight:800;font-size:18px;display:grid;gap:2px}.chkbar small{font-weight:500;font-size:14px}
 .tag.r{background:var(--red);color:#fff}.tag.n{background:#1f6fbf;color:#fff}.tag.x{background:light-dark(#e4e2dc,#39413d);color:light-dark(#4b524e,#c9cfcb)}.tag.k{background:none;border:1.5px solid var(--teal);color:var(--ink)}.tag.a{background:light-dark(#fdf0d8,#3b2c10);color:var(--amber)}.tag.ok{color:var(--ok)}
 .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px 14px;font-size:15px}
 .kv div span{color:var(--soft);display:block;font-size:13px}
@@ -339,6 +340,7 @@ details.see{grid-column:1/-1;border:1px solid var(--line);border-radius:12px;pad
 html{scroll-padding:70px 0 160px}
 body:not(.nonav) .wrap{padding-top:16px}
 #viewBar{position:sticky;top:58px;z-index:25;background:#f0b44c;color:#1d1500;padding:10px 16px;display:flex;gap:10px 14px;align-items:center;justify-content:space-between;flex-wrap:wrap}#viewBar[hidden]{display:none}#viewBar b{display:block;font-size:16px}#viewBar small{font-size:14px}#viewBar button{font:inherit;font-weight:700;min-height:44px;padding:8px 16px;border-radius:12px;border:0;background:#1d1500;color:#fff;cursor:pointer}
+.os{display:inline-flex;flex-wrap:wrap;gap:2px 10px;justify-content:flex-end}.over{color:var(--amber);font-weight:700}.pdfdoc .over{color:#8a5a00}
 .nstat{background:var(--card);border:1px solid var(--line);border-inline-start:6px solid #f0b44c;border-radius:14px;padding:12px 14px;margin-bottom:14px;font-size:16px;line-height:1.7}.nstat small{display:block;color:var(--soft);font-size:14px}
 .stackb{display:grid;gap:8px;margin-top:6px}.iss.mineonly{border-style:dashed}.tobox{margin-top:12px}#r_toSec:has(.tobox[hidden]){display:none}
 .askfix{border:2px solid var(--ok);border-radius:14px;padding:14px;display:grid;gap:10px}.askfix b{font-size:18px;line-height:1.4}.askfix label{margin:6px 0 0}
@@ -372,13 +374,14 @@ body:not(.nonav) .wrap{padding-top:16px}
 .gico{width:22px;height:22px;vertical-align:middle}.plogo{height:22px;max-width:64px;object-fit:contain;vertical-align:middle;border-radius:4px;background:#fff}
 .picon{display:inline-flex;align-items:center;margin-inline-end:6px;color:var(--soft)}
 .logos{display:grid;gap:8px;margin-top:8px}.logo1{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:8px}.logo1 .lg{min-width:40px;display:inline-flex}
+.apr{margin:12px 0}.apr .checks{margin-top:6px}#appsBox summary,.foldsec>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;list-style:none}.foldsec>summary::-webkit-details-marker{display:none}.foldsec>summary::after{content:"▾";font-size:20px}.foldsec[open]>summary::after{content:"▴"}.foldsec>summary h2{margin:0;font-size:19px}
 #logoBox summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center}
 #fileReady{position:fixed;inset-inline:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:120;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 #fileReady[hidden]{display:none}
 tr.warnrow td{background:rgba(179,38,30,.08)}
 #tBody .pt{display:block;overflow-x:auto;white-space:nowrap;border-collapse:collapse;max-width:100%}#tBody .pt th,#tBody .pt td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:start}#tBody .pt td:not(:first-child){text-align:end}
 #tBody .pt tfoot td{font-weight:800}#tBody .pkv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}#tBody .pkv div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:grid}#tBody .pkv span{font-size:12.5px;color:var(--soft)}#tBody .neg{color:var(--redt)}
-.pdfdoc{position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#111;padding:28px 34px;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;box-sizing:border-box}
+.pdfdoc{color-scheme:light;position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#111;padding:28px 34px;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;box-sizing:border-box}
 .pdfdoc .ph{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:12px}.pdfdoc .ph b{font-size:20px}.pdfdoc .pbrand{font-weight:800;letter-spacing:.08em;color:#555}
 .pdfdoc h3{font-size:16px;margin:16px 0 6px;color:#111}.pdfdoc h4{font-size:14px;margin:12px 0 4px}
 .pdfdoc table{width:100%;border-collapse:collapse;margin:4px 0 8px}.pdfdoc th,.pdfdoc td{border:1px solid #bbb;padding:5px 8px;text-align:start;vertical-align:top;color:#111;background:#fff}
@@ -436,6 +439,10 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <div class="sidetop"><div class="logo">KENZO · QAF</div><div id="who" data-raw></div></div>
   <nav id="nav" aria-label="الأقسام · Sections"></nav>
   <div class="sidefoot">
+    <span class="lbl">لون التطبيق · App colour</span>
+    <div class="seg" id="themeSeg" role="group" aria-label="لون التطبيق · App colour">
+      <button type="button" data-th="light" aria-pressed="false">☀️ فاتح · Light</button><button type="button" data-th="dark" aria-pressed="false">🌙 غامق · Dark</button><button type="button" data-th="auto" aria-pressed="true">تلقائي · Auto</button>
+    </div>
     <span class="lbl">اللغة · Language</span>
     <div class="seg" id="langSeg" role="group" aria-label="اللغة · Language" data-raw>
       <button type="button" data-lang="ar" aria-pressed="false">عربي</button><button type="button" data-lang="en" aria-pressed="false">English</button><button type="button" data-lang="both" aria-pressed="false">عربي+EN</button>
@@ -597,8 +604,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
         <div><label for="c_visa">فيزا · Visa</label><input id="c_visa" type="number" inputmode="decimal" min="0" step="0.01"></div>
         <div><label for="c_mc">ماستركارد · Mastercard</label><input id="c_mc" type="number" inputmode="decimal" min="0" step="0.01"></div>
       </div>
-      <h4 class="sub">(ج) تطبيقات التوصيل · (C) Delivery apps</h4>
-      <div class="grid sm">
+      <h4 class="sub" id="c_appsH">(ج) تطبيقات التوصيل · (C) Delivery apps</h4>
+      <div class="grid sm" id="c_appsG">
         <div><label for="c_kapp">تطبيق كنزو · Kenzo App</label><input id="c_kapp" type="number" inputmode="decimal" min="0" step="0.01"></div>
         <div><label for="c_hunger">هنقرستيشن · HungerStation</label><input id="c_hunger" type="number" inputmode="decimal" min="0" step="0.01"></div>
         <div><label for="c_jahez">جاهز · Jahez</label><input id="c_jahez" type="number" inputmode="decimal" min="0" step="0.01"></div>
@@ -608,25 +615,28 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       </div>
       <div class="totals">
         <div>الشبكة · Card (B)<output id="c_B">—</output></div>
-        <div>التطبيقات · Apps (C)<output id="c_C">—</output></div>
+        <div id="c_Cbox">التطبيقات · Apps (C)<output id="c_C">—</output></div>
         <div>صافي المبيعات الفعلي · Actual net sales (A+B+C)<output id="c_actual">—</output></div>
       </div>
       <div class="grid">
         <div><label for="c_foodics">صافي المبيعات في فودكس · Net sales per Foodics</label><input id="c_foodics" type="number" inputmode="decimal" min="0" step="0.01"></div>
-        <div><label for="c_orders">عدد الطلبات في فودكس · Number of orders (Foodics)</label><input id="c_orders" type="number" inputmode="numeric" min="0" step="1"><span class="hint">يُستخدم لحساب دقة الطلبات · Used to work out order accuracy</span></div>
+        <div><label for="c_orders">عدد الطلبات في فودكس (اختياري) · Number of orders in Foodics (optional)</label><input id="c_orders" type="number" inputmode="numeric" min="0" step="1"><span class="hint">بدونه لا يُحسب تقييم الفرع الأسبوعي · Without it the branch gets no weekly score</span></div>
       </div>
       <div class="calc">الفرق · Difference (+/−)<output id="c_var">—</output></div>
       <div id="c_reasonBox"><label for="c_mnote">سبب الفرق · Reason for the difference</label><textarea id="c_mnote" placeholder="الفرق يجب أن يكون صفراً أو مشروحاً هنا · The difference must be 0 or explained here"></textarea></div>
     </div>
     <div class="sec">
-      <h2>2. العمليات والخدمة <span class="en">Operations and service</span></h2>
+      <h2>شكاوى الضيوف <span class="en">Guest complaints</span></h2>
+      <label for="c_compl">كم شكوى اليوم؟ اكتب 0 إذا لا يوجد · How many today? Write 0 if none</label><input id="c_compl" type="number" inputmode="numeric" min="0" step="1">
+    </div>
+    <details class="sec foldsec" id="c_opsBox">
+      <summary><h2>2. العمليات والخدمة <span class="en">Operations and service</span></h2></summary>
       <div class="grid sm">
         <div><label for="c_cancel">طلبات ملغاة · Cancelled orders</label><input id="c_cancel" type="number" inputmode="numeric" min="0" step="1"></div>
         <div><label for="c_return">طلبات مرتجعة · Returned orders</label><input id="c_return" type="number" inputmode="numeric" min="0" step="1"></div>
         <div><label for="c_wait">قائمة الانتظار (عدد) · Waiting list (no.)</label><input id="c_wait" type="number" inputmode="numeric" min="0" step="1"></div>
         <div><label for="c_waitmin">متوسط الانتظار (دقيقة) · Avg. waiting time (min)</label><input id="c_waitmin" type="number" inputmode="numeric" min="0" step="1"></div>
         <div><label for="c_peak">ساعة الذروة · Peak hour</label><input id="c_peak" placeholder="9–10 pm"></div>
-        <div><label for="c_compl">شكاوى الضيوف · Guest complaints</label><input id="c_compl" type="number" inputmode="numeric" min="0" step="1"></div>
         <div><label for="c_praise">إشادات الضيوف · Guest compliments</label><input id="c_praise" type="number" inputmode="numeric" min="0" step="1"></div>
         <div><label for="c_errors">أخطاء الطلبات · Order errors</label><input id="c_errors" type="number" inputmode="numeric" min="0" step="1"></div>
         <div><label for="c_delays">تأخير المطبخ · Kitchen delays</label><input id="c_delays" type="number" inputmode="numeric" min="0" step="1"></div>
@@ -637,7 +647,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
         <div><label for="c_maint">الصيانة · Maintenance issues</label><textarea id="c_maint"></textarea></div>
         <div><label for="c_acc">حوادث وإصابات · Accidents and incidents</label><textarea id="c_acc"></textarea></div>
       </div>
-    </div>
+    </details>
     <div class="sec">
       <h2>3. ملاحظات التشغيل <span class="en">Operational notes</span></h2>
       <textarea id="c_opnotes" data-dictate aria-label="ملاحظات التشغيل · Operational notes"></textarea>
@@ -1211,6 +1221,9 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     </details>
   </div>
   <details class="sec" id="logoBox" hidden></details>
+  <details class="sec" id="appsBox" hidden><summary><b>تطبيقات التوصيل لكل فرع <span class="en">Delivery apps of each branch</span></b></summary>
+    <p class="hint">تظهر في تقرير الكاشير للفرع التطبيقات المختارة فقط · The cashier report of a branch shows only the apps you tick.</p>
+    <div id="appsRows" data-raw></div><div class="send2"><button class="btn" type="button" id="appsSave">حفظ التطبيقات · Save the apps</button><span class="msg" id="appsMsg" role="status"></span></div></details>
   <details class="sec" id="hoursBox" hidden><summary><b>أوقات عمل الفروع <span class="en">Branch working hours</span></b></summary>
     <p class="hint">حتى تُسجّل التقارير المرسلة بعد منتصف الليل في يومها الصحيح. التغيير يخص التقارير الجديدة فقط · So reports sent after midnight land on the right day. A change only affects new reports.</p>
     <div id="hoursRows" data-raw></div><div class="send2"><button class="btn" type="button" id="hoursSave">حفظ الأوقات · Save the hours</button><span class="msg" id="hoursMsg" role="status"></span></div></details>

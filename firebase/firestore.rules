@@ -230,15 +230,19 @@ service cloud.firestore {
       allow create: if (sendsTo(dept) || (officeRole() && request.resource.data.t in ['inc', 'quick']))
         && mine() && request.resource.data.dept == dept
         && request.resource.data.get('to', []) is list && request.resource.data.get('to', []).size() <= 3
-        && !request.resource.data.keys().hasAny(['mlog', 'mst', 'seen']);
+        && !request.resource.data.keys().hasAny(['mlog', 'mst', 'seen']) && request.resource.data.get('chk', false) == false;
       // Whoever sent it writes up a quick note, sends their own end-of-day report again, marks a note solved,
       // adds notes and answers questions. A sent note cannot be rewritten, and nobody replaces a colleague's report.
       allow update: if isOwner()
         || (author() && mine() && request.resource.data.dept == dept && keepsTalk() && keepsLog()
+            // Something sent again has to be reviewed again.
+            && request.resource.data.get('chk', false) == false
             && ((resource.data.t == 'quick' && request.resource.data.t == 'inc')
               || (resource.data.t == 'rep' && request.resource.data.t == 'rep' && request.resource.data.date == resource.data.date)))
         || (author() && onlyChanged(['status', 'solution', 'cause', 'prevent', 'doneAt', 'doneBy']))
         || (author() && (addNote() || talkAdd()))
+        // Management marks a note or a report as reviewed, never their own.
+        || (isMgmt() && !author() && resource.data.t in ['inc', 'rep'] && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
         || ((isMgmt() || sees(dept)) && (talkAdd() || starSet() || onlyChanged(['reply', 'replyAt', 'replyBy'])))
         || (forwardedTo('notes', id) && talkAdd())
         // Maintenance and management move a request along; its sender sends it back when it is not solved.

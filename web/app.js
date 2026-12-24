@@ -26,6 +26,9 @@ const sar=n=>n==null?'—':(Math.round(n*100)/100).toLocaleString('en-US',{maxim
 const pctf=(a,b)=>b?a/b*100:null;
 const pfmt=p=>p==null?'—':(Math.round(p*10)/10)+'%';
 const fmtTime=ms=>ms?ksa(ms).toISOString().slice(11,16):'';
+/* a shortage and extra money are two different mistakes: they are never added together */
+const shortOf=x=>x._sh!=null?x._sh:Math.min(0,num(x.diff)||0),overOf=x=>x._ov!=null?x._ov:Math.max(0,num(x.diff)||0),r2=v=>Math.round(v*100)/100;
+const osHTML=(s,o)=>{s=r2(s);o=r2(o);return s||o?`<span class="os">${s?`<span class="neg">${esc(L('عجز','Short'))} <span dir="ltr">${esc(sgn(s))}</span></span>`:''}${o?`<span class="over">${esc(L('زيادة','Extra'))} <span dir="ltr">${esc(sgn(o))}</span></span>`:''}</span>`:'0'};
 const sum=(a,f)=>a.reduce((t,x)=>t+(num(f(x))||0),0);
 const val=id=>$(id).value.trim();
 const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
@@ -123,6 +126,10 @@ const UNITS=['kg','g','portions','pcs','L'];
 const CHOOSE='— اختر · Choose —';
 
 /* ---------- language: Arabic, English, or both ---------- */
+/* light, dark, or the same as the phone */
+let THEME=(()=>{try{return localStorage.getItem('kq-theme')||'auto'}catch(err){return 'auto'}})();
+const drawTheme=()=>{document.documentElement.style.colorScheme=THEME==='light'||THEME==='dark'?THEME:'';document.querySelectorAll('#themeSeg [data-th]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.th===THEME?'true':'false'))};
+drawTheme();
 let LANG=(()=>{try{return localStorage.getItem('kq-lang')||''}catch(err){return ''}})();
 if(!['ar','en','both'].includes(LANG))LANG=/^ar/i.test(navigator.language||'')?'ar':'en';
 const AR_RE=/[\u0600-\u06FF]/;
@@ -632,6 +639,7 @@ function setLang(l){
 }
 new MutationObserver(ms=>{for(const m of ms)m.addedNodes.forEach(n=>{if(n.nodeType===1)langify(n);else if(n.nodeType===3&&n.parentElement)langify(n.parentElement.closest(CHROME)||n.parentElement)})}).observe(document.body,{childList:true,subtree:true});
 $('langBtn').onclick=()=>setLang(LANG==='en'?'ar':'en');
+$('themeSeg').addEventListener('click',e=>{const b=e.target.closest('[data-th]');if(!b)return;THEME=b.dataset.th;try{localStorage.setItem('kq-theme',THEME)}catch(err){}drawTheme()});
 $('langSeg').addEventListener('click',e=>{const b=e.target.closest('[data-lang]');if(b)setLang(b.dataset.lang)});
 
 /* ---------- side menu: what each person can open ---------- */
@@ -798,7 +806,7 @@ const draftBase=()=>`users/${fbUser.uid}/dfiles`;
 function subDrafts(){dataSubs.push(fs.collection(`users/${fbUser.uid}/drafts`).onSnapshot(META,s=>{DRAFTS=s.docs.map(x=>({id:x.id,...x.data()})).sort(sortInc);if(!s.metadata.fromCache)draftsReady=true;renderSoon()},fail))}
 /* names and jobs of colleagues a note can be shown to: the same branch, and the office */
 function subDir(){if(isMgmt())return;const l=OFFICE_ROLES.includes(role)||role==='whead'?['office']:uniq(['office',myBranch()]).filter(Boolean);l.forEach(b=>dataSubs.push(fs.doc('dir/'+b).onSnapshot(s=>{DIR[b]=s.exists?s.data().list||[]:[];drawTo()},()=>{})))}
-const DIR_OFFICE=['accountant','procurement','hr','maint','whead'];
+const DIR_OFFICE=['procurement','maint','whead'];
 function dirLists(us){
   const out={office:[]};BRANCHES.forEach(b=>{if(b.id!=='wh')out[b.id]=[]});
   Object.entries(us).sort((a,b)=>a[0]<b[0]?-1:1).forEach(([id,u])=>{const p={id,name:u.name||'',role:u.role};
@@ -812,7 +820,7 @@ async function syncDir(){
   if(role!=='owner'||viewAs||!fs)return;const l=dirLists(users),k=JSON.stringify(l);if(k===dirKey)return;dirKey=k;
   for(const b in l)try{const s=await fs.doc('dir/'+b).get();if(!s.exists||JSON.stringify(s.data().list)!==JSON.stringify(l[b]))await fs.doc('dir/'+b).set({list:l[b]})}catch(err){dirKey='';return}
 }
-const toPeople=()=>{const all=isMgmt()?Object.entries(users).filter(([,u])=>ACTIVE_ROLES.includes(u.role)&&!['owner','ceo','opsmgr'].includes(u.role)).map(([id,u])=>({id,name:u.name||u.email||'',role:u.role})):Object.values(DIR).flat();
+const toPeople=()=>{const all=isMgmt()?Object.entries(users).filter(([,u])=>ACTIVE_ROLES.includes(u.role)&&!['owner','ceo','opsmgr','accountant','hr'].includes(u.role)).map(([id,u])=>({id,name:u.name||u.email||'',role:u.role})):Object.values(DIR).flat();
   return all.filter(p=>!fbUser||p.id!==fbUser.uid).sort((a,b)=>String(a.name).localeCompare(String(b.name)))};
 function drawTo(){
   const l=toPeople(),h=`<option value="">${esc(L('لا أحد غير الإدارة','Nobody besides management'))}</option>`+l.map(p=>`<option value="${esc(p.id)}">${esc(p.name+(ROLE_L[p.role]?' — '+L(...ROLE_L[p.role]):''))}</option>`).join('');
@@ -1030,6 +1038,7 @@ const mRec=makeRecorder('m');
 function extraDefaults(){
   scopeSelect('y_dept',depSendDepts());scopeSelect('k_dept',stockSendDepts());stockBoxes();calcDep();
   scopeSelect('c_dept',cashSendDepts());scopeSelect('b_dept',buySendDepts());scopeSelect('p_dept',penSendDepts());scopeSelect('d_dept',drinkSendDepts());
+  drawApps();
   /* procurement and the warehouse mostly buy stock for the warehouse */
   if(['procurement','whead','owner'].includes(role)&&!$('b_dept').dataset.set&&buySendDepts().includes('wh')){$('b_dept').value='wh';$('b_dept').dataset.set='1';if(!$('b_for').value)$('b_for').value='warehouse'}
   const shops=uniq(allBuys().map(b=>String(b.shop||'').trim()).filter(Boolean)).sort();
@@ -1073,7 +1082,6 @@ $('fc').addEventListener('submit',async e=>{
   if(!$('c_shift').value){say('cMsg','اختر الوردية · Choose the shift',1);$('c_shift').focus();return}
   if(!T.any){say('cMsg','أدخل مبالغ المبيعات · Enter the sales amounts',1);$('c_cash').focus();return}
   if(T.foodics==null){say('cMsg','أدخل صافي المبيعات في فودكس · Enter the net sales per Foodics',1);$('c_foodics').focus();return}
-  if(num($('c_orders').value)==null){say('cMsg','أدخل عدد الطلبات من فودكس · Enter the number of orders from Foodics',1);$('c_orders').focus();return}
   if(T.diff&&Math.abs(T.diff)>=0.01&&!val('c_mnote')){say('cMsg','اكتب سبب الفرق · Explain the difference',1);$('c_mnote').focus();return}
   if(!dateOk('c_date','cMsg'))return;
   const btn=$('cBtn');
@@ -1086,7 +1094,7 @@ $('fc').addEventListener('submit',async e=>{
       {card:T.B,apps:T.C,total:T.actual,foodics:T.foodics,diff:T.diff,note:val('c_mnote'),orders:num($('c_orders').value),ops,opnotes:val('c_opnotes'),notes:val('c_notes'),files:fr.files,void:false});
     const r=await save(fs.collection(`depts/${dept}/money`).doc(),doc);
     [...SALES_IDS,'foodics','orders','mnote','notes','opnotes'].forEach(k=>$('c_'+k).value='');Object.values(C_OPS).forEach(id=>$(id).value='');$('c_shift').value='';
-    cPick.clear();calcCash();saveDraft();
+    $('c_opsBox').open=false;cPick.clear();calcCash();saveDraft();
     say('cMsg',r==='queued'||fr.queued?QUEUED:fr.big?'أُرسل التقرير، لكن ملف PDF كان كبيراً جداً · Report sent, but a PDF was too large':fr.lost?'أُرسل التقرير بدون بعض المرفقات · Report sent without some attachments':'تم إرسال التقرير ✓ · Report sent',!!(fr.big||fr.lost));
   }catch(err){say('cMsg',errText(err),1)}finally{btn.disabled=false}
 });
@@ -1259,6 +1267,9 @@ $('fa2').addEventListener('submit',async e=>{
 const canCheck=x=>(isMgmt()||isAcc())&&!(fbUser&&x.uid===fbUser.uid);
 /* the closing is confirmed by management, or a branch manager who reads that branch's closings */
 const canConfirm=x=>x.t==='cash'&&(isMgmt()||(role==='brmgr'&&seesAll('money',x.dept)))&&!(fbUser&&x.uid===fbUser.uid);
+/* reviewed: one clear mark everywhere */
+const chkTag=x=>x&&x.chk?`<span class="tag chk">✅ ${esc(L('تمت المراجعة','Reviewed'))}</span>`:'';
+const canReview=x=>itemCol(x)==='notes'&&x.t!=='quick'&&isMgmt()&&!viewAs&&!isMineX(x);
 function moneyActions(x){
   const mine=fbUser&&x.uid===fbUser.uid;let h='';
   if(x.void)return '';
@@ -1266,8 +1277,8 @@ function moneyActions(x){
     if(x.mgr)h+=`<div class="reply">✓ أكده المدير · Confirmed by the manager<span data-raw>${x.mgrBy?' — '+esc(x.mgrBy):''}${x.mgrAt?' · '+esc(fmtTime(x.mgrAt)):''}${x.mgrNote?'<br>'+esc(x.mgrNote):''}</span></div>`;
     else if(canConfirm(x))h+=`<div class="resolve"><input data-mgrnote data-keep="mgr" aria-label="ملاحظة المدير · Manager's note" placeholder="ملاحظة المدير (اختياري) · Manager's note (optional)"><button class="btn small" type="button" data-confirm>تأكيد التقرير · Confirm report</button></div>`;
   }
-  if(x.chk)h+=`<div class="reply">${esc(L('✓ تمت المراجعة','✓ Checked'))}<span data-raw>${x.chkBy?' — '+esc(x.chkBy):''}${x.chkNote?'<br>'+esc(x.chkNote):''}</span></div>`;
-  else if(canCheck(x))h+=`<div class="resolve"><input data-chknote data-keep="chk" aria-label="ملاحظة المراجعة · Check note" placeholder="ملاحظة (اختياري) · Note (optional)"><button class="btn small" type="button" data-chk>تمت المراجعة ✓ · Mark checked</button></div>`;
+  if(x.chk)h+=`<div class="reply">✅ ${esc(L('تمت المراجعة','Reviewed'))}<span data-raw>${x.chkBy?' — '+esc(x.chkBy):''}${x.chkNote?'<br>'+esc(x.chkNote):''}</span></div>`;
+  else if(canCheck(x))h+=`<div class="resolve"><input data-chknote data-keep="chk" aria-label="ملاحظة المراجعة · Check note" placeholder="ملاحظة (اختياري) · Note (optional)"><button class="btn small" type="button" data-chk>سجّلها كمُراجعة · Mark as reviewed</button></div>`;
   if(canCheck(x)&&x.chk)h+='<div><button class="btn ghost small" type="button" data-unchk>إلغاء المراجعة · Undo check</button></div>';
   if(mine&&!x.chk)h+='<div><button class="x" type="button" data-void>إلغاء هذا · Cancel this</button></div>';
   return h;
@@ -1282,7 +1293,7 @@ function cashCard(c,mode){
   if(c.shift)tags.push(`<span class="tag">${esc(lab(SHIFTS,c.shift))}</span>`);
   if(num(c.diff))tags.push(`${diffTag(c.diff)}`);
   if(c.mgr)tags.push('<span class="tag ok">✓ أكده المدير · Confirmed</span>');else tags.push('<span class="tag a">بانتظار تأكيد المدير · Waiting for the manager</span>');
-  if(c.chk)tags.push(`<span class="tag ok">${esc(L('✓ تمت المراجعة','✓ Checked'))}</span>`);
+  if(c.chk)tags.unshift(chkTag(c));
   if(c.void)tags.push('<span class="tag x">ملغي · Cancelled</span>');
   tags.push(shortTag(c));
   const net=cashSales(c),M=(ar,en,v)=>v==null||v===''?'':`<span class="nw">${esc(L(ar,en))} <b>${esc(sar(num(v)))}</b></span>`;
@@ -1305,7 +1316,7 @@ function buyCard(b,mode){
   const d=b._dept||b.dept,col=b._c||'buys',base=`depts/${d}/${col==='money'?'mfiles':'bfiles'}`,tags=['<span class="tag">مشتريات · Purchase</span>'];
   if(b.for)tags.push(`<span class="tag">${esc(lab(BUY_FOR,b.for))}</span>`);
   if(b.paid)tags.push(`<span class="tag${b.paid==='own'?' a':''}">${esc(lab(PAID,b.paid))}</span>`);
-  if(b.chk)tags.push(`<span class="tag ok">${esc(L('✓ تمت المراجعة','✓ Checked'))}</span>`);
+  if(b.chk)tags.unshift(chkTag(b));
   if(b.void)tags.push('<span class="tag x">ملغي · Cancelled</span>');
   const items=(b.items||[]).length?`<ul class="items">${b.items.map(i=>`<li data-raw>${esc(i.n)}${i.q?' × '+esc(i.q):''}${i.a!=null?' — '+esc(sar(i.a)):''}</li>`).join('')}</ul>`:b.what?`<p class="txt"><b>${esc(b.what)}</b></p>`:'';
   return `<article class="iss money buy${b.void?' done void':''}" data-col="${esc(col)}" data-dept="${esc(d)}" data-id="${esc(b.id||'')}">
@@ -1462,7 +1473,7 @@ function salesTable(cash){
     const vals=cash.map(c=>k==='orders'?num(c.orders):num(c[k])),any=vals.some(v=>v!=null),tot=vals.reduce((t,v)=>t+(v||0),0);
     if(!any&&!['cash','total','foodics','diff','orders'].includes(k))return '';
     const fmt=v=>v==null?'—':k==='orders'?String(v):k==='diff'?`<span class="${v<0?'neg':v>0?'pos':''}">${esc(sgn(v))}</span>`:esc(sar(v));
-    return `<tr class="${cls||''}"><td>${esc(L(ar,en))}</td>${vals.map(v=>`<td class="n">${fmt(v)}</td>`).join('')}${one?'':`<td class="n"><b>${fmt(any?Math.round(tot*100)/100:null)}</b></td>`}</tr>`;
+    return `<tr class="${cls||''}"><td>${esc(L(ar,en))}</td>${vals.map(v=>`<td class="n">${fmt(v)}</td>`).join('')}${one?'':`<td class="n"><b>${k==='diff'&&any?osHTML(sum(cash,shortOf),sum(cash,overOf)):fmt(any?Math.round(tot*100)/100:null)}</b></td>`}</tr>`;
   }).join('');
   return `<div class="dwrap"><table class="dtbl"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
 }
@@ -1514,14 +1525,14 @@ function branchReport(b,d){
 }
 function branchCards(bs,d){
   return `<div class="bcards">${bs.map(b=>{
-    const x=branchData(b,d),sd=x.cash.length,fo=sum(x.cash,c=>cashSales(c)),diff=sum(x.cash,c=>c.diff),ord=sum(x.cash,c=>c.orders),conf=x.cash.filter(c=>c.mgr).length;
+    const x=branchData(b,d),sd=x.cash.length,fo=sum(x.cash,c=>cashSales(c)),ord=sum(x.cash,c=>c.orders),conf=x.cash.filter(c=>c.mgr).length;
     const others=deptsOfBranch(b).filter(id=>!deptOf(id).sales),sent=others.filter(id=>x.reps.some(r=>r.dept===id)).length,hasSales=deptsOfBranch(b).some(id=>deptOf(id).sales);
     const open=x.inc.filter(i=>i.status!=='done').length+x.quick.length;
     if(isStock(b)){const s=stockData(b,d,d),R2=(a,v)=>`<div class="row2"><span>${esc(a)}</span><b>${v}</b></div>`;
       return `<button type="button" class="bcard" data-br="${esc(b)}"><h3>${esc(brL(b))}</h3>${R2(L('المشتريات','Purchases'),esc(s.buys.length?`${s.buys.length} · ${amt(s.buys)}`:'—'))}${R2(L('الإرجاع','Returns'),esc(s.ret.length?amt(s.ret):'—'))}${R2(L('الهدر','Waste'),esc(s.waste.length?amt(s.waste):'—'))}${R2(L('انتهاء الصلاحية','Expired'),esc(s.exp.length?amt(s.exp):'—'))}${R2(L('بانتظار المراجعة','To check'),s.pend.length)}</button>`}
     const R=(a,v)=>`<div class="row2"><span>${esc(a)}</span><b>${v}</b></div>`;
     return `<button type="button" class="bcard" data-br="${esc(b)}"><h3>${esc(brL(b))}</h3>
-      ${hasSales?R(L('المبيعات (فودكس)','Sales (Foodics)'),sd?esc(sar(fo)):'—')+R(L('الطلبات','Orders'),sd?esc(String(ord)):'—')+R(L('الفرق','Difference'),sd?`<span class="${diff<0?'neg':diff>0?'pos':''}">${esc(sgn(diff))}</span>`:'—')
+      ${hasSales?R(L('المبيعات (فودكس)','Sales (Foodics)'),sd?esc(sar(fo)):'—')+R(L('الطلبات','Orders'),sd?esc(String(ord)):'—')+R(L('عجز أو زيادة','Short or extra'),sd?osHTML(sum(x.cash,shortOf),sum(x.cash,overOf)):'—')
         +R(L('تقارير الكاشير','Cashier reports'),esc(sd?L(`${sd} (أكد المدير ${conf})`,`${sd} (${conf} confirmed)`):L('لا يوجد بعد','none yet'))):''}
       ${others.length?R(L('تقارير نهاية اليوم','End-of-day reports'),esc(`${sent} / ${others.length}`)):''}
       ${R(L('مشاكل مفتوحة','Open problems'),esc(String(open)))}
@@ -1592,13 +1603,13 @@ function renderFinance(){
   $('fBranches').innerHTML=bs.length>1?[['','كل الفروع','All branches'],...bs.map(b=>{const x=BRANCHES.find(v=>v.id===b);return [b,x.ar,x.en]})].map(c=>`<button type="button" class="chip" data-fb="${c[0]}" aria-pressed="${c[0]===fBranch}">${esc(c[1])} · ${esc(c[2])}</button>`).join(''):'';
   const inB=x=>x.date>=from&&x.date<=to&&(fBranch?deptOf(x.dept).b===fBranch:bs.includes(deptOf(x.dept).b));
   const cash=allCash().filter(x=>inB(x)&&!x.void),buys=allBuys().filter(x=>inB(x)&&!x.void);
-  const S=k=>sum(cash,c=>c[k]),sales=sum(cash,cashSales),diff=sum(cash,c=>c.diff),short=cash.reduce((t,c)=>t+Math.min(0,num(c.diff)||0),0),purch=sum(buys,b=>b.amount),ord=sum(cash,c=>c.orders);
+  const S=k=>sum(cash,c=>c[k]),sales=sum(cash,cashSales),short=sum(cash,shortOf),over=sum(cash,overOf),osales=sum(cash.filter(c=>num(c.orders)),cashSales),purch=sum(buys,b=>b.amount),ord=sum(cash,c=>c.orders);
   const stk=isStock(fBranch),deps=allDeps().filter(x=>inB(x)&&!x.void),stock=allStock().filter(x=>inB(x)&&!x.void),open=[...cash,...buys,...deps,...stock].filter(x=>!x.chk).length;
   $('fFigs').innerHTML=stk?stockFigs(fBranch,from,to):fig(String(open),'بانتظار المراجعة · Waiting to be checked','',open?'warn':'good','pend')
     +fig(sar(sales),'المبيعات في فودكس · Sales in Foodics',`التقفيلات: ${cash.length} · ${cash.length} closings`,'','sales')
     +fig(sar(S('total')),'المبيعات الفعلية · Actual sales',`كاش ${sar(S('cash'))}، شبكة ${sar(S('card'))}، تطبيقات ${sar(S('apps'))} · Cash ${sar(S('cash'))}, card ${sar(S('card'))}, apps ${sar(S('apps'))}`,'','sales')
-    +fig(sar(diff),'الفرق عن فودكس · Difference from Foodics',short<0?`عجز ${sar(short)} · ${sar(short)} short`:'',short<0?'bad':diff?'warn':'good','diff')
-    +fig(String(ord),'الطلبات · Orders',ord?`متوسط الفاتورة ${sar(sales/ord)} · Average check ${sar(sales/ord)}`:'','','sales')
+    +fig(sar(short),'عجز الكاش · Cash short',short?`مرات: ${cash.filter(c=>shortOf(c)<0).length} · Times: ${cash.filter(c=>shortOf(c)<0).length}`:'',short?'bad':'good','shortall')+fig(sar(over),'زيادة الكاش · Extra cash',over?`مرات: ${cash.filter(c=>overOf(c)>0).length} · Times: ${cash.filter(c=>overOf(c)>0).length}`:'',over?'warn':'good','overall')
+    +fig(String(ord),'الطلبات · Orders',ord?`متوسط الفاتورة ${sar(osales/ord)} · Average check ${sar(osales/ord)}`:'','','sales')
     +fig(sar(purch),'المشتريات · Purchases',`فواتير: ${buys.length} · ${buys.length} bills`,'','purch')
     +(readDepts('deps').length?fig(sar(sum(deps,x=>x.amount)),'المودع في البنك · Deposited in the bank',`كاش التقفيلات ${sar(S('cash'))} · Cash in closings ${sar(S('cash'))}`,deps.some(x=>num(x.diff))?'warn':'','deps'):'')
     +(readsFin()?(h=>fig(sar(sum(h,x=>x.recv==null?x.gave:x.recv)),'كاش لم يُودع بعد · Cash not deposited yet',h.length?`تسليمات: ${h.length}${h.some(handDiff)?'، فيها فرق':''} · ${h.length===1?'1 handover':h.length+' handovers'}${h.some(handDiff)?', with a difference':''}`:'',h.some(handDiff)?'bad':h.length?'warn':'good','hand'))(allHand().filter(x=>inB(x)&&x.st!=='dep')):'')
@@ -1606,15 +1617,15 @@ function renderFinance(){
   $('fShortBox').hidden=stk;
   /* all branches: one row per branch; one branch: one row per day */
   const keyOf=x=>fBranch?x.date:deptOf(x.dept).b,R=new Map();
-  const row=k=>{let r=R.get(k);if(!r){r={k,n:0,cash:0,card:0,apps:0,total:0,foodics:0,diff:0,orders:0,buy:0,nb:0};R.set(k,r)}return r};
-  cash.forEach(c=>{const r=row(keyOf(c));r.n++;r.cash+=num(c.cash)||0;r.card+=num(c.card)||0;r.apps+=num(c.apps)||0;r.total+=num(c.total)||0;r.foodics+=cashSales(c)||0;r.diff+=num(c.diff)||0;r.orders+=num(c.orders)||0});
+  const row=k=>{let r=R.get(k);if(!r){r={k,n:0,cash:0,card:0,apps:0,total:0,foodics:0,short:0,over:0,orders:0,buy:0,nb:0};R.set(k,r)}return r};
+  cash.forEach(c=>{const r=row(keyOf(c));r.n++;r.cash+=num(c.cash)||0;r.card+=num(c.card)||0;r.apps+=num(c.apps)||0;r.total+=num(c.total)||0;r.foodics+=cashSales(c)||0;r.short+=shortOf(c);r.over+=overOf(c);r.orders+=num(c.orders)||0});
   buys.forEach(b=>{const r=row(keyOf(b));r.buy+=num(b.amount)||0;r.nb++});
   const list=[...R.values()].sort((a,b)=>fBranch?(a.k<b.k?1:-1):bs.indexOf(a.k)-bs.indexOf(b.k));
-  const T=list.reduce((t,r)=>{['n','cash','card','apps','total','foodics','diff','orders','buy','nb'].forEach(k=>t[k]+=r[k]);return t},{n:0,cash:0,card:0,apps:0,total:0,foodics:0,diff:0,orders:0,buy:0,nb:0});
+  const T=list.reduce((t,r)=>{['n','cash','card','apps','total','foodics','short','over','orders','buy','nb'].forEach(k=>t[k]+=r[k]);return t},{n:0,cash:0,card:0,apps:0,total:0,foodics:0,short:0,over:0,orders:0,buy:0,nb:0});
   const cell=(r,k)=>k==='buy'?(r.nb?sar(r.buy):'—'):r.n?sar(r[k]):'—';
-  const nums=r=>`<td class="n w">${r.n||'—'}</td><td class="n w">${cell(r,'cash')}</td><td class="n w">${cell(r,'card')}</td><td class="n w">${cell(r,'apps')}</td><td class="n w">${cell(r,'total')}</td><td class="n">${cell(r,'foodics')}</td><td class="n ${r.diff<0?'neg':r.diff>0?'pos':''}">${r.n?esc(sgn(r.diff)):'—'}</td><td class="n w">${r.n?r.orders:'—'}</td><td class="n">${cell(r,'buy')}</td>`;
+  const nums=r=>`<td class="n w">${r.n||'—'}</td><td class="n w">${cell(r,'cash')}</td><td class="n w">${cell(r,'card')}</td><td class="n w">${cell(r,'apps')}</td><td class="n w">${cell(r,'total')}</td><td class="n">${cell(r,'foodics')}</td><td class="n ${r.short?'neg':''}">${r.n?esc(r.short?sgn(r2(r.short)):'0'):'—'}</td><td class="n">${r.n?esc(r.over?sgn(r2(r.over)):'0'):'—'}</td><td class="n w">${r.n?r.orders:'—'}</td><td class="n">${cell(r,'buy')}</td>`;
   $('fTableH').textContent=fBranch?L('حسب اليوم','By day'):L('حسب الفرع','By branch');$('fTable').closest('details').hidden=stk;
-  $('fTable').innerHTML=list.length?`<table class="tbl"><thead><tr><th>${fBranch?'التاريخ · Date':'الفرع · Branch'}</th><th class="w">ورديات · Shifts</th><th class="w">كاش · Cash</th><th class="w">شبكة · Card</th><th class="w">تطبيقات · Apps</th><th class="w">الفعلي · Actual</th><th>فودكس · Foodics</th><th>الفرق · Diff.</th><th class="w">الطلبات · Orders</th><th>مشتريات · Purchases</th></tr></thead>
+  $('fTable').innerHTML=list.length?`<table class="tbl"><thead><tr><th>${fBranch?'التاريخ · Date':'الفرع · Branch'}</th><th class="w">ورديات · Shifts</th><th class="w">كاش · Cash</th><th class="w">شبكة · Card</th><th class="w">تطبيقات · Apps</th><th class="w">الفعلي · Actual</th><th>فودكس · Foodics</th><th>عجز · Short</th><th>زيادة · Extra</th><th class="w">الطلبات · Orders</th><th>مشتريات · Purchases</th></tr></thead>
     <tbody>${list.map(r=>`<tr><td>${fBranch?`<span class="w">${esc(r.k)}</span><span class="p">${esc(r.k.slice(5))}</span>`:`<button type="button" class="linkbtn" data-fb="${esc(r.k)}">${esc(brL(r.k))}</button>`}</td>${nums(r)}</tr>`).join('')}</tbody>
     <tfoot><tr><td>${esc(L('المجموع','Total'))}</td>${nums(T)}</tr></tfoot></table>`:'<p class="muted">لا توجد بيانات في هذه الفترة · No data in this period</p>';
   $('fNewRep').hidden=!(isAcc()||role==='owner');
@@ -1660,9 +1671,9 @@ function renderReview(){
   const cur=f&&f.v||{},locked=f&&f.uid!==fbUser.uid&&role!=='owner';
   $('rvBody').innerHTML=`<div class="sec" data-raw><h2>${esc(brL(rvB))} · ${esc(dayName(rvD))} <span dir="ltr">${esc(rvD)}</span></h2>
     ${f?`<p class="dayline">${esc(finalOk(f)?L('هذا اليوم معتمد. أي تعديل يحفظ نسخة جديدة ويبقي القديمة.','This day is approved. A change saves a new version and keeps the old one.'):L('وصل تقفيل جديد بعد الاعتماد. راجع الأرقام واعتمد مرة ثانية.','A new closing arrived after approval. Check the figures and approve again.'))}</p>`:''}
-    <h3 class="h">${esc(L('ما أرسله الكاشير','What the cashiers sent'))}</h3>${l.map(c=>itemRow(c)).join('')}
+    <h3 class="h">${esc(L('ما أرسله الكاشير','What the cashiers sent'))}</h3>${l.map(c=>itemRow(c)).join('')}<p class="dayline">${esc(L('مجموع اليوم، كل واحد لوحده:','The day, each on its own:'))} ${osHTML(sum(l,shortOf),sum(l,overOf))}</p>
     <h3 class="h" style="margin-top:14px">${esc(L('النسخة النهائية','The final copy'))}</h3><p class="hint">${esc(L('الأرقام معبأة من التقفيلات. عدّل الخطأ فقط، والمرسل لا يتغير.','Filled in from the closings. Correct only what is wrong; what was sent does not change.'))}</p>
-    ${REV.map(([k,a,e])=>{const s=revSum(l,k),v=f&&k in cur?cur[k]:s;return `<div class="rvrow" data-rk="${k}" data-s="${s??''}"><label for="v_${k}">${esc(L(a,e))}</label><small>${esc(L('المرسل: ','Sent: '))}<b dir="ltr">${s==null?'—':esc(k==='orders'?String(s):sar(s))}</b></small><input id="v_${k}" type="number" inputmode="decimal" min="0" step="0.01" value="${v??''}"${locked?' disabled':''}></div>`}).join('')}
+    ${REV.map(([k,a,e])=>{const s=revSum(l,k),v=f&&k in cur?cur[k]:s,off=APPS.some(p=>p[0]===k)&&!appsOf(rvB).includes(k)&&!s&&!v;return `<div class="rvrow"${off?' hidden':''} data-rk="${k}" data-s="${s??''}"><label for="v_${k}">${esc(L(a,e))}</label><small>${esc(L('المرسل: ','Sent: '))}<b dir="ltr">${s==null?'—':esc(k==='orders'?String(s):sar(s))}</b></small><input id="v_${k}" type="number" inputmode="decimal" min="0" step="0.01" value="${v??''}"${locked?' disabled':''}></div>`}).join('')}
     <div class="totals"><div>${esc(L('مجموع الشبكة','Total card'))}<output id="v_card">—</output></div><div>${esc(L('مجموع التطبيقات','Total apps'))}<output id="v_apps">—</output></div><div>${esc(L('المبيعات الفعلية','Actual sales'))}<output id="v_total">—</output></div><div>${esc(L('الفرق عن فودكس','Difference from Foodics'))}<output id="v_diff">—</output></div></div>
     <div class="rvbank"><label for="v_bank">${esc(L('الشبكة المستلمة في البنك (من كشف البنك)','Card money received in the bank (from the bank statement)'))}</label><input id="v_bank" type="number" inputmode="decimal" min="0" step="0.01" value="${f&&f.bank!=null?f.bank:''}"${locked?' disabled':''}><small id="v_bankd"></small><p class="hint">${esc(L('لم يصل المبلغ بعد؟ اتركه فارغاً واعتمد، ثم أضفه لاحقاً.','Not in yet? Leave it empty and approve, then add it later.'))}</p></div>
     <label for="v_note">${esc(L('ملاحظة (مطلوبة إذا عدّلت رقماً)','Note (required if you change a figure)'))}</label><textarea id="v_note" rows="3"${locked?' disabled':''}>${esc(f&&f.note||'')}</textarea></div>`;
@@ -1698,7 +1709,8 @@ $('rvBtn').onclick=async()=>{
 };
 /* the approved days, in the shape the analysis reads */
 function finalMoney(test){
-  return rows('fin').filter(f=>f.t==='final'&&finalOk(f)).map(f=>{const dept=salesDeptsOf(f.branch)[0],o=cashOps(daySends(f.branch,f.date))[0];return Object.assign({},f.v,{id:f.id,_c:'fin',_dept:'',t:'cash',dept,branch:f.branch,date:f.date,at:f.at,uid:f.uid,byName:f.lastBy||f.byName,byRole:f.byRole,card:f.card,apps:f.apps,total:f.total,foodics:f.foodics,diff:f.diff,orders:f.orders,note:f.note,ops:o?o.ops:{}})}).filter(test);
+  /* the day's shortages and extras stay apart when the approved total is what the closings add up to */
+  return rows('fin').filter(f=>f.t==='final'&&finalOk(f)).map(f=>{const ds=daySends(f.branch,f.date),same=Math.abs(sum(ds,c=>c.diff)-(num(f.diff)||0))<.01,dept=salesDeptsOf(f.branch)[0],o=cashOps(daySends(f.branch,f.date))[0];return Object.assign({},f.v,{id:f.id,_c:'fin',_dept:'',t:'cash',dept,branch:f.branch,date:f.date,at:f.at,uid:f.uid,byName:f.lastBy||f.byName,byRole:f.byRole,card:f.card,apps:f.apps,total:f.total,foodics:f.foodics,diff:f.diff,orders:f.orders,note:f.note,ops:o?o.ops:{}},same?{_sh:sum(ds,shortOf),_ov:sum(ds,overOf)}:{})}).filter(test);
 }
 
 /* ---------- purchases and bills: count and total per day and department ---------- */
@@ -1866,6 +1878,25 @@ const riyal=v=>`<span class="mny" dir="ltr">${esc(sar(num(v)))} ${SARI}</span>`;
    Until then a plain icon shows with the name. */
 const LOGO_KEYS=PAY.map(p=>p[0]);
 let LOGOS={};
+/* the delivery apps each branch works with. Qaf has none until the main user switches one on */
+let APPCFG={};
+const appsOf=b=>Array.isArray(APPCFG[b])?APPCFG[b]:b==='qaf'||isStock(b)?[]:APPS.map(a=>a[0]);
+function drawApps(){
+  const on=appsOf(deptOf($('c_dept').value).b);let cut=false;
+  APPS.forEach(a=>{const i=$('c_'+a[0]),show=on.includes(a[0]);i.closest('div').hidden=!show;if(!show&&i.value){i.value='';cut=true}});
+  $('c_appsH').hidden=$('c_appsG').hidden=$('c_Cbox').hidden=!on.length;if(cut)calcCash();
+  const c=appsOf(deptOf($('i_dept').value).b),s=$('i_ch'),k=c.join();if(s.dataset.k!==k){s.dataset.k=k;const v=s.value;s.innerHTML=opts(CHANNELS.filter(x=>!APPS.some(a=>a[0]===x[0])||c.includes(x[0])),'',CHOOSE);langify(s);if([...s.options].some(o=>o.value===v))s.value=v}
+}
+['c_dept','i_dept'].forEach(i=>$(i).addEventListener('change',drawApps));
+function renderAppsBox(){
+  const box=$('appsBox');box.hidden=role!=='owner';if(role!=='owner')return;
+  const k=JSON.stringify(APPCFG)+LANG;if(box.dataset.k===k)return;box.dataset.k=k;
+  $('appsRows').innerHTML=BRANCHES.filter(b=>salesDeptsOf(b.id).length).map(b=>`<div class="apr"><b>${esc(brL(b.id))}</b><div class="checks">${APPS.map(a=>`<label class="check"><input type="checkbox" data-ab="${b.id}" value="${a[0]}"${appsOf(b.id).includes(a[0])?' checked':''}><span>${esc(L(a[1],a[2]))}</span></label>`).join('')}</div></div>`).join('');
+}
+$('appsSave').onclick=async()=>{
+  if(role!=='owner')return;const h={};BRANCHES.filter(b=>salesDeptsOf(b.id).length).forEach(b=>{h[b.id]=[...document.querySelectorAll(`[data-ab="${b.id}"]:checked`)].map(i=>i.value)});
+  $('appsSave').disabled=true;try{await fs.doc('config/apps').set(h);say('appsMsg',L('تم الحفظ ✓ التقارير القديمة لم تتغير','Saved ✓ Old reports have not changed'))}catch(err){say('appsMsg',errText(err),1)}finally{$('appsSave').disabled=false}
+};
 const GEN_ICON={
   cash:'<svg viewBox="0 0 24 24" class="gico"><rect x="2" y="6" width="20" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
   card:'<svg viewBox="0 0 24 24" class="gico"><rect x="2" y="5" width="20" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 10h20" stroke="currentColor" stroke-width="2.4"/></svg>',
@@ -1874,9 +1905,9 @@ const payIcon=k=>LOGOS[k]&&/^data:image\//.test(LOGOS[k])?`<img class="plogo" sr
 function drawLogos(){
   LOGO_KEYS.forEach(k=>{const lb=document.querySelector(`label[for="c_${k}"]`);if(!lb)return;
     let s=lb.querySelector('.picon');if(!s){s=document.createElement('span');s.className='picon';s.dataset.raw='';lb.prepend(s)}s.innerHTML=payIcon(k)});
-  if(current==='team')renderLogoBox();
+  if(current==='team'){renderLogoBox();renderAppsBox()}
 }
-function subLogos(){if(fs&&fbUser)dataSubs.push(fs.doc('config/hours').onSnapshot(s=>{HOURS=s.exists?s.data():{};if(role&&current)route()},()=>{}));if(fs&&fbUser)dataSubs.push(fs.doc('config/logos').onSnapshot(s=>{LOGOS=s.exists?s.data():{};drawLogos()},()=>{}))}
+function subLogos(){if(fs&&fbUser)dataSubs.push(fs.doc('config/apps').onSnapshot(s=>{APPCFG=s.exists?s.data():{};drawApps();if(current==='team')renderAppsBox()},()=>{}));if(fs&&fbUser)dataSubs.push(fs.doc('config/hours').onSnapshot(s=>{HOURS=s.exists?s.data():{};if(role&&current)route()},()=>{}));if(fs&&fbUser)dataSubs.push(fs.doc('config/logos').onSnapshot(s=>{LOGOS=s.exists?s.data():{};drawLogos()},()=>{}))}
 function renderLogoBox(){
   const box=$('logoBox');if(!box)return;box.hidden=role!=='owner';if(role!=='owner')return;
   box.innerHTML=`<summary>${esc(L('شعارات طرق الدفع وتطبيقات التوصيل','Logos of payment methods and delivery apps'))}</summary>
@@ -1956,6 +1987,10 @@ async function paperFiles(x){
   return h;
 }
 const shareText=x=>[itemMeta(x).title,...snapLines(Object.assign({},x,{staff:''})).slice(2).map(([a,b])=>a+': '+b),x.detail||x.memo||x.note||x.notes||'',x.status==='done'&&x.solution?L('ما تم عمله','What was done')+': '+x.solution:''].filter(Boolean).join('\n').slice(0,1500);
+function reviewHTML(x){
+  if(itemCol(x)!=='notes'||(!x.chk&&!canReview(x)))return '';
+  return `<div class="sec" data-raw>${x.chk?`<div class="chkbar">✅ ${esc(L('تمت المراجعة','Reviewed'))}<small>${esc([x.chkBy,x.chkAt?fmtDay(x.chkAt):''].filter(Boolean).join(' · '))}</small></div>`:''}${canReview(x)?`<button class="btn ${x.chk?'ghost small':''}" type="button" data-itdo="chk">${esc(x.chk?L('إلغاء المراجعة','Undo the review'):L('سجّلها كمُراجعة','Mark as reviewed'))}</button>${itMsgHTML('chk')}${x.t==='inc'&&!x.chk?`<p class="hint">${esc(L('تعني أنك قرأتها. المشكلة نفسها يغلقها صاحبها.','It means you have read it. The problem itself is closed by whoever wrote it.'))}</p>`:''}`:''}</div>`;
+}
 function takeHTML(x){
   if(!canSave(x)||x.void)return '';
   return `<div class="sec take"><h3>${esc(L('تنزيل ومشاركة','Download and share'))}</h3><div class="stackb"><button class="btn ghost" type="button" data-take="save">⬇ ${esc(L('تنزيل PDF','Download as PDF'))}</button>${canShare(x)?`<button class="btn ghost" type="button" data-take="share">📤 ${esc(L('مشاركة بالواتساب','Share on WhatsApp'))}</button>`:''}</div>
@@ -1979,7 +2014,8 @@ function weekScore(b,from,to){
   const x=weekData(b,from,to),days=[];for(let d=from;d<=to;d=addDays(d,1))days.push(d);
   const closed=days.filter(d=>x.cash.some(c=>c.date===d)).length,orders=sum(x.cash,c=>c.orders),sales=sum(x.cash,cashSales);
   /* a complaint may be both a note and a number in the closing: each day counts the larger of the two */
-  const compl=sum(days,d=>Math.max(x.inc.filter(i=>i.date===d&&i.kind==='complaint').length,sum(x.cash.filter(c=>c.date===d),c=>num((c.ops||{}).compl)||0)));
+  /* the number of orders is optional: complaints are compared only with days that have it */
+  const compl=sum(days.filter(d=>x.cash.some(c=>c.date===d&&num(c.orders))),d=>Math.max(x.inc.filter(i=>i.date===d&&i.kind==='complaint').length,sum(x.cash.filter(c=>c.date===d),c=>num((c.ops||{}).compl)||0)));
   const kit=DEPTS.filter(d=>d.b===b&&!d.sales&&d.cat!=='housing').map(d=>d.id),sent=closed+sum(kit,k=>days.filter(d=>x.reps.some(r=>r.dept===k&&r.date===d)).length),due=7*(1+kit.length);
   /* problems get two days before they count as not solved */
   const isFixed=i=>i.status==='done'||i.mst==='fixed',due2=x.inc.filter(i=>isFixed(i)||Date.now()-(i.at||0)>2*864e5),fixed=due2.filter(isFixed).length;
@@ -2016,7 +2052,7 @@ function weekSumHTML(from,to,pdf){
   if(!s.best&&!s.help)h+=`<p class="hint">${esc(s.scored>1?L('الفروع متقاربة هذا الأسبوع.','The branches are close this week.'):L('لا توجد مقارنة: نحتاج فرعين على الأقل بتقارير كافية.','No comparison: at least two branches need enough reports.'))}</p>`;
   h+=s.now.map(v=>{const p=s.was[v.b],d=v.score!=null&&p!=null?Math.round((v.score-p)*10)/10:null;
     return `<div class="wkc blk" data-wk="${esc(v.b)}"><div class="wkh"><h3>${esc(brL(v.b))}</h3>${v.score!=null?big(v.score):`<span class="tag a">${esc(L('بدون تقييم','No score'))}</span>`}</div>
-      ${v.score==null?`<p>${esc(v.closed<WK.days?L(`التقارير لا تكفي: تقفيل ${v.closed} من 7 أيام (نحتاج ${WK.days}).`,`Not enough reports: closings for ${v.closed} of 7 days (${WK.days} needed).`):L(`الطلبات قليلة: ${v.orders} (نحتاج ${WK.orders}).`,`Too few orders: ${v.orders} (${WK.orders} needed).`))}</p>`
+      ${v.score==null?`<p>${esc(v.closed<WK.days?L(`التقارير لا تكفي: تقفيل ${v.closed} من 7 أيام (نحتاج ${WK.days}).`,`Not enough reports: closings for ${v.closed} of 7 days (${WK.days} needed).`):L(`الطلبات المسجّلة قليلة: ${v.orders} (نحتاج ${WK.orders}). اكتبوا عدد الطلبات في التقفيل.`,`Too few orders recorded: ${v.orders} (${WK.orders} needed). Write the number of orders in the closing.`))}</p>`
         :`${d!=null?`<p class="muted">${esc(d>0?L(`▲ أعلى من الأسبوع السابق بـ ${d}`,`▲ ${d} up on the week before`):d<0?L(`▼ أقل من الأسبوع السابق بـ ${-d}`,`▼ ${-d} down on the week before`):L('مثل الأسبوع السابق','Same as the week before'))}</p>`:''}${v.parts.map(q=>`<div class="wkb${q.v!=null&&q.v<3?' low':''}"><span>${esc(q.t)}</span><b>${/^</.test(q.n)?q.n:esc(q.n)}</b>${q.v!=null?`<i style="--w:${Math.round(q.v*20)}%"></i>`:''}</div>`).join('')}`}</div>`}).join('');
   h+=`<p class="hint">${esc(L('المطبخ المركزي والمستودع بدون تقييم لأنهما لا يستقبلان طلبات ضيوف.','The main kitchen and the warehouse have no score: they take no guest orders.'))}</p>`;
   h+=`<details class="more"${pdf?' open':''}><summary>${esc(L('كيف يُحسب التقييم؟','How is the score worked out?'))}</summary><ul class="blk">
@@ -2143,12 +2179,12 @@ function weekHTML(b,from,to,forPdf){
   const x=weekData(b,from,to),days=[];for(let d=from;d<=to;d=addDays(d,1))days.push(d);
   let h=forPdf?pH(L('التقرير الأسبوعي','Weekly report'),`${b?brL(b):L('كل الفروع','All branches')} · ${from} → ${to}`):'';
   /* sales per day */
-  const dayRow=d=>{const c=x.cash.filter(v=>v.date===d),act=sum(c,v=>v.total),fo=sum(c,cashSales),df=sum(c,v=>v.diff),or=sum(c,v=>v.orders);
-    return [esc(d.slice(5)),c.length?riyal(act):'—',c.length?riyal(fo):'—',c.length?`<span dir="ltr" class="${df<0?'neg':''}">${esc(sgn(df))}</span>`:'—',c.length?esc(or):'—',c.length&&or?riyal(fo/or):'—']};
+  const dayRow=d=>{const c=x.cash.filter(v=>v.date===d),act=sum(c,v=>v.total),fo=sum(c,cashSales),or=sum(c,v=>v.orders),fo2=sum(c.filter(v=>num(v.orders)),cashSales);
+    return [esc(d.slice(5)),c.length?riyal(act):'—',c.length?riyal(fo):'—',c.length?osHTML(sum(c,shortOf),sum(c,overOf)):'—',c.length&&or?esc(or):'—',c.length&&or?riyal(fo2/or):'—']};
   const T=x.cash,tf=sum(T,cashSales),to2=sum(T,v=>v.orders);
   if(T.length||!b||salesDeptsOf(b).length){
-    h+=`<h3>${esc(L('المبيعات حسب اليوم','Sales by day'))}</h3>`+pTable([L('اليوم','Day'),L('الفعلي','Actual'),L('فودكس','Foodics'),L('الفرق','Variance'),L('الطلبات','Orders'),L('متوسط الفاتورة','Avg. check')],days.map(dayRow),
-      [esc(L('المجموع','Total')),riyal(sum(T,v=>v.total)),riyal(tf),`<span dir="ltr">${esc(sgn(sum(T,v=>v.diff)))}</span>`,esc(to2),to2?riyal(tf/to2):'—']);
+    h+=`<h3>${esc(L('المبيعات حسب اليوم','Sales by day'))}</h3>`+pTable([L('اليوم','Day'),L('الفعلي','Actual'),L('فودكس','Foodics'),L('عجز أو زيادة','Short or extra'),L('الطلبات','Orders'),L('متوسط الفاتورة','Avg. check')],days.map(dayRow),
+      [esc(L('المجموع','Total')),riyal(sum(T,v=>v.total)),riyal(tf),osHTML(sum(T,shortOf),sum(T,overOf)),esc(to2),to2?riyal(sum(T.filter(v=>num(v.orders)),cashSales)/to2):'—']);
     const short=T.filter(v=>num(v.diff)<0),byC={};short.forEach(v=>{const k=v.cashier||v.byName||'—';(byC[k]=byC[k]||{n:0,t:0});byC[k].n++;byC[k].t+=num(v.diff)});
     const unconf=T.filter(v=>!v.mgr).length,unchk=T.filter(v=>!v.chk).length;
     h+=`<div class="blk pkv"><div><span>${esc(L('التقفيلات','Closings'))}</span><b>${T.length}</b></div><div><span>${esc(L('لم يؤكدها المدير','Not confirmed'))}</span><b>${unconf}</b></div><div><span>${esc(L('لم يراجعها المحاسب','Not checked'))}</span><b>${unchk}</b></div><div><span>${esc(L('مرات العجز','Shortages'))}</span><b>${short.length}</b></div></div>`;
@@ -2291,7 +2327,7 @@ function renderItem(){
       <label for="itQ">${esc(L('سؤالك','Your question'))}</label><textarea id="itQ" rows="3"></textarea>${dictRow('itQ')}${attHTML('tFwd')}
       <button class="btn" type="button" data-itdo="fwd">${esc(L('تحويل','Forward'))}</button>${itMsgHTML('fwd')}</details>`;
   }
-  keepTyping('itBody',`<p><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a></p>${card}${addsHTML(x)}${maintHTML(x)}${seenHTML(x)}${takeHTML(x)}
+  keepTyping('itBody',`<p><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a></p>${card}${reviewHTML(x)}${addsHTML(x)}${maintHTML(x)}${seenHTML(x)}${takeHTML(x)}
     <div class="sec"><h3>${esc(L('الأسئلة والأجوبة','Questions and answers'))}</h3>${t.length?talkHTML(x,true):`<p class="muted">${esc(L('لا توجد أسئلة بعد','No questions yet'))}</p>`}</div>
     ${act}`);
 }
@@ -2311,7 +2347,7 @@ async function itemDo(kind){
   const ref=fs.doc(`depts/${r.d}/${r.c}/${r.id}`),now=Date.now(),me1={by:fbUser.uid,byName:myName(),at:now};
   const msg=(t,bad)=>itSay(kind,t,bad),txt=id=>($(id)&&$(id).value.trim())||'';
   /* the photos and PDFs added to this question, answer or note */
-  const pk=makePicker({ask:'tAsk',ans:'tAns',add:'tAdd',fwd:'tFwd',mt:'tMt'}[kind]||'tAsk'),has=!['star','retno'].includes(kind)&&pk.items.length>0,ATT='📎 '+L('مرفق','Attachment');
+  const pk=makePicker({ask:'tAsk',ans:'tAns',add:'tAdd',fwd:'tFwd',mt:'tMt'}[kind]||'tAsk'),has=!['star','retno','chk'].includes(kind)&&pk.items.length>0,ATT='📎 '+L('مرفق','Attachment');
   const up=async()=>{if(!has)return [];msg(L('جاري الإرسال…','Sending…'));const f=await saveFiles(`depts/${r.d}/tfiles`,pk.items,{c:r.c,ref:r.id});if(!f.files.length||f.lost||f.big)throw Object.assign(new Error('files'),{code:'files'});return f.files};
   const inbox=(to,data,id)=>(id?fs.doc(`users/${to}/inbox/${id}`):fs.collection(`users/${to}/inbox`).doc()).set(Object.assign({from:fbUser.uid,fromName:myName(),ref:{c:r.c,d:r.d,id:r.id},at:now,read:false},data));
   try{
@@ -2336,6 +2372,7 @@ async function itemDo(kind){
       const files=await up();
       await ref.update({mst:st,mdue:st==='parts'?due:'',mcost:cost,mbill:txt('mt_bill'),mAt:now,mlog:[...(x.mlog||[]),Object.assign({st,text:a,files},me1)]});
       $('mt_text').value='';msg(st==='fixed'?L('تم الحفظ ✓ ننتظر تأكيد المرسل','Saved ✓ Waiting for the sender to confirm'):L('تم حفظ التحديث ✓','Update saved ✓'))}
+    else if(kind==='chk'){if(!canReview(x))return;await ref.update({chk:!x.chk,chkAt:x.chk?null:now,chkBy:x.chk?'':myName(),chkNote:''})}
     else if(kind==='star')await ref.update({star:!x.star,starAt:now,starBy:x.star?'':myName()});
     else if(kind==='fwd'){
       const to=$('itTo').value,q=txt('itQ'),show=$('itShow').checked;
@@ -2388,6 +2425,7 @@ document.addEventListener('click',async e=>{
 const HOUR_BR=BRANCHES.filter(b=>HOURS0[b.id]);
 const clock=h=>`${pad(Math.floor(h))}:${pad(Math.round(h%1*60))}`;
 function renderHours(){
+  renderAppsBox();
   const box=$('hoursBox');box.hidden=role!=='owner';if(role!=='owner')return;
   const k=JSON.stringify(HOURS)+LANG;if(box.dataset.k===k)return;box.dataset.k=k;
   $('hoursRows').innerHTML=HOUR_BR.map(b=>{const [o,c]=hoursOf(b.id);return `<div class="hrow"><b>${esc(brL(b.id))}</b><div><label for="ho_${b.id}">${esc(L('يفتح','Opens'))}</label><input type="time" id="ho_${b.id}" value="${o}"></div><div><label for="hc_${b.id}">${esc(L('يقفل','Closes'))}</label><input type="time" id="hc_${b.id}" value="${c}"></div><small>${esc(L(`التقارير المرسلة حتى ${clock(dayStart(b.id))} تُحسب لليوم السابق`,`Reports sent until ${clock(dayStart(b.id))} count for the day before`))}</small></div>`}).join('');
@@ -2602,14 +2640,14 @@ function rowState(x){
   if(x.void)return `<span class="tag x">${esc(L('ملغاة','Cancelled'))}</span>`;
   if(x.t==='hand')return handState(x);
   if(x.t==='ret'&&x.buyNo&&!x.retNo&&!x.chk)return `<span class="tag a">${esc(L('بانتظار فاتورة الإرجاع','Waiting for the return bill'))}</span>`;
-  if(['cash','buy','ret','waste','exp','dep'].includes(x.t)&&x._c!=='notes')return x.chk?`<span class="tag ok">✓ ${esc(L('تمت المراجعة','Checked'))}</span>`:`${isNew(x)?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:''}<span class="tag a">${esc(L('بانتظار المراجعة','To check'))}</span>`;
+  if(['cash','buy','ret','waste','exp','dep'].includes(x.t)&&x._c!=='notes')return x.chk?chkTag(x):`${isNew(x)?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:''}<span class="tag a">${esc(L('بانتظار المراجعة','To check'))}</span>`;
   if(x.t==='inc')return x.status==='done'?`<span class="tag ok">✓ ${esc(L('تم الحل','Solved'))}</span>`:`<span class="tag a">${esc(L('مفتوحة','Open'))}</span>`;
   if(x.t==='quick')return `<span class="tag a">${esc(L('بانتظار التفاصيل','Details to come'))}</span>`;
   return '';
 }
 function itemRow(x,extra){
   const c=x._c||itemCol(x),open=c!=='drinks',T=open?'button':'div',d=itemDept(x)||'',txt=rowText(x);
-  return `<${T} class="irow" data-raw${open?` type="button" data-open="${esc(c)}|${esc(d)}|${esc(x.id)}"`:''}><b class="t">${esc(rowTitle(x))}</b><span class="v">${rowVal(x)}</span>
+  return `<${T} class="irow" data-raw${open?` type="button" data-open="${esc(c)}|${esc(d)}|${esc(x.id)}"`:''}><b class="t">${x.chk?'✅ ':''}${esc(rowTitle(x))}</b><span class="v">${rowVal(x)}</span>
     <small>${esc(c==='fin'?brL(x.branch):deptS(d))} · ${esc(x.date||'')} ${esc(fmtTime(x.at))}${x.byName?' · '+esc(x.byName):''}</small>${txt?`<span class="e">${esc(txt.slice(0,160))}</span>`:''}${extra||rowState(x)?`<small>${extra||''} ${isMt(x)&&x.status!=='done'&&extra&&current==='maint'?'':rowState(x)}</small>`:''}</${T}>`;
 }
 
@@ -2619,7 +2657,7 @@ const KIND_T=x=>({cash:'🧾 '+L('تقفيل','Closing'),buy:'🛒 '+L('مشتر
 const cardTitle=x=>x.t==='cash'?(x.cashier||x.byName||itemTitle(x)):x.t==='dep'?(x.bank||itemTitle(x)):['ret','waste','exp'].includes(x.t)?(x.shop||x.item||itemTitle(x)):rowTitle(x);
 function checkCard(x){
   const c=itemCol(x),d=itemDept(x),b=[];
-  if(canCheck(x)&&!x.chk&&!x.void)b.push(`<button class="btn small" type="button" data-chk>✓ ${esc(L('تمت المراجعة','Mark checked'))}</button>`);
+  if(canCheck(x)&&!x.chk&&!x.void)b.push(`<button class="btn small" type="button" data-chk>${esc(L('سجّلها كمُراجعة','Mark as reviewed'))}</button>`);
   if(canConfirm(x)&&!x.mgr&&!x.void)b.push(`<button class="btn ghost small" type="button" data-confirm>${esc(L('تأكيد التقرير','Confirm report'))}</button>`);
   if(c==='money'&&x.t==='cash')b.push(closingBtn(x));
   const R=(a,e,v)=>v?`<span class="nw">${esc(L(a,e))}: <b>${v}</b></span>`:'';
@@ -2719,7 +2757,7 @@ function drillList(D){
   const inR=x=>x.date>=D.from&&x.date<=D.to&&(!D.br||deptOf(x.dept).b===D.br)&&(!D.flt||D.flt(x)),i=D.k.indexOf(':'),k=i<0?D.k:D.k.slice(0,i),v=i<0?'':D.k.slice(i+1);
   const inc=()=>allItems().filter(x=>x.t==='inc'&&inR(x)),reps=()=>latestReps(allItems().filter(x=>x.t==='rep'&&inR(x))),cash=()=>D.fin?finalMoney(inR).map(x=>Object.assign(x,{t:'final'})):allCash().filter(x=>inR(x)&&!x.void),buys=()=>allBuys().filter(x=>inR(x)&&!x.void&&(!D.fin||x.chk)),st=t=>allStock().filter(x=>inR(x)&&!x.void&&(!t||x.t===t)),staff=()=>allStaff().filter(inR),op=n=>[...cash(),...reps()].filter(x=>num((x.ops||{})[n]));
   const wrep=t=>reps().filter(r=>(r.waste||[]).some(w=>!t||(t==='exp')===(w.reason==='expired')));
-  const M={sales:cash,diff:()=>cash().filter(x=>num(x.diff)),mistakes:()=>[...inc().filter(x=>ERR.has(x.kind)),...op('errors')],comp:()=>inc().filter(x=>x.kind==='comp'),waste:()=>[...inc().filter(x=>WASTED.includes(x.kind)),...wrep(),...st('waste'),...st('exp')],
+  const M={sales:cash,diff:()=>cash().filter(x=>num(x.diff)),shortall:()=>cash().filter(x=>shortOf(x)<0),overall:()=>cash().filter(x=>overOf(x)>0),mistakes:()=>[...inc().filter(x=>ERR.has(x.kind)),...op('errors')],comp:()=>inc().filter(x=>x.kind==='comp'),waste:()=>[...inc().filter(x=>WASTED.includes(x.kind)),...wrep(),...st('waste'),...st('exp')],
     compl:()=>[...inc().filter(x=>x.kind==='complaint'),...op('compl')],purch:buys,notes:inc,urgent:()=>inc().filter(x=>x.status!=='done'&&isUrgent(x)),loss:()=>[...inc().filter(x=>num(x.value)),...cash().filter(x=>num(x.diff)<0),...wrep()],
     reps,solved:()=>inc().filter(x=>x.status==='done'),guest:()=>uniq([...inc().filter(x=>x.kind==='complaint'),...op('compl'),...op('praise')]),wait:()=>op('waitmin'),
     kind:()=>inc().filter(x=>x.kind===v),src:()=>inc().filter(x=>x.src===v),dept:()=>inc().filter(x=>x.dept===v),ch:()=>inc().filter(x=>x.ch===v&&(ERR.has(x.kind)||x.kind==='late')),compr:()=>inc().filter(x=>x.kind==='comp'&&(x.reason||'other')===v),item:()=>inc().filter(x=>ERR.has(x.kind)&&norm(x.item)===norm(v)),
@@ -2736,6 +2774,8 @@ const HOW={
   mistakes:['100% ناقص (أخطاء الطلبات ÷ عدد الطلبات). تُحسب فقط الأيام التي أُدخل فيها عدد الطلبات من فودكس.','100% minus (order mistakes ÷ orders). Only days with a Foodics order count are included.'],
   diff:['المبيعات الفعلية ناقص مبيعات فودكس. موجب = زيادة، سالب = عجز.','Actual sales minus Foodics sales. Plus = over, minus = short.'],
   waste:['قيمة الهدر والتالف والمكسور وانتهاء الصلاحية من الملاحظات والتقارير.','The value of waste, damage, breakage and expiry in notes and reports.'],
+  shortall:['المبيعات الفعلية أقل من فودكس. الزيادة لا تُطرح منه.','Actual sales below Foodics. Extra cash is not taken off it.'],
+  overall:['المبيعات الفعلية أكثر من فودكس. العجز لا يُطرح منها.','Actual sales above Foodics. Shortages are not taken off it.'],
   loss:['الطلبات المجانية + الهدر والتلف + خسائر الأخطاء + العجز عن فودكس.','Free orders + waste and damage + losses from mistakes + shortages against Foodics.'],
   reps:['تقارير نهاية اليوم التي وصلت ÷ المطلوبة (كل قسم مطلوب منه تقرير واحد كل يوم).','End-of-day reports received ÷ expected (one per department per day).'],
   solved:['الملاحظات التي تم حلها ÷ كل الملاحظات في الفترة.','Solved notes ÷ all notes in the period.'],
@@ -2879,7 +2919,7 @@ function setFormDefaults(){
   freshDate('r_date');
   scopeSelect('i_dept',noteDepts());scopeSelect('r_dept',repDepts());scopeSelect('q_dept',noteDepts());
   if(editing){$('i_dept').value=editing.dept;$('i_dept').disabled=true}
-  drawTo();
+  drawTo();drawApps();
   if(!editing)freshDate('i_date');freshDate('r_date');
   drawKinds($('i_dept').value);toggleSales();
 }
@@ -2946,7 +2986,7 @@ $('fr').addEventListener('submit',async e=>{
     const share=toVal('r_to'),fr=await saveFiles(`depts/${dept}/photos`,rPick.items,share.to?{to:share.to}:{});
     const doc={t:'rep',date,at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,files:[...((old&&old.files)||[]),...fr.files],none:$('r_none').checked,ops,
       waste:rDraft.waste.filter(w=>String(w.item||'').trim()).map(w=>({item:String(w.item).trim(),qty:num(w.qty),unit:w.unit,reason:w.reason,value:num(w.value)})),
-      low:val('r_low'),notes:val('r_notes'),train:val('r_train')};
+      low:val('r_low'),notes:val('r_notes'),train:val('r_train'),chk:false};
     Object.assign(doc,share);
     if(deptOf(dept).cat==='kitchen')doc.fs=Object.fromEntries(FS_CHECKS.map(c=>[c[0],$('r_fs_'+c[0]).checked]));
     const r=await save(fs.doc(`depts/${dept}/notes/${id}`),doc,{mergeFields:Object.keys(doc)});
@@ -2970,7 +3010,7 @@ function incCard(i,mode){
   const tags=[];
   if(i.allergy)tags.push('<span class="tag r">⚠ حساسية · Allergy</span>');
   if(i.urg!=='med'||!i.urg)tags.push(`<span class="tag ${i.urg==='high'?'r':''}">${esc(lab(URG,i.urg))}</span>`);
-  tags.push(repeatTag(i));if(isMt(i)&&i.status!=='done')tags.unshift(stageTag(i));
+  tags.unshift(chkTag(i));tags.push(repeatTag(i));if(isMt(i)&&i.status!=='done')tags.unshift(stageTag(i));
   const state=i.status==='done'?'<span class="tag lg ok">✓ تم الحل · Solved</span>':'<span class="tag lg a">مفتوحة · Open</span>';
   const info=[
     i.item&&['الطبق · Plate',i.item],i.order&&['رقم الطلب · Order',i.order],i.table&&['الطاولة · Table',i.table],i.ch&&['نوع الطلب · Order type',lab(CHANNELS,i.ch)],
@@ -3009,6 +3049,7 @@ function incCard(i,mode){
 }
 function repCard(r,mode){
   const s=r.sales||{},o=r.ops||{},tags=[];
+  if(r.chk)tags.push(chkTag(r));
   if(r.none)tags.push('<span class="tag ok">✓ بدون مشاكل · No problems</span>');
   if(s.diff!=null&&s.diff!==0)tags.push(`<span class="tag ${s.diff<0?'r':'a'}">الفرق · Variance ${esc((s.diff>0?'+':'')+sar(s.diff))}</span>`);
   if((r.waste||[]).length)tags.push(`<span class="tag">${r.waste.length} هدر · waste</span>`);
@@ -3043,13 +3084,13 @@ const cashSales=x=>num(x.foodics)!=null?num(x.foodics):num(x.total);
 function salesDays(rep,money){
   const m=new Map();
   money.filter(x=>x.t==='cash'&&!x.void).forEach(c=>{const k=c.dept+'|'+c.date;let r=m.get(k);
-    if(!r){r={dept:c.dept,date:c.date,n:0,sales:0,orders:null,diff:0,short:0,mix:{}};m.set(k,r)}
-    const d=num(c.diff)||0;r.n++;r.sales+=cashSales(c)||0;r.diff+=d;r.short+=Math.min(0,d);
+    if(!r){r={dept:c.dept,date:c.date,n:0,sales:0,orders:null,os:0,diff:0,short:0,over:0,mix:{}};m.set(k,r)}
+    const d=num(c.diff)||0;r.n++;r.sales+=cashSales(c)||0;r.diff+=d;r.short+=shortOf(c);r.over+=overOf(c);if(num(c.orders))r.os+=cashSales(c)||0;
     if(num(c.orders)!=null)r.orders=(r.orders||0)+num(c.orders);
     PAY.forEach(p=>{r.mix[p[0]]=(r.mix[p[0]]||0)+(num(c[p[0]])||0)})});
   rep.filter(r=>deptOf(r.dept).sales&&(r.sales||num(r.orders)!=null)).forEach(r=>{const k=r.dept+'|'+r.date;if(m.has(k))return;
     const s=r.sales||{},d=num(s.diff)||0;
-    m.set(k,{dept:r.dept,date:r.date,n:0,sales:salesOf(r)||0,orders:num(r.orders),diff:d,short:Math.min(0,d),mix:Object.fromEntries(PAY.map(p=>[p[0],num(s[p[0]])||0]))})});
+    m.set(k,{dept:r.dept,date:r.date,n:0,sales:salesOf(r)||0,orders:num(r.orders),os:num(r.orders)?salesOf(r)||0:0,diff:d,short:Math.min(0,d),over:Math.max(0,d),mix:Object.fromEntries(PAY.map(p=>[p[0],num(s[p[0]])||0]))})});
   return [...m.values()];
 }
 /* the operations section of the cashiers' daily reports, added up per department and day, read like an end-of-day report */
@@ -3074,12 +3115,12 @@ function stats(list,money,buyList){
   const wastedV=sum(inc.filter(i=>WASTED.includes(i.kind)),i=>i.value);
   const errV=sum(inc.filter(i=>!['comp',...WASTED].includes(i.kind)),i=>i.value);
   const wasteV=sum(rep0.flatMap(r=>r.waste||[]),w=>w.value);
-  const short=sd.reduce((t,r)=>t+r.short,0),variance=sd.reduce((t,r)=>t+r.diff,0);
+  const short=sd.reduce((t,r)=>t+r.short,0),over=sd.reduce((t,r)=>t+r.over,0),osales=sd.reduce((t,r)=>t+r.os,0),variance=sd.reduce((t,r)=>t+r.diff,0);
   const solvedL=inc.filter(i=>i.status==='done');
   const hrs=solvedL.filter(i=>i.doneAt&&i.at).map(i=>(i.doneAt-i.at)/36e5);
-  const compl=maxCount(inc,rep,i=>i.kind==='complaint','compl'),praise=sum(rep,r=>r.ops&&r.ops.praise);
+  const compl=maxCount(inc,rep,i=>i.kind==='complaint','compl'),complO=maxCount(inc.filter(hasO),rep.filter(hasO),i=>i.kind==='complaint','compl'),praise=sum(rep,r=>r.ops&&r.ops.praise);
   const waits=rep.map(r=>num(r.ops&&r.ops.waitmin)).filter(x=>x!=null);
-  return {inc,rep:rep0,opsRows:rep,sd,buys,purch:sum(buys,b=>b.amount),sales,orders,errs,mistakes,acc,compV,wastedV,errV,wasteV,short,variance,loss:compV+wastedV+errV+wasteV-short,
+  return {inc,rep:rep0,opsRows:rep,sd,buys,purch:sum(buys,b=>b.amount),sales,orders,errs,mistakes,acc,compV,wastedV,errV,wasteV,short,over,osales,complO,variance,loss:compV+wastedV+errV+wasteV-short,
     allergy:inc.filter(i=>i.allergy).length,solved:solvedL.length,avgH:hrs.length?hrs.reduce((a,b)=>a+b,0)/hrs.length:null,
     openUrgent:inc.filter(i=>i.status!=='done'&&isUrgent(i)).length,compl,praise,wait:waits.length?waits.reduce((a,b)=>a+b,0)/waits.length:null};
 }
@@ -3092,9 +3133,9 @@ function figCards(st){
      :fig(pfmt(st.acc),'دقة الطلبات · Order accuracy',`الأخطاء ${st.errs}، الهدف 98% · ${st.errs===1?'1 mistake':st.errs+' mistakes'}, target 98%`,st.acc<98?'bad':'good','mistakes'))
    +fig(sar(st.compV),'طلبات مجانية (ريال) · Free orders (SAR)',ofSales(st.compV,st),st.compV?'warn':'','comp')
    +fig(sar(st.wastedV+st.wasteV),'هدر وإتلاف (ريال) · Waste (SAR)',ofSales(st.wastedV+st.wasteV,st),st.wastedV+st.wasteV?'warn':'','waste')
-   +fig(sar(st.variance),'الفرق عن فودكس · Variance vs Foodics',st.short<0?`عجز ${sar(st.short)} · ${sar(st.short)} short`:'',st.short<0?'bad':'','diff')
-   +fig(st.orders?sar(st.sales/st.orders):'—','متوسط الفاتورة (ريال) · Average check (SAR)',st.orders?`${st.orders} طلب · ${st.orders} orders`:'','','sales')
-   +fig(st.orders?String(Math.round(st.compl/st.orders*1000)/10):'—','شكاوى لكل 100 طلب · Complaints per 100 orders',`الشكاوى: ${st.compl} · Complaints: ${st.compl}`,st.orders&&st.compl/st.orders>.01?'warn':'','compl')
+   +fig(sar(st.short),'عجز الكاش · Cash short','',st.short<0?'bad':'','shortall')+fig(sar(st.over),'زيادة الكاش · Extra cash','',st.over?'warn':'','overall')
+   +fig(st.orders?sar(st.osales/st.orders):'—','متوسط الفاتورة (ريال) · Average check (SAR)',st.orders?`${st.orders} طلب · ${st.orders} orders`:'','','sales')
+   +fig(st.orders?String(Math.round(st.complO/st.orders*1000)/10):'—','شكاوى لكل 100 طلب · Complaints per 100 orders',`الشكاوى: ${st.compl} · Complaints: ${st.compl}`,st.orders&&st.complO/st.orders>.01?'warn':'','compl')
    +fig(sar(st.purch),'المشتريات (ريال) · Purchases (SAR)',st.buys.length?`فواتير: ${st.buys.length} · Bills: ${st.buys.length}`:'',st.purch?'warn':'','purch')
    +fig(String(st.inc.length),'ملاحظات · Notes','','','notes')
    +fig(String(st.openUrgent),'عاجلة مفتوحة · Urgent and open',st.allergy?`${st.allergy} حساسية · ${st.allergy} allergy`:'',st.openUrgent?'bad':'','urgent');
