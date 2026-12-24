@@ -650,6 +650,7 @@ const NAV=[
   {id:'mine',ar:'ما أرسلته',en:'What I sent',ok:()=>!isMgmt()&&(noteDepts().length>0||buySendDepts().length>0||penSendDepts().length>0||depSendDepts().length>0)},
   {id:'messages',ar:'الرسائل',en:'Messages',ok:()=>ACTIVE_ROLES.includes(role),b:'unread'},
   {id:'analysis',ar:'التحليل',en:'Analysis',ok:()=>isMgmt()},
+  {id:'week',ar:'الملخص الأسبوعي',en:'Weekly summary',ok:()=>isMgmt()},
   {id:'summary',ar:'ملخص الإدارة',en:'Daily summary',ok:()=>isMgmt()},
   {id:'shares',ar:'سجل المشاركة والتنزيل',en:'Sharing record',ok:()=>isMgmt()},
   {id:'team',ar:'الفريق',en:'Team',ok:()=>role==='owner',b:'pend'},
@@ -1968,6 +1969,75 @@ document.addEventListener('click',async e=>{
     await makePDF(html,pdfName(m.title.split(' · ')[0],x.date,String(x.id).slice(-4)),null,Object.assign(m,sh?{share:true,text:shareText(x)}:{noshare:true}))}
   finally{b.disabled=false;b.textContent=old}
 });
+/* ---------- the weekly summary: what repeats, the best branch, the one that needs help ----------
+   A score out of 5 from four things people can check. Food safety is left out until there is a daily check for it.
+   A branch with too few reports gets no score, so sending little is never better than sending bad news. */
+const WK={days:5,orders:100,compl:.35,rep:.25,fix:.25,cash:.15};
+let wkBack=0;
+const wkRange=b=>weekRange(addDays(bizDate(),-1-7*b));
+function weekScore(b,from,to){
+  const x=weekData(b,from,to),days=[];for(let d=from;d<=to;d=addDays(d,1))days.push(d);
+  const closed=days.filter(d=>x.cash.some(c=>c.date===d)).length,orders=sum(x.cash,c=>c.orders),sales=sum(x.cash,cashSales);
+  /* a complaint may be both a note and a number in the closing: each day counts the larger of the two */
+  const compl=sum(days,d=>Math.max(x.inc.filter(i=>i.date===d&&i.kind==='complaint').length,sum(x.cash.filter(c=>c.date===d),c=>num((c.ops||{}).compl)||0)));
+  const kit=DEPTS.filter(d=>d.b===b&&!d.sales&&d.cat!=='housing').map(d=>d.id),sent=closed+sum(kit,k=>days.filter(d=>x.reps.some(r=>r.dept===k&&r.date===d)).length),due=7*(1+kit.length);
+  /* problems get two days before they count as not solved */
+  const isFixed=i=>i.status==='done'||i.mst==='fixed',due2=x.inc.filter(i=>isFixed(i)||Date.now()-(i.at||0)>2*864e5),fixed=due2.filter(isFixed).length;
+  const short=-sum(x.cash,c=>Math.min(0,num(c.diff)||0)),rate=orders?compl/orders*100:null,C=v=>Math.max(0,Math.min(5,v));
+  const parts=[
+    {k:'compl',w:WK.compl,v:rate==null?null:C(5-rate*2.5),t:L('شكاوى الضيوف','Guest complaints'),n:rate==null?'—':L(`${rate.toFixed(1)} لكل 100 طلب (${compl} شكوى)`,`${rate.toFixed(1)} per 100 orders (${compl})`),h:L('راجعوا شكاوى الأسبوع مع الفريق','Go through the week\'s complaints with the team')},
+    {k:'rep',w:WK.rep,v:C(sent/due*5),t:L('إرسال التقارير','Reports sent'),n:L(`${sent} من ${due}`,`${sent} of ${due}`),h:L('ذكّروا الفريق بإرسال التقارير كل يوم','Remind the team to send the reports every day')},
+    {k:'fix',w:WK.fix,v:due2.length?C(fixed/due2.length*5):null,t:L('حل المشاكل','Problems solved'),n:due2.length?L(`${fixed} من ${due2.length}`,`${fixed} of ${due2.length}`):L('لا توجد مشاكل','no problems'),h:L('فيه مشاكل مفتوحة تحتاج متابعة','Open problems need following up')},
+    {k:'cash',w:WK.cash,v:sales?C(5-short/sales*1000):null,t:L('عجز الكاش','Cash shortage'),n:short?riyal(short):L('لا يوجد عجز','none'),h:L('راجعوا عجز الكاش مع الكاشير','Go through the cash shortages with the cashiers')}];
+  const enough=closed>=WK.days&&orders>=WK.orders,use=parts.filter(p=>p.v!=null),W=sum(use,p=>p.w);
+  const score=enough&&W?Math.round(sum(use,p=>p.v*p.w)/W*10)/10:null;
+  return {b,x,closed,orders,compl,rate,parts,enough,score,weak:use.slice().sort((a,c)=>(5-c.v)*c.w-(5-a.v)*a.w)[0]};
+}
+function weekTop(inc){
+  const g={};inc.forEach(i=>{(g[i.kind]=g[i.kind]||[]).push(i)});
+  return Object.entries(g).filter(([,l])=>l.length>1).map(([k,l])=>{const it={},br={};l.forEach(i=>{if(i.item){const n=norm(i.item);(it[n]=it[n]||{n:0,t:i.item}).n++}const b=deptOf(i.dept).b;br[b]=(br[b]||0)+1});
+    return {k,l,item:Object.values(it).filter(v=>v.n>1).sort((a,b)=>b.n-a.n)[0],br:Object.entries(br).sort((a,b)=>b[1]-a[1]),lost:sum(l,i=>i.value)}}).sort((a,b)=>b.l.length-a.l.length||b.lost-a.lost).slice(0,3);
+}
+function weekSummary(from,to){
+  const ids=BRANCHES.filter(b=>salesDeptsOf(b.id).length).map(b=>b.id),now=ids.map(b=>weekScore(b,from,to)),was=Object.fromEntries(ids.map(b=>[b,weekScore(b,addDays(from,-7),addDays(to,-7)).score]));
+  const ok=now.filter(s=>s.score!=null).sort((a,b)=>b.score-a.score),best=ok.length>1&&ok[0].score>ok[1].score?ok[0]:null,last=ok[ok.length-1],help=ok.length>1&&last.score<4&&ok[0].score-last.score>=.3?last:null;
+  return {now:[...ok,...now.filter(s=>s.score==null)],was,best,help,scored:ok.length,top:weekTop(weekData('',from,to).inc)};
+}
+function weekSumHTML(from,to,pdf){
+  const s=weekSummary(from,to),big=v=>`<span class="wks">${v.toFixed(1)} <small>${esc(L('من 5','of 5'))}</small></span>`;
+  let h=pdf?pH(L('الملخص الأسبوعي','Weekly summary'),`${from} → ${to}`):'';
+  h+=`<h3 class="h">${esc(L('أكثر المشاكل تكراراً','Problems that repeated most'))}</h3>`;
+  h+=s.top.length?s.top.map((t,i)=>`<div class="wkc blk"><div class="wkh"><h3>${i+1}. ${esc(lab(KINDS,t.k))}</h3><b>${esc(L(t.l.length===2?'مرتين':t.l.length>10?`${t.l.length} مرة`:`${t.l.length} مرات`,`${t.l.length} times`))}</b></div>
+      <p>${esc(t.br.map(([b,n])=>`${brL(b)}: ${n}`).join(' · '))}</p>${t.item?`<p>${esc(L('الأكثر','Most'))}: <b>${esc(t.item.t)}</b> ×${t.item.n}</p>`:''}${t.lost?`<p>${esc(L('الخسارة','Lost'))}: ${riyal(t.lost)}</p>`:''}
+      ${pdf?'':`<details class="more"><summary>${esc(L('عرض الملاحظات','Show the notes'))}</summary>${t.l.slice().sort(sortInc).slice(0,20).map(x=>itemRow(x)).join('')}</details>`}</div>`).join(''):`<div class="empty">${esc(L('لم تتكرر أي مشكلة هذا الأسبوع ✓','No problem repeated this week ✓'))}</div>`;
+  h+=`<h3 class="h">${esc(L('الفروع','Branches'))}</h3>`;
+  if(s.best)h+=`<div class="wkc best blk"><div class="wkh"><h3>🏆 ${esc(L('أفضل فرع','Best branch'))}: ${esc(brL(s.best.b))}</h3>${big(s.best.score)}</div></div>`;
+  if(s.help)h+=`<div class="wkc help blk"><div class="wkh"><h3>🤝 ${esc(L('يحتاج مساعدة','Needs help'))}: ${esc(brL(s.help.b))}</h3>${big(s.help.score)}</div><p>${esc(s.help.weak.t)}: ${/^</.test(s.help.weak.n)?s.help.weak.n:esc(s.help.weak.n)}</p><p><b>${esc(s.help.weak.h)}</b></p></div>`;
+  if(!s.best&&!s.help)h+=`<p class="hint">${esc(s.scored>1?L('الفروع متقاربة هذا الأسبوع.','The branches are close this week.'):L('لا توجد مقارنة: نحتاج فرعين على الأقل بتقارير كافية.','No comparison: at least two branches need enough reports.'))}</p>`;
+  h+=s.now.map(v=>{const p=s.was[v.b],d=v.score!=null&&p!=null?Math.round((v.score-p)*10)/10:null;
+    return `<div class="wkc blk" data-wk="${esc(v.b)}"><div class="wkh"><h3>${esc(brL(v.b))}</h3>${v.score!=null?big(v.score):`<span class="tag a">${esc(L('بدون تقييم','No score'))}</span>`}</div>
+      ${v.score==null?`<p>${esc(v.closed<WK.days?L(`التقارير لا تكفي: تقفيل ${v.closed} من 7 أيام (نحتاج ${WK.days}).`,`Not enough reports: closings for ${v.closed} of 7 days (${WK.days} needed).`):L(`الطلبات قليلة: ${v.orders} (نحتاج ${WK.orders}).`,`Too few orders: ${v.orders} (${WK.orders} needed).`))}</p>`
+        :`${d!=null?`<p class="muted">${esc(d>0?L(`▲ أعلى من الأسبوع السابق بـ ${d}`,`▲ ${d} up on the week before`):d<0?L(`▼ أقل من الأسبوع السابق بـ ${-d}`,`▼ ${-d} down on the week before`):L('مثل الأسبوع السابق','Same as the week before'))}</p>`:''}${v.parts.map(q=>`<div class="wkb${q.v!=null&&q.v<3?' low':''}"><span>${esc(q.t)}</span><b>${/^</.test(q.n)?q.n:esc(q.n)}</b>${q.v!=null?`<i style="--w:${Math.round(q.v*20)}%"></i>`:''}</div>`).join('')}`}</div>`}).join('');
+  h+=`<p class="hint">${esc(L('المطبخ المركزي والمستودع بدون تقييم لأنهما لا يستقبلان طلبات ضيوف.','The main kitchen and the warehouse have no score: they take no guest orders.'))}</p>`;
+  h+=`<details class="more"${pdf?' open':''}><summary>${esc(L('كيف يُحسب التقييم؟','How is the score worked out?'))}</summary><ul class="blk">
+    <li>${esc(L('الشكاوى 35%: بدون شكاوى = 5، وشكويان أو أكثر لكل 100 طلب = 0.','Complaints 35%: none is 5; two or more per 100 orders is 0.'))}</li>
+    <li>${esc(L('إرسال التقارير 25%: التقفيل كل يوم، وتقرير المطبخ كل يوم.','Reports 25%: the closing every day, and the kitchen report every day.'))}</li>
+    <li>${esc(L('حل المشاكل 25%: كم مشكلة انحلت. المشكلة الجديدة لها يومان قبل أن تُحسب.','Problems solved 25%: how many were solved. A new one gets two days before it counts.'))}</li>
+    <li>${esc(L('عجز الكاش 15%: بدون عجز = 5، وعجز نصف بالمئة من المبيعات أو أكثر = 0.','Cash shortage 15%: none is 5; half a percent of sales or more is 0.'))}</li>
+    <li>${esc(L(`لا تقييم إذا كان التقفيل أقل من ${WK.days} أيام أو الطلبات أقل من ${WK.orders}.`,`No score with closings for fewer than ${WK.days} days, or fewer than ${WK.orders} orders.`))}</li>
+    <li>${esc(L('سلامة الغذاء لا تدخل في التقييم حتى يوجد فحص يومي لها.','Food safety is not in the score until there is a daily check.'))}</li></ul></details>`;
+  return h;
+}
+function renderWeek(){
+  const [from,to]=wkRange(wkBack);needFrom(addDays(from,-7));
+  $('wkPrev').textContent=L('‹ السابق','‹ Earlier');$('wkNext').textContent=L('التالي ›','Later ›');$('wkNext').disabled=!wkBack;$('wkPrev').disabled=wkBack>=12;
+  $('wkLab').innerHTML=`<span dir="ltr">${esc(from)} → ${esc(to)}</span>`;
+  const busy=!ready('notes')||!ready('money')||olderBusy();$('wkPdf').hidden=busy;
+  const box=$('wkBody');box.dataset.raw='';keepTyping('wkBody',busy?`<div class="empty">… ${esc(L('جاري التحميل','Loading'))}</div>`:weekSumHTML(from,to));
+}
+$('wkPrev').onclick=()=>{wkBack++;renderWeek()};
+$('wkNext').onclick=()=>{if(wkBack)wkBack--;renderWeek()};
+$('wkPdf').onclick=()=>{const [f,t]=wkRange(wkBack);makePDF(weekSumHTML(f,t,true),pdfName('weekly-summary',f,t),$('wkPdf'),{title:L('الملخص الأسبوعي','Weekly summary')+` · ${f} → ${t}`})};
 /* ---------- the record of what was downloaded or shared ---------- */
 let SHARES=[],shOn=false,shReady=false,shTab='share';
 function subShares(){if(shOn||!isMgmt()||!fs)return;shOn=true;dataSubs.push(fs.collection('shares').orderBy('at','desc').limit(300).onSnapshot(META,s=>{SHARES=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)shReady=true;if(current==='shares')renderSoon()},fail))}
@@ -2003,7 +2073,7 @@ async function makePDF(html,name,btn,meta){
     await new Promise(r=>setTimeout(r,60));
     /* cut pages between rows and blocks, never through them */
     const W=794,PH=Math.floor(W*842/595.28),top=host.getBoundingClientRect().top,cuts=[];
-    host.querySelectorAll('tr,.blk,h2,h3,h4,p,li,.row,img').forEach(el=>{const r=el.getBoundingClientRect();cuts.push(Math.round(r.bottom-top))});
+    host.querySelectorAll('tr,.blk,h2,h3,h4,p,li,.row,img').forEach(el=>{if(el.parentElement.closest('.wkc'))return;const r=el.getBoundingClientRect();cuts.push(Math.round(r.bottom-top))});
     cuts.push(host.scrollHeight);cuts.sort((a,b)=>a-b);
     const forced=[...host.querySelectorAll('.pbreak')].map(el=>Math.round(el.getBoundingClientRect().top-top)).filter(v=>v>0);
     const pages=[];let y=0;while(y<host.scrollHeight-2){const f=forced.find(v=>v>y+4&&v<=y+PH-24);let c=f||cuts.filter(v=>v>y&&v<=y+PH-24).pop();if(!f&&(!c||c-y<PH*0.4))c=Math.min(y+PH-24,host.scrollHeight);pages.push([y,c]);y=c}
@@ -3161,7 +3231,7 @@ let soon=0;
 function renderSoon(){if(!soon)soon=setTimeout(()=>{soon=0;render()},60)}
 function render(){
   updateBadges();
-  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,shares:renderShares,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,viewas:renderViewAs,
+  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,shares:renderShares,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,viewas:renderViewAs,
     finance:renderFinance,penalties:renderPenalties,messages:renderMessages,buys:renderBuys,drinks:renderDrinks,drink:renderDrinkForm,accrep:renderAccForm}[current]||(()=>{}))();
   PICKERS.forEach(p=>p.draw());hydratePhotos();hydrateFiles();
 }
@@ -3181,7 +3251,7 @@ function route(){
   if(v==='search'&&moved&&!$('s_q').value)setTimeout(()=>$('s_q').focus(),50);
   $('findBtn').hidden=!allowedView('search')||v==='search';drawSelects();
   /* the quick-note button floats over pages you read; forms have their own send button at the bottom */
-  $('fab').hidden=!noteDepts().length||['quick','incident','auth','pending','config','cash','report','buy','pen','drink','accrep','team','item','messages','stock','dep','hand','review','search','viewas','shares'].includes(v)||!!viewAs;
+  $('fab').hidden=!noteDepts().length||['quick','incident','auth','pending','config','cash','report','buy','pen','drink','accrep','team','item','messages','stock','dep','hand','review','search','viewas','shares','week'].includes(v)||!!viewAs;
   if(v==='pending'){
     $('pWho').textContent=[me&&me.name,fbUser&&fbUser.email].filter(Boolean).join(' · ');
     const off=role==='off';
