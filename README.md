@@ -89,3 +89,9 @@ The values in steps 5 and 6 are not secret; the rules protect the data.
 ## Notes
 - iPhone shows notifications only for apps added to the Home Screen (iOS 16.4 or later), after the person taps **Turn on**.
 - GitHub pauses schedules in public repositories after 60 days without activity; the daily job adds an empty commit on the 1st of each month to prevent that.
+
+## Added on 24 December 2026
+- Attachments (take a photo, a photo or a PDF up to 3 MB) on notes, reports, penalties, bills, closings, deposits, questions and answers.
+- Bank deposits: allowed per person in Team (`users/<uid>.dep`); read by the accountant and management (`depts/<d>/deps`).
+- Returns, waste and expiry for the warehouse and the main kitchen (`depts/<d>/stock`); their reports show no sales.
+- Search for everyone, over what they may read. Every number opens the records behind it.

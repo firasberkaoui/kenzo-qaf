@@ -25,7 +25,7 @@ const BR_ROLES = ['brmgr', 'brhead', 'brsup'], LEGACY = ['head', 'headchef', 'su
 const deptsOf = u => BR_ROLES.includes(u.role) && u.branch ? DEPTS.filter(d => d.b === u.branch).map(d => d.id)
   : u.role === 'whead' ? ['wh'] : LEGACY.includes(u.role) && u.dept ? [u.dept] : [];
 const KIND = {
-  wrong: ['طبق خطأ', 'wrong plate'], mod: ['طلب خاص لم يُنفّذ', 'request not followed'], missing: ['صنف ناقص', 'missing item'],
+  wrong: ['طبق خطأ', 'wrong plate'], serve: ['خطأ في التقديم', 'serving mistake'], broken: ['كسر صحن', 'broken plate'], damaged: ['تلف المنتج', 'damaged product'], mod: ['طلب خاص لم يُنفّذ', 'request not followed'], missing: ['صنف ناقص', 'missing item'],
   quality: ['مشكلة جودة', 'quality problem'], foreign: ['جسم غريب', 'foreign object'], late: ['تأخير', 'late order'],
   wasted: ['طلب تم إتلافه', 'order wasted'], comp: ['طلب مجاني', 'free order'], void: ['إلغاء بعد التحضير', 'cancelled after cooking'],
   complaint: ['شكوى ضيف', 'guest complaint'], money: ['مشكلة مالية', 'money problem'], equipment: ['عطل أو صيانة', 'equipment or repair'],
@@ -37,7 +37,8 @@ const SRC = {
   packing: ['التغليف أو التوصيل', 'packing or delivery'], ck: ['المطبخ المركزي', 'the main kitchen'], cafe: ['المقهى', 'the café'],
   supplier: ['المورد', 'the supplier'], guest: ['الضيف', 'the guest'], unknown: ['غير معروف', 'unknown']
 };
-const ERR = new Set(['wrong', 'mod', 'missing', 'quality', 'foreign']);
+const WASTED = ['wasted', 'void', 'damaged', 'broken'];
+const ERR = new Set(['wrong', 'serve', 'mod', 'missing', 'quality', 'foreign']);
 const dept = id => DEPTS.find(d => d.id === id) || { id, ar: id, en: id, b: '', sales: false };
 const num = v => { if (v === '' || v == null) return null; const n = parseFloat(v); return isFinite(n) ? n : null; };
 const sum = (a, f) => a.reduce((t, x) => t + (num(f(x)) || 0), 0);
@@ -103,8 +104,8 @@ export function stats(list) {
   const errs = maxCount(inc.filter(hasO), rep.filter(hasO), i => ERR.has(i.kind), 'errors');
   const mistakes = maxCount(inc, rep, i => ERR.has(i.kind), 'errors');
   const comp = sum(inc.filter(i => i.kind === 'comp'), i => i.value);
-  const wasted = sum(inc.filter(i => i.kind === 'wasted' || i.kind === 'void'), i => i.value) + sum(rep0.flatMap(r => r.waste || []), w => w.value);
-  const otherLoss = sum(inc.filter(i => !['comp', 'wasted', 'void'].includes(i.kind)), i => i.value);
+  const wasted = sum(inc.filter(i => WASTED.includes(i.kind)), i => i.value) + sum(list.filter(x => ['waste', 'exp'].includes(x.t) && !x.void), x => x.amount) + sum(rep0.flatMap(r => r.waste || []), w => w.value);
+  const otherLoss = sum(inc.filter(i => !['comp', ...WASTED].includes(i.kind)), i => i.value);
   const variance = sd.reduce((t, r) => t + r.diff, 0), short = sd.reduce((t, r) => t + r.short, 0);
   const compl = maxCount(inc, rep, i => i.kind === 'complaint', 'compl'), praise = sum(rep, r => r.ops && r.ops.praise);
   return {
@@ -147,7 +148,10 @@ export function buildSummary(all, users, D) {
     if (st.cash.length || st.buys.length) happened.push({
       ar: `تقارير الكاشير: ${st.cash.length}، والمشتريات: ${sar(st.purch)} ريال (فواتير: ${st.buys.length}).`,
       en: `${pl(st.cash.length, 'cash report')}; purchases ${sar(st.purch)} SAR (${pl(st.buys.length, 'bill')}).` });
-    if (st.drinks.length) happened.push({ ar: `مشروبات موظفي قاف: ${st.drinks.length} بقيمة ${sar(sum(st.drinks, x => x.price))} ريال.`, en: `Qaf staff drinks: ${st.drinks.length}, worth ${sar(sum(st.drinks, x => x.price))} SAR.` });
+    if (st.drinks.length) happened.push({ ar: `مشروبات ووجبات موظفي قاف: ${st.drinks.length} بقيمة ${sar(sum(st.drinks, x => x.price))} ريال.`, en: `Qaf staff drinks and meals: ${st.drinks.length}, worth ${sar(sum(st.drinks, x => x.price))} SAR.` });
+    const ret = day.filter(x => x.t === 'ret' && !x.void), dep = day.filter(x => x.t === 'dep' && !x.void);
+    if (ret.length) happened.push({ ar: `إرجاع للموردين: ${ret.length} بقيمة ${sar(sum(ret, x => x.amount))} ريال.`, en: `${pl(ret.length, 'return')} to suppliers, worth ${sar(sum(ret, x => x.amount))} SAR.` });
+    if (dep.length) happened.push({ ar: `المودع في البنك: ${sar(sum(dep, x => x.amount))} ريال (الإيداعات: ${dep.length}).`, en: `Deposited in the bank: ${sar(sum(dep, x => x.amount))} SAR (${pl(dep.length, 'deposit')}).` });
     const kinds = countBy(st.inc, i => i.kind).slice(0, 3);
     if (kinds.length) happened.push({ ar: 'الأكثر: ' + kinds.map(([k, n]) => `${(KIND[k] || [k])[0]} (${pct(n, st.inc.length)}%)`).join('، '), en: 'Most common: ' + kinds.map(([k, n]) => `${(KIND[k] || [k, k])[1]} (${pct(n, st.inc.length)}%)`).join(', ') });
     const srcs = countBy(st.inc, i => i.src).slice(0, 2);
@@ -302,6 +306,16 @@ async function main() {
         await m.ref.update({ pushed: true });
       }
     }
+    // new bank deposits: to the accountant and the CEO, once
+    for (const d of DEPTS.filter(v => v.sales)) {
+      for (const m of (await db.collection(`depts/${d.id}/deps`).where('at', '>', Date.now() - 6 * 36e5).get()).docs) {
+        const v = m.data();
+        if (v.pushed || v.void) continue;
+        sent += await notify(users.filter(u => ['accountant', 'ceo', 'owner'].includes(u.role) && u.id !== v.uid), 'إيداع في البنك · Bank deposit',
+          `${d.ar}: ${sar(v.amount)} ريال · ${v.bank || ''}${num(v.diff) ? ` · فرق ${sar(v.diff)}` : ''}`, '#finance');
+        await m.ref.update({ pushed: true });
+      }
+    }
     console.log('Message notifications sent:', sent);
     return;
   }
@@ -337,6 +351,8 @@ async function main() {
   for (const d of DEPTS) {
     const folders = ['notes', 'money', 'buys'];
     if (d.id === 'qaf') folders.push('drinks');
+    if (d.id === 'ck' || d.id === 'wh') folders.push('stock');
+    if (d.sales) folders.push('deps');
     for (const folder of folders) {
       const snap = await db.collection(`depts/${d.id}/${folder}`).where('date', '>=', addDays(D, -6)).get();
       snap.docs.forEach(x => { const v = x.data(); if (v.date <= D) all.push({ id: x.id, ...v, ...(folder === 'buys' ? { t: 'buy' } : folder === 'drinks' ? { t: 'drink' } : {}) }); });

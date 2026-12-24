@@ -16,6 +16,7 @@ rules_version = '2';
 //   accountant, procurement, whead (warehouse officer), hr
 //   execchef, headchef, supervisor, head   roles of the earlier version, kept until the main user picks a new one
 //   pending, off              no access
+// Bank deposits: whoever the main user allows in Team (users/<uid>.dep); the accountant and management read them.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -66,14 +67,18 @@ service cloud.firestore {
     function penFor(d) { return isOwner() || isHR() || (sendsTo(d) && !(role() in ['ceo', 'opsmgr', 'cashier', 'captain', 'whead'])); }
     // Qaf's staff drinks are logged by its cashiers and branch team.
     function drinksTeam(d) { return branchRole(d) || (role() == 'cashier' && myDept() == d) || (role() in ['head', 'supervisor'] && myDept() == d); }
+    // Returns to the supplier, waste and expiry: the warehouse and the main kitchen.
+    function stockDept(d) { return d in ['ck', 'wh']; }
+    // Takes cash to the bank.
+    function deposits() { return isOwner() || (hasProfile() && !(role() in ['pending', 'off']) && profile().get('dep', false) == true); }
     // Departments the main user gave this person in Team.
     function sees(d) {
       return hasProfile() && !(role() in ['pending', 'off']) && profile().get('see', []) is list && d in profile().get('see', []);
     }
     // Reads every item of this kind in this department (so may ask its sender, forward it and star it).
     function readsAll(c, d) {
-      return isMgmt() || (sees(d) && c in ['notes', 'money', 'buys'])
-        || (isAccountant() && c in ['money', 'buys']) || (isProcurement() && c == 'buys') || (isHR() && c == 'staff');
+      return isMgmt() || (sees(d) && c in ['notes', 'money', 'buys', 'stock'])
+        || (isAccountant() && c in ['money', 'buys', 'stock', 'deps']) || (isProcurement() && c in ['buys', 'stock']) || (isHR() && c == 'staff');
     }
     // Someone whose access is on. A person who is turned off loses everything, also what they sent themselves.
     function active() { return isOwner() || (hasProfile() && !(role() in ['pending', 'off'])); }
@@ -108,7 +113,7 @@ service cloud.firestore {
     function itemPath(r) { return /databases/$(database)/documents/depts/$(r.d)/$(r.c)/$(r.id); }
     function msgBase() {
       return active() && request.resource.data.from == request.auth.uid && request.resource.data.ref is map
-        && request.resource.data.ref.c in ['notes', 'money', 'buys', 'staff']
+        && request.resource.data.ref.c in ['notes', 'money', 'buys', 'staff', 'stock', 'deps']
         && request.resource.data.text is string && request.resource.data.text.size() < 3000;
     }
     // A question to the person who sent a note or report, from someone who reads it.
@@ -137,7 +142,8 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isMgmt());
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['name', 'email', 'dept', 'branch', 'see', 'role', 'at', 'tokens'])
+        && request.resource.data.keys().hasOnly(['name', 'email', 'dept', 'branch', 'see', 'role', 'at', 'tokens', 'dep'])
+        && request.resource.data.get('dep', false) == false
         && ((request.resource.data.role == 'pending' && request.resource.data.dept == '') || isOwner());
       allow update: if isOwner()
         || (signedIn() && request.auth.uid == uid
@@ -221,6 +227,66 @@ service cloud.firestore {
     match /depts/{dept}/bfiles/{id} {
       allow read: if isMgmt() || isAccountant() || isProcurement() || sees(dept) || own();
       allow create: if buysFor(dept) && mine() && smallFile();
+      allow delete: if isOwner();
+    }
+
+    // Returns to the supplier (t "ret"), waste ("waste") and expired products ("exp").
+    match /depts/{dept}/stock/{id} {
+      allow read: if readsAll('stock', dept) || own();
+      allow create: if stockDept(dept) && buysFor(dept) && mine() && request.resource.data.dept == dept
+        && request.resource.data.t in ['ret', 'waste', 'exp'] && request.resource.data.get('chk', false) == false;
+      allow update: if isOwner()
+        || ((isAccountant() || isMgmt()) && !author() && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
+        || (author() && resource.data.get('chk', false) != true && onlyChanged(['void', 'voidAt']))
+        || (author() && (addNote() || talkAdd()))
+        || (readsAll('stock', dept) && (talkAdd() || starSet()))
+        || (forwardedTo('stock', id) && talkAdd());
+      allow delete: if isOwner();
+    }
+    match /depts/{dept}/sfiles/{id} {
+      allow read: if readsAll('stock', dept) || own();
+      allow create: if stockDept(dept) && buysFor(dept) && mine() && smallFile();
+      allow delete: if isOwner();
+    }
+
+    // Bank deposits (t "dep"): cash received from someone in the branch and what was put in the bank.
+    match /depts/{dept}/deps/{id} {
+      allow read: if readsAll('deps', dept) || own();
+      allow create: if deposits() && salesDept(dept) && mine() && request.resource.data.dept == dept
+        && request.resource.data.t == 'dep' && request.resource.data.get('chk', false) == false
+        && request.resource.data.recv is number && request.resource.data.amount is number
+        && request.resource.data.files is list && request.resource.data.files.size() > 0
+        && (request.resource.data.recv == request.resource.data.amount || request.resource.data.note != '');
+      allow update: if isOwner()
+        || ((isAccountant() || isMgmt()) && !author() && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
+        || (author() && resource.data.get('chk', false) != true && onlyChanged(['void', 'voidAt']))
+        || (author() && (addNote() || talkAdd()))
+        || (readsAll('deps', dept) && (talkAdd() || starSet()))
+        || (forwardedTo('deps', id) && talkAdd());
+      allow delete: if isOwner();
+    }
+    match /depts/{dept}/dfiles/{id} {
+      allow read: if readsAll('deps', dept) || own();
+      allow create: if deposits() && salesDept(dept) && mine() && smallFile();
+      allow delete: if isOwner();
+    }
+
+    // Photos and PDFs sent with a question, an answer or an added note: the people of that item
+    // (whoever sent it, whoever reads it all, whoever attached the file).
+    match /depts/{dept}/tfiles/{id} {
+      function itemBy(d, c, i) { return get(/databases/$(database)/documents/depts/$(d)/$(c)/$(i)).data.uid == request.auth.uid; }
+      allow read: if own() || (active() && (readsAll(resource.data.c, dept) || itemBy(dept, resource.data.c, resource.data.ref)));
+      allow create: if active() && mine() && smallFile()
+        && request.resource.data.c in ['notes', 'money', 'buys', 'staff', 'stock', 'deps'] && request.resource.data.ref is string
+        && (readsAll(request.resource.data.c, dept) || forwardedTo(request.resource.data.c, request.resource.data.ref)
+          || itemBy(dept, request.resource.data.c, request.resource.data.ref));
+      allow delete: if isOwner();
+    }
+
+    // Photos and PDFs of penalties.
+    match /depts/{dept}/pfiles/{id} {
+      allow read: if isMgmt() || isHR() || own();
+      allow create: if penFor(dept) && mine() && smallFile();
       allow delete: if isOwner();
     }
 
