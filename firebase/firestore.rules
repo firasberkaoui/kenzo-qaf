@@ -67,8 +67,10 @@ service cloud.firestore {
     function penFor(d) { return isOwner() || isHR() || (sendsTo(d) && !(role() in ['ceo', 'opsmgr', 'cashier', 'captain', 'whead'])); }
     // Qaf's staff drinks are logged by its cashiers and branch team.
     function drinksTeam(d) { return branchRole(d) || (role() == 'cashier' && myDept() == d) || (role() in ['head', 'supervisor'] && myDept() == d); }
-    // The accountant, HR and procurement write notes about any department, and read only what they wrote.
-    function officeRole() { return role() in ['accountant', 'hr', 'procurement']; }
+    // The accountant, HR, procurement and maintenance write notes about any department, and read only what they wrote.
+    // Maintenance also reads the maintenance requests (kind "equipment") and nothing else.
+    function officeRole() { return role() in ['accountant', 'hr', 'procurement', 'maint']; }
+    function isMaint() { return role() == 'maint'; }
     // Returns to the supplier, waste and expiry: the warehouse and the main kitchen.
     function stockDept(d) { return d in ['ck', 'wh']; }
     // Takes cash to the bank.
@@ -106,6 +108,23 @@ service cloud.firestore {
     function addNote() {
       return onlyChanged(['adds', 'addsAt']) && request.resource.data.adds is list
         && request.resource.data.adds.hasAll(resource.data.get('adds', []));
+    }
+    // One line added to the follow-up of a maintenance request, by this person; earlier lines stay.
+    function repairStep(keys) {
+      return resource.data.get('kind', '') == 'equipment' && resource.data.get('status', '') != 'done' && onlyChanged(keys)
+        && request.resource.data.mlog is list
+        && request.resource.data.mlog.size() == resource.data.get('mlog', []).size() + 1
+        && request.resource.data.mlog.hasAll(resource.data.get('mlog', []))
+        && request.resource.data.mlog[request.resource.data.mlog.size() - 1].by == request.auth.uid;
+    }
+    // A person marks that they opened it: only their own line.
+    function seenAdd() {
+      return onlyChanged(['seen'])
+        && request.resource.data.seen.diff(resource.data.get('seen', {})).affectedKeys().hasOnly([request.auth.uid]);
+    }
+    // Finishing a quick note or sending a report again never touches who opened it or the repair log.
+    function keepsLog() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['seen', 'mlog', 'mst', 'mcost', 'mbill', 'mdue', 'mAt']);
     }
     // Someone management forwarded this item to, to ask about it.
     function forwardedTo(c, id) {
@@ -160,34 +179,69 @@ service cloud.firestore {
           || (resource.data.get('kind', '') == 'fwd' && fwdOk(mid)));
         allow delete: if isOwner();
       }
+
+      // Quick notes a person keeps to themselves until they send them, and their attachments. Only that person:
+      // not management, and not the main user.
+      match /drafts/{id} {
+        allow read, delete: if active() && request.auth.uid == uid;
+        allow create, update: if active() && request.auth.uid == uid && mine();
+      }
+      match /dfiles/{id} {
+        allow read, delete: if active() && request.auth.uid == uid;
+        allow create: if active() && request.auth.uid == uid && mine() && smallFile();
+      }
+    }
+
+    // Names and jobs only (no email or phone), to choose who else sees a note: your own branch and the office.
+    match /dir/{b} {
+      allow read: if isMgmt() || (active() && (b == 'office' || myBranch() == b));
+      allow write: if isOwner();
+    }
+    // How many saved notes people have not sent for more than 3 days: the number, never the content. Written by the scheduled job.
+    match /stats/{id} {
+      allow read: if isMgmt();
+      allow write: if false;
     }
     // Notes, quick notes and end-of-day reports, one folder per department.
     match /depts/{dept}/notes/{id} {
-      allow read: if isMgmt() || sees(dept) || own();
+      // The sender may choose one more person to show it to ("to").
+      allow read: if isMgmt() || sees(dept) || own()
+        || (isMaint() && resource.data.kind == 'equipment')
+        || (active() && request.auth.uid in resource.data.to);
       allow create: if (sendsTo(dept) || (officeRole() && request.resource.data.t in ['inc', 'quick']))
-        && mine() && request.resource.data.dept == dept;
+        && mine() && request.resource.data.dept == dept
+        && request.resource.data.get('to', []) is list && request.resource.data.get('to', []).size() <= 3
+        && !request.resource.data.keys().hasAny(['mlog', 'mst', 'seen']);
       // Whoever sent it writes up a quick note, sends their own end-of-day report again, marks a note solved,
       // adds notes and answers questions. A sent note cannot be rewritten, and nobody replaces a colleague's report.
       allow update: if isOwner()
-        || (author() && mine() && request.resource.data.dept == dept && keepsTalk()
+        || (author() && mine() && request.resource.data.dept == dept && keepsTalk() && keepsLog()
             && ((resource.data.t == 'quick' && request.resource.data.t == 'inc')
               || (resource.data.t == 'rep' && request.resource.data.t == 'rep' && request.resource.data.date == resource.data.date)))
         || (author() && onlyChanged(['status', 'solution', 'cause', 'prevent', 'doneAt', 'doneBy']))
         || (author() && (addNote() || talkAdd()))
         || ((isMgmt() || sees(dept)) && (talkAdd() || starSet() || onlyChanged(['reply', 'replyAt', 'replyBy'])))
-        || (forwardedTo('notes', id) && talkAdd());
+        || (forwardedTo('notes', id) && talkAdd())
+        // Maintenance and management move a request along; its sender sends it back when it is not solved.
+        || ((isMaint() || isMgmt()) && repairStep(['mst', 'mdue', 'mcost', 'mbill', 'mAt', 'mlog'])
+            && request.resource.data.mst in ['doing', 'parts', 'fixed'])
+        || (author() && resource.data.get('mst', '') == 'fixed' && repairStep(['mst', 'mAt', 'mlog']) && request.resource.data.mst == 'doing')
+        || ((isMgmt() || (active() && request.auth.uid in resource.data.get('to', []))) && seenAdd());
       // A quick note saved by mistake can be deleted by whoever saved it, before it is written up.
       allow delete: if isOwner() || (resource.data.t == 'quick' && author());
     }
 
     // Photos and voice notes attached to notes (stored small, inside the database).
     match /depts/{dept}/photos/{id} {
-      allow read: if isMgmt() || sees(dept) || own();
+      // "m": attached to a maintenance request; "to": the person the sender chose.
+      allow read: if isMgmt() || sees(dept) || own()
+        || (isMaint() && resource.data.get('m', false) == true) || (active() && request.auth.uid in resource.data.get('to', []));
       allow create: if (sendsTo(dept) || closesFor(dept) || officeRole()) && mine() && smallFile();
       allow delete: if isOwner();
     }
     match /depts/{dept}/voice/{id} {
-      allow read: if isMgmt() || sees(dept) || own();
+      allow read: if isMgmt() || sees(dept) || own()
+        || (isMaint() && resource.data.get('m', false) == true) || (active() && request.auth.uid in resource.data.get('to', []));
       allow create: if (sendsTo(dept) || officeRole()) && mine() && smallFile();
       allow delete: if isOwner();
     }
@@ -310,12 +364,16 @@ service cloud.firestore {
     // Photos and PDFs sent with a question, an answer or an added note: the people of that item
     // (whoever sent it, whoever reads it all, whoever attached the file).
     match /depts/{dept}/tfiles/{id} {
-      function itemBy(d, c, i) { return get(/databases/$(database)/documents/depts/$(d)/$(c)/$(i)).data.uid == request.auth.uid; }
-      allow read: if own() || (active() && (readsAll(resource.data.c, dept) || itemBy(dept, resource.data.c, resource.data.ref)));
+      function itemOf(d, c, i) { return get(/databases/$(database)/documents/depts/$(d)/$(c)/$(i)).data; }
+      function itemBy(d, c, i) { return itemOf(d, c, i).uid == request.auth.uid; }
+      function repairOf(d, c, i) { return isMaint() && c == 'notes' && itemOf(d, c, i).get('kind', '') == 'equipment'; }
+      allow read: if own() || (active() && (readsAll(resource.data.c, dept) || itemBy(dept, resource.data.c, resource.data.ref)
+        || repairOf(dept, resource.data.c, resource.data.ref)));
       allow create: if active() && mine() && smallFile()
         && request.resource.data.c in ['notes', 'money', 'buys', 'staff', 'stock', 'deps'] && request.resource.data.ref is string
         && (readsAll(request.resource.data.c, dept) || forwardedTo(request.resource.data.c, request.resource.data.ref)
-          || itemBy(dept, request.resource.data.c, request.resource.data.ref));
+          || itemBy(dept, request.resource.data.c, request.resource.data.ref)
+          || repairOf(dept, request.resource.data.c, request.resource.data.ref));
       allow delete: if isOwner();
     }
 

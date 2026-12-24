@@ -333,6 +333,88 @@ async function main() {
         }
       }
     }
+    const live = u => !['pending', 'off'].includes(u.role), today = businessDay(), H = 36e5, now = Date.now();
+    // the names and jobs people can choose from to show a note to (their branch and the office); written only when they change
+    {
+      const OFFICE = ['accountant', 'procurement', 'hr', 'maint', 'whead'], dir = { office: [], taif: [], makkah: [], jeddah: [], qaf: [], ck: [] };
+      const BR = { kt: 'taif', km: 'makkah', kj: 'jeddah', qa: 'qaf', ck: 'ck' };
+      for (const u of users.slice().sort((a, b) => a.id < b.id ? -1 : 1)) {
+        const p = { id: u.id, name: u.name || '', role: u.role };
+        if (OFFICE.includes(u.role)) dir.office.push(p);
+        else if (['brmgr', 'brhead', 'brsup', 'cashier', 'captain', 'execchef', 'headchef', 'supervisor', 'head'].includes(u.role)) { const b = u.branch || BR[String(u.dept || '').slice(0, 2)]; if (dir[b]) dir[b].push(p); }
+      }
+      const cur = Object.fromEntries((await db.collection('dir').get()).docs.map(d => [d.id, d.data().list]));
+      for (const b in dir) if (JSON.stringify(cur[b]) !== JSON.stringify(dir[b])) await db.doc('dir/' + b).set({ list: dir[b] });
+    }
+    // Quick notes: a reminder after 2 hours, then once every 24 hours at the time it was written. "remK" is the last day reminded.
+    const due = v => { const age = now - (v.at || now), k = Math.floor(age / (24 * H)); return k >= 1 ? (k > (v.remK || 0) ? k : null) : age >= 2 * H && v.remK == null ? 0 : null; };
+    const counts = [];
+    for (const u of users.filter(live)) {
+      const ds = (await db.collection(`users/${u.id}/drafts`).get()).docs;
+      let n = 0, old = 0, last = 0;
+      for (const d of ds) {
+        const v = d.data(), days = Math.floor((now - (v.at || now)) / (24 * H));
+        if (days >= 60) {   // the limit the writer was warned about for a week
+          for (const f of (await db.collection(`users/${u.id}/dfiles`).where('ref', '==', d.id).get()).docs) await f.ref.delete();
+          await d.ref.delete(); continue;
+        }
+        if (days >= 3) old++;
+        const k = due(v);
+        if (k != null) { n++; if (days >= 53) last++; await d.ref.update({ remK: k }); }
+      }
+      if (old) counts.push({ uid: u.id, name: u.name || '', n: old });
+      if (n) sent += await notify([u], 'ملاحظاتك المحفوظة · Your saved notes', last
+        ? `عندك ${last} ملاحظة تُحذف خلال أيام إذا لم ترسلها · ${last} will be deleted in a few days unless you send them`
+        : `عندك ${n} ملاحظة لم ترسلها بعد. أكملها وأرسلها · ${n} not sent yet. Finish and send`, '#quick');
+    }
+    // management sees only how many, never what is in them
+    {
+      counts.sort((a, b) => b.n - a.n || (a.uid < b.uid ? -1 : 1));
+      const s = await db.doc('stats/drafts').get();
+      if (!s.exists || JSON.stringify(s.data().list) !== JSON.stringify(counts)) await db.doc('stats/drafts').set({ at: now, list: counts });
+    }
+    const team = () => { for (const f of [u => u.role === 'maint', u => ['opsmgr', 'ceo'].includes(u.role), u => u.role === 'owner']) { const l = users.filter(u => live(u) && f(u)); if (l.length) return l; } return []; };
+    const repairLate = {};
+    for (const d of DEPTS) {
+      const col = db.collection(`depts/${d.id}/notes`);
+      // sent as urgent, still waiting for its details
+      for (const m of (await col.where('t', '==', 'quick').get()).docs) {
+        const v = m.data(), k = due(v);
+        if (k == null || now - v.at > 14 * 24 * H) continue;
+        sent += await notify(users.filter(u => u.id === v.uid && live(u)), 'أكمل التفاصيل · Add the details', `${d.ar}: ${String(v.memo || 'ملاحظة سريعة · Quick note').slice(0, 100)}`, '#home');
+        await m.ref.update({ remK: k });
+      }
+      // shown to someone by its sender
+      for (const m of (await col.where('toPush', '==', true).get()).docs) {
+        const v = m.data();
+        sent += await notify(users.filter(u => (v.to || []).includes(u.id) && live(u)), 'ملاحظة وصلتك · A note was shown to you', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.notes || '').slice(0, 100)}`, '#messages');
+        await m.ref.update({ toPush: false });
+      }
+      // maintenance requests: new ones, every step, and a reminder each 24 hours until the sender confirms
+      for (const m of (await col.where('kind', '==', 'equipment').where('status', '==', 'open').get()).docs) {
+        const v = m.data(), st = v.mst || 'new', what = `${d.ar}: ${String(v.detail || v.item || '').slice(0, 100)}`, by = users.filter(u => u.id === v.uid && live(u)), up = {};
+        if (!v.mPushed) {
+          up.mPushed = true;
+          if (now - (v.writtenAt || v.at) < 48 * H) {
+            const l = [...new Map([...team(), ...users.filter(u => ['opsmgr', 'ceo'].includes(u.role))].map(u => [u.id, u])).values()].filter(u => u.id !== v.uid);
+            sent += await notify(l, 'طلب صيانة جديد · New maintenance request', what, '#maint');
+          }
+          up.mRem = now;
+        } else if (v.mAt && v.mAt !== v.mSeen) {
+          up.mSeen = v.mAt; up.mRem = now;
+          const last = (v.mlog || [])[(v.mlog || []).length - 1] || {};
+          if (st === 'fixed') sent += await notify(by, 'تم الإصلاح، هل انحلت؟ · Repaired. Is it solved?', what, '#home');
+          else if (last.by === v.uid) sent += await notify(team(), 'المشكلة ما زالت · Still not solved', what, '#maint');
+          else sent += await notify(by, st === 'parts' ? 'الصيانة تنتظر قطعة · Waiting for a part' : 'بدأ الإصلاح · The repair has started', what, '#home');
+        } else if (now - (v.mRem || v.at) >= 24 * H && !(st === 'parts' && v.mdue && v.mdue >= today)) {
+          up.mRem = now;
+          if (st === 'fixed') sent += await notify(by, 'أكّد أن المشكلة انحلت · Confirm it is solved', what, '#home');
+          else for (const u of team()) (repairLate[u.id] = repairLate[u.id] || []).push(what);
+        }
+        if (Object.keys(up).length) await m.ref.update(up);
+      }
+    }
+    for (const [uid, l] of Object.entries(repairLate)) sent += await notify(users.filter(u => u.id === uid), `صيانة لم تنتهِ: ${l.length} · Repairs still open: ${l.length}`, l[0], '#maint');
     console.log('Message notifications sent:', sent);
     return;
   }
