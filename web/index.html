@@ -322,6 +322,22 @@ details.see{grid-column:1/-1;border:1px solid var(--line);border-radius:12px;pad
 .rlh .st{flex:none;font-size:12.5px;font-weight:700;border-radius:99px;padding:2px 9px;background:var(--tint)}
 .rlh .st.open{background:#fbe3dc;color:#8a2a12}.rlh .st.ok{background:#dff1e7;color:#1d5c3c}.rlh .st.wait{background:#fdf0d5;color:#6b4a00}
 .rlh .amt{flex:none;direction:ltr;font-variant-numeric:tabular-nums}
+/* titles above the numbers, message beside the send button, clear note cards */
+.fig .fl{font-size:18px;font-weight:800;margin:0 0 8px;line-height:1.3}.fig b{font-size:32px}.fig .fl .en{font-size:14px;font-weight:600}.panel h3{font-size:20px;font-weight:800;line-height:1.35}.fig small{font-size:15px}
+.msg:empty{display:none}
+.send .msg,.send2 .msg,.msg.near,#qMsg{order:-1;flex:1 1 100%;margin:0;padding:12px 14px;border-radius:12px;font-size:17px;font-weight:700;line-height:1.4;border:2px solid currentColor;background:var(--card)}
+.msg.near,#qMsg{margin-top:10px}.msg[data-tone=wait]{color:var(--ink)!important}.msg.near[data-tone=ok]{color:var(--ok)}.msg.near[data-tone=bad]{color:var(--redt)}
+.nct{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.nct h3{font-size:21px;font-weight:800;line-height:1.3;margin:0}.tag.lg{font-size:14.5px;padding:5px 12px;white-space:nowrap;flex:none}.tag.lg.ok{background:var(--tint)}
+.ncf{display:grid;grid-template-columns:1fr 1fr;margin:4px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;gap:1px;background:var(--line)}.ncf>div{background:var(--card);padding:9px 12px}
+.ncf dt{font-size:14px;color:var(--soft);font-weight:600}.ncf dd{margin:0;font-size:17px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}.ncf dd span{display:inline-block}.ncf small{display:block;font-size:14px;font-weight:500;color:var(--soft)}
+.ncs{border-top:1px solid var(--line);padding-top:10px}.ncs h4{margin:0 0 4px;font-size:15px;font-weight:700;color:var(--teal)}.ncs .txt{font-size:18px;line-height:1.6}.ncs .kv{font-size:17px;font-weight:600}.ncs .kv div span{font-size:14px;font-weight:600}.ncs .thumbs{margin-top:4px}
+@media (min-width:760px){.ncf{grid-template-columns:repeat(4,1fr)}}
+.ntabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}.ntabs.sub{grid-template-columns:repeat(auto-fit,minmax(104px,1fr));margin-bottom:16px}
+.ntab{font:inherit;font-weight:700;font-size:16px;min-height:52px;padding:6px 10px;border-radius:14px;border:1.5px solid var(--line);background:var(--card);color:inherit;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap}.ntab b{background:var(--tint);border-radius:99px;padding:0 9px;font-size:14px}.ntab[aria-pressed=true]{background:var(--band);color:#f3efe6;border-color:var(--band)}.ntab[aria-pressed=true] b{background:#f3efe6;color:#0e1615}
+.oldday{background:#f0b44c;color:#1d1500;border-radius:16px;padding:14px 16px;margin-bottom:14px;display:grid;gap:6px;justify-items:start}.oldday b{font-size:22px;line-height:1.3}.oldday .btn{background:#1d1500;color:#fff;border-color:#1d1500}
+html{scroll-padding:70px 0 160px}
+body:not(.nonav) .wrap{padding-top:16px}
+#viewBar{position:sticky;top:58px;z-index:25;background:#f0b44c;color:#1d1500;padding:10px 16px;display:flex;gap:10px 14px;align-items:center;justify-content:space-between;flex-wrap:wrap}#viewBar[hidden]{display:none}#viewBar b{display:block;font-size:16px}#viewBar small{font-size:14px}#viewBar button{font:inherit;font-weight:700;min-height:44px;padding:8px 16px;border-radius:12px;border:0;background:#1d1500;color:#fff;cursor:pointer}
 @media print{.rl{break-inside:avoid}}
 .dwrap{overflow-x:auto}
 .signs{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:12px}
@@ -382,7 +398,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 .seebr{border-top:1px solid var(--line);padding:8px 0}label.seeall{display:flex;flex-direction:row;gap:10px;align-items:center;margin:0;min-height:40px}label.seeall input{width:22px;height:22px;flex:none;margin:0}.seeall b{font-size:15px}.seeall small{color:var(--soft);font-weight:500}
 @media print{
   @page{margin:12mm}
-  header.appbar,#side,#scrim,#fab,.demo,#demoIntro,#note,#installBox,#pushBox,.noprint,.send,.send2{display:none!important}
+  header.appbar,#viewBar,#side,#scrim,#fab,.demo,#demoIntro,#note,#installBox,#pushBox,.noprint,.send,.send2{display:none!important}
   body,body:not(.nonav){padding:0!important;background:#fff!important;color:#000!important}
   main{padding:0!important;max-width:none!important}
   .dr{border:0;padding:0;break-inside:auto}.dr h3{break-after:avoid}.dtbl tr{break-inside:avoid}
@@ -411,6 +427,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   </div>
 </aside>
 
+<div id="viewBar" role="status" hidden><span><b id="viewWho" data-raw></b><small id="viewHow" data-raw></small></span><button type="button" id="viewExit">رجوع إلى حسابي · Back to my account</button></div>
 <main class="wrap" id="main">
 <div id="note" role="status"></div>
 <div class="card2" id="installBox" hidden></div>
@@ -748,10 +765,13 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     <div><button class="btn" type="button" id="tPdf">تنزيل PDF · Download PDF</button> <button class="btn ghost" type="button" id="tPrint">طباعة · Print</button></div>
   </div>
   <p class="hint noprint" id="tOld" hidden>جاري تحميل الأيام الأقدم… · Loading older days…</p>
+  <div class="oldday noprint" id="tOldDay" data-raw hidden></div>
   <div id="tBody"></div>
 </section>
 
 <section class="view" id="v-notes" hidden>
+  <div class="ntabs" id="nBrands" role="group" aria-label="كنزو أو قاف · Kenzo or Qaf" data-raw></div>
+  <div class="ntabs sub" id="nSecs" role="group" aria-label="القسم · Section" data-raw></div>
   <div class="bar">
     <div class="wide"><span class="lbl" id="nLbl">الحالة · Status</span>
       <div class="chips" id="nChips" role="group" aria-labelledby="nLbl">
@@ -1009,7 +1029,6 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 
 <section class="view" id="v-item" hidden>
   <div id="itBody"></div>
-  <p class="msg" id="itMsg" role="status"></p>
 </section>
 
 <section class="view" id="v-star" hidden>
@@ -1083,6 +1102,15 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <h3 class="h">ملخص الإدارة اليومي <span class="en">Daily management summary</span></h3>
   <p class="muted">يصل كل صباح عن اليوم السابق، بالنسب والتوصيات · Arrives every morning about the day before, with percentages and recommendations.</p>
   <div id="sList"></div>
+</section>
+
+<section class="view" id="v-viewas" hidden>
+  <div class="sec"><h2>مشاهدة كموظف <span class="en">View as an employee</span></h2>
+    <p>ترى التطبيق كما يراه الشخص، بدون أن ترسل أو تغيّر أي شيء. رسائله الخاصة لا تظهر · You see the app exactly as that person does, without sending or changing anything. Their private messages are not shown.</p>
+    <h3 class="h">اختر شخصاً <span class="en">Choose a person</span></h3><div id="vaList"></div>
+    <h3 class="h" style="margin-top:18px">أو جرّب وظيفة <span class="en">Or try a role</span></h3>
+    <div class="grid"><div><label for="va_role">الوظيفة · Role</label><select id="va_role"></select></div><div id="va_brBox"><label for="va_branch">الفرع · Branch</label><select id="va_branch"></select></div></div>
+    <div class="send2"><button class="btn" type="button" id="vaGo">ابدأ المشاهدة · Start viewing</button><span class="msg" id="vaMsg" role="status"></span></div></div>
 </section>
 
 <section class="view" id="v-team" hidden>

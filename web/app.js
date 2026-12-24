@@ -136,12 +136,12 @@ const menuFind=v=>{v=String(v||'').trim().toLowerCase();return v?MENU.find(m=>me
 /* ---------- Firebase ---------- */
 const CFG=window.FIREBASE_CONFIG||{};
 const CONFIGURED=!!(window.firebase&&CFG.apiKey&&CFG.projectId&&!/PASTE|YOUR_/i.test(CFG.apiKey+CFG.projectId));
-let auth=null,fs=null,FV=null,messaging=null;
+let auth=null,fs=null,DB=null,FV=null,messaging=null;
 /* includeMetadataChanges: a list that is still empty on the server must stop showing Loading… */
 const META={includeMetadataChanges:true};
 if(CONFIGURED){
   firebase.initializeApp(CFG);
-  auth=firebase.auth();fs=firebase.firestore();FV=firebase.firestore.FieldValue;
+  auth=firebase.auth();fs=firebase.firestore();DB=fs;FV=firebase.firestore.FieldValue;
   try{fs.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(err){}
 }
 
@@ -241,11 +241,52 @@ $('nBranch').innerHTML=opts(BR,'','كل الفروع · All');
 $('aBranch').innerHTML=opts(BR,'','كل الفروع · All');
 {const t=bizDate();$('tDate').value=t;$('nFrom').value=addDays(t,-29);$('nTo').value=t;$('aFrom').value=addDays(t,-6);$('aTo').value=t;}
 
+/* ---------- see the app as someone else (main user only) ----------
+   Nothing about sign-in or permissions changes: it is still the main user's account, which reads all of this anyway.
+   While it is on, the app only holds a copy of the database that can read. Every way of writing is refused here. */
+let viewAs=null,viewStarting=false;
+const PREVIEW_MSG='أنت تشاهد فقط، الإرسال متوقف. ارجع إلى حسابك للإرسال · You are only viewing; sending is off. Go back to your account to send.';
+const VIEW_KEY='kq-view';
+const refuse=()=>Promise.reject(Object.assign(new Error('preview'),{code:'preview'}));
+function readOnlyDb(db){
+  const D=r=>({id:r.id,path:r.path,get:(...a)=>r.get(...a),onSnapshot:(...a)=>r.onSnapshot(...a),set:refuse,update:refuse,delete:refuse,collection:p=>C(r.collection(p))});
+  const C=c=>({path:c.path,get:(...a)=>c.get(...a),onSnapshot:(...a)=>c.onSnapshot(...a),where:(...a)=>c.where(...a),orderBy:(...a)=>c.orderBy(...a),limit:(...a)=>c.limit(...a),doc:id=>D(id?c.doc(id):c.doc()),add:refuse});
+  return {doc:p=>D(db.doc(p)),collection:p=>C(db.collection(p)),runTransaction:refuse,batch:()=>{const b={set:()=>b,update:()=>b,delete:()=>b,commit:refuse};return b}};
+}
+const viewWant=()=>{try{return JSON.parse(sessionStorage.getItem(VIEW_KEY)||'null')}catch(err){return null}};
+/* entering and leaving load the app again, so nothing typed or loaded moves from one person to the other */
+function openAs(w){
+  clearTimeout(sdT);
+  try{if(w){localStorage.setItem('kq-draft',JSON.stringify(snap()));sessionStorage.setItem(VIEW_KEY,JSON.stringify(w))}else sessionStorage.removeItem(VIEW_KEY)}catch(err){note('المتصفح يمنع هذه الميزة هنا · The browser blocks this here');return}
+  history.replaceState(null,'',location.pathname+location.search+(w?'':'#viewas'));location.reload();
+}
+/* only called for a confirmed main user; returns true when the app now shows someone else */
+async function startViewAs(){
+  const w=viewWant();if(!w)return false;
+  let u=null;
+  if(w.uid){try{const s=await DB.doc('users/'+w.uid).get();if(s.exists)u=s.data()}catch(err){}}
+  else if(w.role&&ACTIVE_ROLES.includes(w.role)&&w.role!=='owner')u={name:ROLE_L[w.role]?L(...ROLE_L[w.role]):w.role,role:w.role,branch:w.branch||'',dept:STAFF_ROLES.includes(w.role)?salesDeptsOf(w.branch)[0]||'':w.role==='whead'?'wh':'',see:[],dep:false};
+  if(!u||u.role==='owner'||!ACTIVE_ROLES.includes(u.role)){try{sessionStorage.removeItem(VIEW_KEY)}catch(err){}note('لا يمكن مشاهدة هذا الحساب · This account cannot be viewed');return false}
+  if(userUnsub){userUnsub();userUnsub=null}
+  fs=readOnlyDb(DB);viewAs={uid:w.uid||'',real:fbUser};
+  fbUser={uid:w.uid||'view-only',email:u.email||'',emailVerified:false};
+  me=Object.assign({},u,{tokens:[]});
+  document.body.classList.add('viewing');
+  $('viewBar').hidden=false;drawViewBar();
+  return true;
+}
+function drawViewBar(){if(!viewAs)return;$('viewHow').textContent=L('للمشاهدة فقط، الإرسال متوقف','Viewing only, sending is off');$('viewWho').textContent=L('تشاهد التطبيق مثل: ','Viewing the app as: ')+myName()+(ROLE_L[me.role]&&L(...ROLE_L[me.role])!==myName()?' — '+L(...ROLE_L[me.role]):'')+(myBranch()&&!['whead'].includes(me.role)?' · '+brL(myBranch()):'')}
+/* forms are stopped before they do anything */
+document.addEventListener('submit',e=>{if(!viewAs)return;e.preventDefault();e.stopImmediatePropagation();note(PREVIEW_MSG);scrollTo({top:0})},true);
+
 /* ---------- messages ---------- */
-function say(id,msg,bad){const el=$(id);el.textContent=msg;el.style.color=bad?'var(--redt)':'var(--ok)'}
+function say(id,msg,bad){const el=$(id);el.textContent=msg;el.style.color=bad?'var(--redt)':'var(--ok)';el.dataset.tone=!msg?'':bad?'bad':/…/.test(msg)?'wait':'ok'}
+/* a new entry starts: the last "sent" message goes away */
+['input','change'].forEach(t=>document.addEventListener(t,e=>{const f=e.target.closest&&e.target.closest('form'),m=f&&f.querySelector('.send .msg[data-tone=ok],.send2 .msg[data-tone=ok]');if(m){m.textContent='';m.dataset.tone=''}}));
 function note(msg,ok){const n=$('note');n.textContent=msg||'';n.classList.toggle('on',!!msg);n.classList.toggle('ok',!!ok)}
 const errText=err=>{
   const c=err&&err.code||'';
+  if(c==='preview')return PREVIEW_MSG;
   if(c==='permission-denied')return 'ليس لديك صلاحية لهذا · You don\'t have permission for this';
   if(c==='resource-exhausted')return 'تجاوزنا الحد اليومي، حاول لاحقاً · Daily limit reached, try later';
   if(c==='unavailable')return 'لا يوجد اتصال، حاول مرة أخرى · No connection, try again';
@@ -461,9 +502,9 @@ $('qBtn').onclick=async()=>{
 function quickCard(q,mode){
   const dept=q._dept||q.dept;
   return `<article class="iss quick" data-dept="${esc(dept)}" data-id="${esc(q.id||'')}">
-    <div class="top"><span class="tag a">بانتظار التفاصيل · Details to come</span></div>
-    <div class="meta">${esc(deptL(q.dept))} · ${esc(q.date)} ${esc(fmtTime(q.at))}${q.byName?' · '+esc(q.byName):''}</div>
-    ${q.memo?`<p class="txt">${esc(q.memo)}</p>`:''}${thumbsHTML(q.photos,dept)}${filesHTML(q.files,`depts/${dept}/photos`)}${voicesHTML(q.voice,dept,q.vtext)}
+    ${noteTop(q,L('ملاحظة سريعة','Quick note'),'<span class="tag lg a">بانتظار التفاصيل · Details to come</span>','')}
+    ${noteSecH('ماذا حدث','What happened',(q.memo?`<p class="txt">${esc(q.memo)}</p>`:'')+voicesHTML(q.voice,dept,q.vtext))}
+    ${noteSecH('الصور والملفات','Photos and files',thumbsHTML(q.photos,dept)+filesHTML(q.files,`depts/${dept}/photos`))}
     ${fbUser&&q.uid===fbUser.uid?'<div class="chips"><button class="btn small" type="button" data-finish>اكتب التفاصيل · Write the details</button><button class="btn ghost small" type="button" data-discard>حذف · Delete</button></div>':''}
   ${xfoot(q,mode)}</article>`;
 }
@@ -557,7 +598,7 @@ function setLang(l){
   if(typeof drawSelects==='function'){drawSelects();arrBars()}
   $('langBtn').textContent=l==='en'?'عربي':'English';
   document.querySelectorAll('#langSeg [data-lang]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===l?'true':'false'));
-  if(role&&role!=='config')route();else drawWho();
+  if(role&&role!=='config')route();else drawWho();drawViewBar();
 }
 new MutationObserver(ms=>{for(const m of ms)m.addedNodes.forEach(n=>{if(n.nodeType===1)langify(n);else if(n.nodeType===3&&n.parentElement)langify(n.parentElement.closest(CHROME)||n.parentElement)})}).observe(document.body,{childList:true,subtree:true});
 $('langBtn').onclick=()=>setLang(LANG==='en'?'ar':'en');
@@ -580,6 +621,7 @@ const NAV=[
   {id:'analysis',ar:'التحليل',en:'Analysis',ok:()=>isMgmt()},
   {id:'summary',ar:'ملخص الإدارة',en:'Daily summary',ok:()=>isMgmt()},
   {id:'team',ar:'الفريق',en:'Team',ok:()=>role==='owner',b:'pend'},
+  {id:'viewas',ar:'مشاهدة كموظف',en:'View as an employee',ok:()=>role==='owner'},
   {g:['إرسال','Send']},
   {id:'quick',ar:'ملاحظة سريعة',en:'Quick note',ok:noteWriter},
   {id:'incident',ar:'ملاحظة أو مشكلة',en:'Log a note',ok:noteWriter},
@@ -673,7 +715,7 @@ function startLive(){
     const sub=(q,again)=>dataSubs.push(q.onSnapshot(META,onS,e=>{if(again&&e&&e.code==='failed-precondition'){ownAll[c+k]=true;again()}else fail(e)}));
     sub(ref.where('uid','==',fbUser.uid).where('date','in',days),()=>sub(ref.where('uid','==',fbUser.uid).limit(400)));
   })});
-  if(fbUser){subMsgs();subLogos()}
+  if(fbUser){if(viewAs)msgReady=inReady=true;else subMsgs();subLogos()}
 }
 function rows(c){
   const out=[],seen=new Set();
@@ -868,7 +910,6 @@ $('fc').addEventListener('submit',async e=>{
     [...SALES_IDS,'foodics','orders','mnote','notes','opnotes'].forEach(k=>$('c_'+k).value='');Object.values(C_OPS).forEach(id=>$(id).value='');$('c_shift').value='';
     cPick.clear();calcCash();saveDraft();
     say('cMsg',r==='queued'||fr.queued?QUEUED:fr.big?'أُرسل التقرير، لكن ملف PDF كان كبيراً جداً · Report sent, but a PDF was too large':fr.lost?'أُرسل التقرير بدون بعض المرفقات · Report sent without some attachments':'تم إرسال التقرير ✓ · Report sent',!!(fr.big||fr.lost));
-    scrollTo({top:0,behavior:'smooth'});
   }catch(err){say('cMsg',errText(err),1)}finally{btn.disabled=false}
 });
 
@@ -910,7 +951,6 @@ $('fb').addEventListener('submit',async e=>{
       for:$('b_for').value,items,what:items.map(x=>x.n).join('، '),shop:val('b_shop'),amount,paid:$('b_paid').value,note:val('b_note'),files:fr.files,void:false});
     bItems=[{n:'',q:'',a:''}];drawItems();['b_shop','b_amount','b_note'].forEach(id=>$(id).value='');$('b_amount').dataset.typed='';$('b_paid').value='';$('b_for').value='';bPick.clear();saveDraft();
     say('bMsg',r==='queued'||fr.queued?QUEUED:'تم إرسال المشتريات ✓ · Purchase sent');
-    scrollTo({top:0,behavior:'smooth'});
   }catch(err){say('bMsg',errText(err),1)}finally{btn.disabled=false}
 });
 
@@ -936,7 +976,6 @@ $('fp').addEventListener('submit',async e=>{
     const r=await save(fs.collection(`depts/${dept}/staff`).doc(),doc);
     ['p_emp','p_what','p_amount','p_days'].forEach(id=>$(id).value='');$('p_type').value='';pPick.clear();penBoxes();saveDraft();
     say('pMsg',r==='queued'?QUEUED:'تم الإرسال ✓ · Sent');
-    scrollTo({top:0,behavior:'smooth'});
   }catch(err){say('pMsg',errText(err),1)}finally{btn.disabled=false}
 });
 
@@ -1029,7 +1068,6 @@ $('fa2').addEventListener('submit',async e=>{
     const r=await save(ref,doc);
     X_NUM.forEach(k=>{const el=$('x_'+k);if(el)el.value=''});['x_note','x_title'].forEach(i=>$(i).value='');$('x_status').value='';xPick.clear();calcX();
     say('xMsg',r==='queued'||fr.queued?QUEUED:'تم إرسال التقرير ✓ · Report sent');
-    scrollTo({top:0,behavior:'smooth'});
   }catch(err){say('xMsg',errText(err),1)}finally{btn.disabled=false}
 });
 
@@ -1299,9 +1337,17 @@ function branchCards(bs,d){
     </button>`}).join('')}</div>`;
 }
 let tMode='day';
+/* the day someone picked; empty: today, or yesterday until the first report of today arrives */
+let tPick='';
+const anyReport=(bs,d)=>{const inB=x=>x.date===d&&bs.includes(deptOf(x.dept).b);return allCash().some(c=>!c.void&&inB(c))||allItems().some(x=>x.t==='rep'&&inB(x))||(bs.length===1&&isStock(bs[0])&&(allBuys().some(x=>!x.void&&inB(x))||allStock().some(x=>!x.void&&inB(x))))};
 function renderToday(){
   const bs=branchScope();if(bs.length===1)tBranch=bs[0];if(tBranch&&!bs.includes(tBranch))tBranch='';
-  const d=$('tDate').value||bizDate();if(!$('tDate').value)$('tDate').value=d;
+  const now=bizDate(),scope=tBranch?[tBranch]:bs;let d=tPick||now;
+  const old=tMode==='day'&&!tPick&&ready('notes')&&ready('money')&&ready('buys')&&ready('stock')&&!anyReport(scope,now);
+  if(old)d=addDays(now,-1);
+  if($('tDate').value!==d)$('tDate').value=d;
+  $('tOldDay').hidden=!old;
+  if(old)$('tOldDay').innerHTML=`<b>${esc(L('تقارير أمس','Yesterday\'s reports'))} <span dir="ltr">${esc(d)}</span></b><span>${esc(L('لم يصل أي تقرير اليوم بعد. تتغير الصفحة وحدها عند وصول أول تقرير.','No report has arrived today yet. This page changes by itself when the first one does.'))}</span><button class="btn ghost small" type="button" data-tnow>${esc(L('افتح اليوم','Open today'))}</button>`;
   $('tDateL').textContent=tMode==='week'?L('آخر يوم في الأسبوع','Last day of the week'):L('اليوم','Day');
   document.querySelectorAll('#tMode [data-tm]').forEach(c=>c.setAttribute('aria-pressed',c.dataset.tm===tMode?'true':'false'));
   if(tMode==='week'){const [f,t]=weekRange(d);needFrom(f);$('tOld').hidden=!(f<liveFrom()&&olderBusy());
@@ -1317,7 +1363,8 @@ function renderToday(){
   keepTyping('tBody',branchCards(bs,d)+(urgent.length?`<h3 class="h">عاجلة ومفتوحة <span class="en">Urgent and open</span></h3>`+urgent.map(i=>incCard(i,'mgmt')).join(''):''));
 }
 document.addEventListener('click',e=>{const c=e.target.closest('#v-today [data-br]');if(!c)return;tBranch=c.dataset.br;renderToday();scrollTo({top:0})});
-$('tDate').addEventListener('change',()=>{renderToday();hydratePhotos()});
+$('tDate').addEventListener('change',()=>{tPick=$('tDate').value;renderToday();hydratePhotos()});
+$('tOldDay').addEventListener('click',e=>{if(e.target.closest('[data-tnow]')){tPick=bizDate();renderToday();hydratePhotos()}});
 $('tPrint').onclick=()=>{try{window.print()}catch(err){note('الطباعة غير متاحة هنا · Printing isn\'t available here')}};
 $('tMode').addEventListener('click',e=>{const c=e.target.closest('[data-tm]');if(!c)return;tMode=c.dataset.tm;renderToday()});
 $('tPdf').onclick=()=>{const d=$('tDate').value||bizDate();
@@ -1527,7 +1574,7 @@ function msgCard(m,mode){
 }
 let marking=false;
 async function markRead(){
-  if(marking||!fbUser||document.hidden||current!=='messages')return;
+  if(marking||!fbUser||viewAs||document.hidden||current!=='messages')return;
   const un=myInbox().filter(m=>!m.read);if(!un.length)return;
   marking=true;
   try{for(const m of un){const t=Date.now();
@@ -1539,6 +1586,7 @@ function renderMessages(){
   const owner=role==='owner';
   $('mCompose').hidden=!owner;
   if(owner)renderCompose();
+  if(viewAs){$('msgInT').hidden=$('msgIn').hidden=true;$('msgTitle').textContent='';$('msgList').innerHTML=`<div class="empty">${esc(L('رسائل هذا الشخص خاصة ولا تظهر هنا','This person\'s messages are private and are not shown here'))}</div>`;return}
   const inb=myInbox();
   $('msgInT').hidden=$('msgIn').hidden=!owner||!inb.length;
   if(owner)keepTyping('msgIn',inb.map(inboxCard).join(''));
@@ -1771,7 +1819,10 @@ function xfoot(x,mode){
 }
 
 /* ---------- the details page ---------- */
-let openRef=null;
+let openRef=null,itM={k:'',t:'',bad:0};
+const itMsgHTML=k=>itM.k===k&&itM.t?`<p class="msg near" id="itMsg" role="status" data-tone="${itM.bad?'bad':/…/.test(itM.t)?'wait':'ok'}">${esc(pickLang(itM.t))}</p>`:'';
+/* shows the result under the button that was pressed */
+function itSay(k,t,bad){itM={k,t:t||'',bad:bad?1:0};const old=$('itMsg');if(old)old.remove();const b=document.querySelector(`#itBody [data-itdo="${k}"]`);if(b&&t){b.insertAdjacentHTML('afterend',itMsgHTML(k));$('itMsg').scrollIntoView({block:'nearest'})}}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-open]');if(!b)return;
   const [c,d,id]=b.dataset.open.split('|');openRef={c,d,id};delete itemCache[c+'/'+d+'/'+id];
@@ -1779,7 +1830,7 @@ document.addEventListener('click',e=>{
 });
 function renderItem(){
   const box=$('itBody');
-  if(box.dataset.ref!==JSON.stringify(openRef)){box.dataset.ref=JSON.stringify(openRef);box.innerHTML='';say('itMsg','');['tAsk','tAns','tAdd','tFwd'].forEach(p=>makePicker(p).clear())}
+  if(box.dataset.ref!==JSON.stringify(openRef)){box.dataset.ref=JSON.stringify(openRef);box.innerHTML='';itM={k:'',t:'',bad:0};['tAsk','tAns','tAdd','tFwd'].forEach(p=>makePicker(p).clear())}
   if(!openRef){box.innerHTML='<div class="empty">—</div>';return}
   const x=findItem(openRef);
   if(!x){box.innerHTML=itemCache[openRef.c+'/'+openRef.d+'/'+openRef.id]===false?`<div class="empty">${esc(L('لا يمكن فتح هذا العنصر','This item cannot be opened'))}</div>`:'<div class="empty">… جاري التحميل · Loading…</div>';return}
@@ -1788,20 +1839,20 @@ function renderItem(){
   const card=x.t==='rep'?repCard(x,'detail').replace('<details class="rep">','<details class="rep" open>'):detailHTML(x)||anyCard(x,'detail');
   let act='';
   if(mine){
-    if(askers.length)act+=`<div class="sec"><h3>${esc(L('جاوب على السؤال','Answer the question'))}</h3><textarea data-keep="ans" id="itAns" rows="3"></textarea>${dictRow('itAns')}${attHTML('tAns')}<button class="btn" type="button" data-itdo="ans">${esc(L('إرسال الجواب','Send the answer'))}</button></div>`;
-    act+=`<div class="sec"><h3>${esc(L('أضف ملاحظة','Add a note'))}</h3><p class="hint">${esc(L('نسيت شيئاً؟ أضفه هنا. يظهر تحت التقرير ولا يغيّر الأصل.','Forgot something? Add it here. It shows under the report and doesn\'t change the original.'))}</p><textarea id="itAdd" rows="3"></textarea>${dictRow('itAdd')}${attHTML('tAdd')}<button class="btn ghost" type="button" data-itdo="add">${esc(L('إضافة الملاحظة','Add the note'))}</button></div>`;
+    if(askers.length)act+=`<div class="sec"><h3>${esc(L('جاوب على السؤال','Answer the question'))}</h3><textarea data-keep="ans" id="itAns" rows="3"></textarea>${dictRow('itAns')}${attHTML('tAns')}<button class="btn" type="button" data-itdo="ans">${esc(L('إرسال الجواب','Send the answer'))}</button>${itMsgHTML('ans')}</div>`;
+    act+=`<div class="sec"><h3>${esc(L('أضف ملاحظة','Add a note'))}</h3><p class="hint">${esc(L('نسيت شيئاً؟ أضفه هنا. يظهر تحت التقرير ولا يغيّر الأصل.','Forgot something? Add it here. It shows under the report and doesn\'t change the original.'))}</p><textarea id="itAdd" rows="3"></textarea>${dictRow('itAdd')}${attHTML('tAdd')}<button class="btn ghost" type="button" data-itdo="add">${esc(L('إضافة الملاحظة','Add the note'))}</button>${itMsgHTML('add')}</div>`;
   }
   if(all&&!mine){
-    act+=`<div class="sec"><h3>${esc(L(`اسأل ${x.byName||x.cashier||'المرسل'}`,`Ask ${x.byName||x.cashier||'the sender'}`))}</h3><p class="hint">${esc(L('يصله سؤالك في رسائله، ويظهر جوابه هنا.','Your question goes to their messages; their answer shows here.'))}</p><textarea id="itAsk" rows="3" placeholder="${esc(L('مثلاً: ما سبب العجز؟','e.g. What caused the shortage?'))}"></textarea>${dictRow('itAsk')}${attHTML('tAsk')}<button class="btn" type="button" data-itdo="ask">${esc(L('إرسال السؤال','Send the question'))}</button></div>`;
+    act+=`<div class="sec"><h3>${esc(L(`اسأل ${x.byName||x.cashier||'المرسل'}`,`Ask ${x.byName||x.cashier||'the sender'}`))}</h3><p class="hint">${esc(L('يصله سؤالك في رسائله، ويظهر جوابه هنا.','Your question goes to their messages; their answer shows here.'))}</p><textarea id="itAsk" rows="3" placeholder="${esc(L('مثلاً: ما سبب العجز؟','e.g. What caused the shortage?'))}"></textarea>${dictRow('itAsk')}${attHTML('tAsk')}<button class="btn" type="button" data-itdo="ask">${esc(L('إرسال السؤال','Send the question'))}</button>${itMsgHTML('ask')}</div>`;
   }
-  if(all)act+=`<div class="sec"><button class="btn ${x.star?'':'ghost'}" type="button" data-itdo="star">${esc(x.star?L('★ في المهم: إزالة','★ In Important: remove'):L('☆ أضف إلى المهم','☆ Add to Important'))}</button>${x.star&&x.starBy?` <span class="muted" data-raw>${esc(x.starBy)}</span>`:''}</div>`;
+  if(all)act+=`<div class="sec"><button class="btn ${x.star?'':'ghost'}" type="button" data-itdo="star">${esc(x.star?L('★ في المهم: إزالة','★ In Important: remove'):L('☆ أضف إلى المهم','☆ Add to Important'))}</button>${itMsgHTML('star')}${x.star&&x.starBy?` <span class="muted" data-raw>${esc(x.starBy)}</span>`:''}</div>`;
   if(canForward(x)){
     const ppl=Object.entries(users).filter(([id,u])=>id!==(fbUser&&fbUser.uid)&&ACTIVE_ROLES.includes(u.role)&&id!==x.uid).sort((a,b)=>String(a[1].name||'').localeCompare(String(b[1].name||'')));
     act+=`<details class="sec fwdbox"><summary>${esc(L('تحويل لشخص آخر للاستفسار','Forward to someone to ask about it'))}</summary>
       <label for="itTo">${esc(L('إلى','To'))}</label><select id="itTo"><option value="">${esc(CHOOSE)}</option>${ppl.map(([id,u])=>`<option value="${esc(id)}">${esc((u.name||u.email||'')+' — '+roleText(u))}</option>`).join('')}</select>
       <label class="chk"><input type="checkbox" id="itShow" checked> ${esc(L(`أظهر اسم المرسل (${x.byName||x.cashier||''})`,`Show the sender's name (${x.byName||x.cashier||''})`))}</label>
       <label for="itQ">${esc(L('سؤالك','Your question'))}</label><textarea id="itQ" rows="3"></textarea>${dictRow('itQ')}${attHTML('tFwd')}
-      <button class="btn" type="button" data-itdo="fwd">${esc(L('تحويل','Forward'))}</button></details>`;
+      <button class="btn" type="button" data-itdo="fwd">${esc(L('تحويل','Forward'))}</button>${itMsgHTML('fwd')}</details>`;
   }
   keepTyping('itBody',`<p><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a></p>${card}${addsHTML(x)}
     <div class="sec"><h3>${esc(L('الأسئلة والأجوبة','Questions and answers'))}</h3>${t.length?talkHTML(x,true):`<p class="muted">${esc(L('لا توجد أسئلة بعد','No questions yet'))}</p>`}</div>
@@ -1821,7 +1872,7 @@ const snapLines=x=>{
 async function itemDo(kind){
   const r=openRef,x=r&&findItem(r);if(!x||!fs||!fbUser)return;
   const ref=fs.doc(`depts/${r.d}/${r.c}/${r.id}`),now=Date.now(),me1={by:fbUser.uid,byName:myName(),at:now};
-  const msg=(t,bad)=>say('itMsg',t,bad),txt=id=>($(id)&&$(id).value.trim())||'';
+  const msg=(t,bad)=>itSay(kind,t,bad),txt=id=>($(id)&&$(id).value.trim())||'';
   /* the photos and PDFs added to this question, answer or note */
   const pk=makePicker({ask:'tAsk',ans:'tAns',add:'tAdd',fwd:'tFwd'}[kind]||'tAsk'),has=kind!=='star'&&pk.items.length>0,ATT='📎 '+L('مرفق','Attachment');
   const up=async()=>{if(!has)return [];msg(L('جاري الإرسال…','Sending…'));const f=await saveFiles(`depts/${r.d}/tfiles`,pk.items,{c:r.c,ref:r.id});if(!f.files.length||f.lost||f.big)throw Object.assign(new Error('files'),{code:'files'});return f.files};
@@ -1887,6 +1938,19 @@ document.addEventListener('click',async e=>{
   }catch(err){out.textContent=errText(err)}finally{b.disabled=false}
 });
 
+/* ---------- view as an employee: the main user picks a person, or a role and branch nobody has yet ---------- */
+function renderViewAs(){
+  const list=Object.entries(users).filter(([,u])=>u.role!=='owner'&&ACTIVE_ROLES.includes(u.role)).sort((a,b)=>String(a[1].name||'').localeCompare(String(b[1].name||'')));
+  $('vaList').innerHTML=waiting(Object.keys(users).length>0,list.map(([id,u])=>`<button type="button" class="irow" data-raw data-va="${esc(id)}"><b class="t">${esc(u.name||u.email||'')}</b><small>${esc(roleText(u))}</small></button>`).join(''),'لا يوجد موظفون بعد · No employees yet');
+}
+const VA_ROLES=ROLES.filter(r=>!['pending','off'].includes(r[0]));
+$('va_role').innerHTML=opts(VA_ROLES,'',CHOOSE);
+function vaBoxes(){const r=$('va_role').value,staff=STAFF_ROLES.includes(r),need=staff||BR_ROLES.includes(r);$('va_brBox').hidden=!need;if(need){const h=opts(BR.filter(b=>!staff||salesDeptsOf(b[0]).length),'',CHOOSE);if($('va_branch').dataset.h!==h){$('va_branch').innerHTML=h;$('va_branch').dataset.h=h}}}
+$('va_role').addEventListener('change',vaBoxes);vaBoxes();
+$('vaGo').onclick=()=>{const r=$('va_role').value,b=$('va_brBox').hidden?'':$('va_branch').value;if(!r)return say('vaMsg','اختر الوظيفة · Choose the role',1);if(!$('va_brBox').hidden&&!b)return say('vaMsg','اختر الفرع · Choose the branch',1);if(role==='owner'&&!viewAs)openAs({role:r,branch:b})};
+$('vaList').addEventListener('click',e=>{const b=e.target.closest('[data-va]');if(b&&role==='owner'&&!viewAs)openAs({uid:b.dataset.va})});
+$('viewExit').onclick=()=>openAs(null);
+
 /* ---------- Important ★ ---------- */
 function renderStar(){
   const list=TALK_C.flatMap(c=>rows(c)).filter(x=>x.star).sort((a,b)=>(b.starAt||0)-(a.starAt||0));
@@ -1930,7 +1994,7 @@ $('fy').addEventListener('submit',async e=>{
     if(!fr.files.length)return bad('لم نتمكن من حفظ الإيصال، حاول مرة ثانية · The slip couldn\'t be saved, try again');
     const r=await save(fs.collection(`depts/${dept}/deps`).doc(),{t:'dep',date:$('y_date').value,at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,from:val('y_from'),fromRole:$('y_frole').value,recv,amount,diff:d,bank:pickLang(val('y_bank')),note:val('y_note'),files:fr.files,void:false});
     ['y_from','y_recv','y_amount','y_note'].forEach(i=>$(i).value='');$('y_frole').value='';yPick.clear();calcDep();saveDraft();
-    say('yMsg',r==='queued'||fr.queued?QUEUED:'تم إرسال الإيداع ✓ · Deposit sent');scrollTo({top:0,behavior:'smooth'});
+    say('yMsg',r==='queued'||fr.queued?QUEUED:'تم إرسال الإيداع ✓ · Deposit sent');
   }catch(err){say('yMsg',errText(err),1)}finally{btn.disabled=false}
 });
 
@@ -1954,7 +2018,7 @@ $('fk').addEventListener('submit',async e=>{
     const fr=await saveFiles(`depts/${dept}/sfiles`,kPick.items);
     const r=await save(fs.collection(`depts/${dept}/stock`).doc(),{t,date:$('k_date').value,at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,shop:t==='ret'?val('k_shop'):'',item:val('k_item'),qty:val('k_qty'),amount,note:val('k_note'),files:fr.files,void:false});
     ['k_shop','k_item','k_qty','k_amount','k_note'].forEach(i=>$(i).value='');kPick.clear();saveDraft();
-    say('kMsg',r==='queued'||fr.queued?QUEUED:fr.big||fr.lost?'أُرسل بدون بعض المرفقات · Sent without some attachments':'تم الإرسال ✓ · Sent',!!(fr.big||fr.lost));scrollTo({top:0,behavior:'smooth'});
+    say('kMsg',r==='queued'||fr.queued?QUEUED:fr.big||fr.lost?'أُرسل بدون بعض المرفقات · Sent without some attachments':'تم الإرسال ✓ · Sent',!!(fr.big||fr.lost));
   }catch(err){say('kMsg',errText(err),1)}finally{btn.disabled=false}
 });
 /* waste and expiry also come from the waste lines of older end-of-day reports, for those who read them */
@@ -2223,7 +2287,7 @@ function snap(){
 function resetDrafts(){
   document.querySelectorAll(FIELD_SEL).forEach(e=>{if(e.type==='file')return;if(e.type==='checkbox'||e.type==='radio')e.checked=false;else if(e.tagName==='SELECT')e.selectedIndex=0;else if(e.type!=='date')e.value=''});
   rDraft={waste:[]};drawRows();markTiles('i_kinds');showGroups();toggleSales();
-  try{localStorage.removeItem('kq-draft')}catch(err){}
+  if(!viewAs)try{localStorage.removeItem('kq-draft')}catch(err){}
 }
 function restore(o){
   if(!o||!o.f)return;
@@ -2234,9 +2298,9 @@ function restore(o){
   markTiles('i_kinds');showGroups();toggleSales();
 }
 let sdT=null;
-function saveDraft(){clearTimeout(sdT);sdT=setTimeout(()=>{try{localStorage.setItem('kq-draft',JSON.stringify(snap()))}catch(err){}},400)}
+function saveDraft(){if(viewAs)return;clearTimeout(sdT);sdT=setTimeout(()=>{try{localStorage.setItem('kq-draft',JSON.stringify(snap()))}catch(err){}},400)}
 document.addEventListener('input',e=>{if(e.target.closest('#fi,#fr,#fc,#fb,#fp,#fy,#fk'))saveDraft()});
-try{restore(JSON.parse(localStorage.getItem('kq-draft')||'null'))}catch(err){}
+if(!viewWant())try{restore(JSON.parse(localStorage.getItem('kq-draft')||'null'))}catch(err){}
 /* fill a department list with the departments allowed for this person; lock it when there is only one */
 function scopeSelect(id,list){
   const el=$(id),cur=el.value;let keep='';try{keep=localStorage.getItem('kq-dept')||''}catch(err){}
@@ -2297,7 +2361,6 @@ $('fi').addEventListener('submit',async e=>{
     document.querySelectorAll('input[name=i_kind]').forEach(r=>r.checked=false);markTiles('i_kinds');showGroups();
     iPick.clear();$('i_kinds').classList.remove('all');iRec.clear();if(ed&&editing===ed){editing=null;showEditing()}saveDraft();
     say('iMsg',queued?QUEUED:lost?'أُرسلت الملاحظة بدون بعض المرفقات · Note sent without some attachments':'تم إرسال الملاحظة ✓ · Note sent',!!lost);
-    scrollTo({top:0,behavior:'smooth'});
   }catch(err){say('iMsg',errText(err),1)}finally{btn.disabled=false}
 });
 
@@ -2328,13 +2391,20 @@ $('fr').addEventListener('submit',async e=>{
 });
 
 /* ---------- cards ---------- */
+/* the top of every note: what it is and its state, then where, which department, who wrote it and when */
+function noteTop(x,title,state,tags){
+  const d=deptOf(x.dept),rl=ROLE_L[x.byRole],F=(a,e,v)=>`<div><dt>${esc(L(a,e))}</dt><dd>${v}</dd></div>`;
+  return `<div class="nct"><h3>${esc(title)}</h3>${state}</div>${tags?`<div class="top">${tags}</div>`:''}
+    <dl class="ncf" data-raw>${F('المكان','Place',esc(d.b?brL(d.b):x.dept||'—'))}${F('القسم','Department',esc(d.cat?lab(CATS,d.cat):'—'))}
+    ${F('سجّلها','Written by',`${esc(x.byName||'—')}${rl?`<small>${esc(L(rl[0],rl[1]))}</small>`:''}`)}${F('الوقت','When',`<span dir="ltr">${esc(x.date||'')}</span><small>${esc(fmtTime(x.at))}</small>`)}</dl>`;
+}
+const noteSecH=(a,e,h)=>h?`<div class="ncs"><h4>${esc(L(a,e))}</h4>${h}</div>`:'';
 function incCard(i,mode){
   const tags=[];
   if(i.allergy)tags.push('<span class="tag r">⚠ حساسية · Allergy</span>');
-  tags.push(`<span class="tag ${i.urg==='high'?'r':i.urg==='med'?'a':''}">${esc(lab(URG,i.urg))}</span>`);
-  tags.push(`<span class="tag">${esc(lab(KINDS,i.kind))}</span>`);
-  if(i.status==='done')tags.push('<span class="tag ok">✓ تم الحل · Solved</span>');
+  if(i.urg!=='med'||!i.urg)tags.push(`<span class="tag ${i.urg==='high'?'r':''}">${esc(lab(URG,i.urg))}</span>`);
   tags.push(repeatTag(i));
+  const state=i.status==='done'?'<span class="tag lg ok">✓ تم الحل · Solved</span>':'<span class="tag lg a">مفتوحة · Open</span>';
   const info=[
     i.item&&['الطبق · Plate',i.item],i.order&&['رقم الطلب · Order',i.order],i.table&&['الطاولة · Table',i.table],i.ch&&['نوع الطلب · Order type',lab(CHANNELS,i.ch)],
     i.asked&&['طلب الضيف · Guest asked',i.asked],i.sent&&['ما خرج · What was sent',i.sent],
@@ -2355,11 +2425,10 @@ function incCard(i,mode){
       <div><button class="btn small" type="button" data-solve>✓ تم الحل · Mark solved</button></div></div></details>`;
   }else foot+=`<div class="wait">${esc(L('ينتظر الحل من '+(i.byName||'صاحب الملاحظة'),'Waiting for '+(i.byName||'the person who logged it')+' to solve it'))}</div>`;
   return `<article class="iss ${isUrgent(i)?'high':i.urg==='med'?'med':''} ${i.status==='done'?'done':''}" data-dept="${esc(dept)}" data-id="${esc(i.id||'')}">
-    <div class="top">${tags.join('')}</div>
-    <div class="meta">${esc(deptL(i.dept))} · ${esc(i.date)} ${esc(fmtTime(i.at))}${i.byName?' · '+esc(i.byName):''}${i.writtenAt?' · '+esc(L('كُتبت '+fmtTime(i.writtenAt),'written '+fmtTime(i.writtenAt))):''}</div>
-    ${info.length?`<div class="kv">${info.map(x=>`<div><span>${esc(x[0])}</span>${esc(x[1])}</div>`).join('')}</div>`:''}
-    ${i.detail?`<p class="txt">${esc(i.detail)}</p>`:''}
-    ${thumbsHTML(i.photos,dept)}${filesHTML(i.files,`depts/${dept}/photos`)}${voicesHTML(i.voice,dept,i.vtext)}
+    ${noteTop(i,lab(KINDS,i.kind),state,tags.filter(Boolean).join(''))}
+    ${noteSecH('ماذا حدث','What happened',(i.detail?`<p class="txt">${esc(i.detail)}</p>`:'')+voicesHTML(i.voice,dept,i.vtext))}
+    ${noteSecH('التفاصيل','Details',info.length?`<div class="kv">${info.map(x=>`<div><span>${esc(x[0])}</span>${esc(x[1])}</div>`).join('')}</div>`:'')}
+    ${noteSecH('الصور والملفات','Photos and files',thumbsHTML(i.photos,dept)+filesHTML(i.files,`depts/${dept}/photos`))}
     ${foot}${xfoot(i,mode)}</article>`;
 }
 function repCard(r,mode){
@@ -2440,7 +2509,7 @@ function stats(list,money,buyList){
 }
 const ofSales=(v,st)=>{if(!st.sales)return '';const p=pfmt(pctf(v,st.sales));return `${p} من المبيعات · ${p} of sales`};
 const bi=t=>{t=String(t??'');const i=t.indexOf(' · ');return i<0?esc(t):`${esc(t.slice(0,i))}<span class="en" dir="ltr">${esc(t.slice(i+3))}</span>`};
-function fig(v,label,small,tone,key){const t=key?'button':'div';return `<${t} class="fig ${tone||''}"${key?` type="button" data-dr="${esc(key)}" data-drt="${esc(label)}"`:''}><b>${esc(v)}</b><span>${bi(label)}</span>${small?`<small>${bi(small)}</small>`:''}</${t}>`}
+function fig(v,label,small,tone,key){const t=key?'button':'div';return `<${t} class="fig ${tone||''}"${key?` type="button" data-dr="${esc(key)}" data-drt="${esc(label)}"`:''}><span class="fl">${bi(label)}</span><b>${esc(v)}</b>${small?`<small>${bi(small)}</small>`:''}</${t}>`}
 function figCards(st){
   return fig(sar(st.sales),'المبيعات (ريال) · Sales (SAR)',st.orders?`${st.orders} طلب · ${st.orders} orders`:'','','sales')
    +(st.acc==null?fig(String(st.mistakes),'أخطاء الطلبات · Order mistakes','النسبة تظهر بعد إدخال عدد الطلبات من فودكس · The % shows once the Foodics order count is in','','mistakes')
@@ -2476,13 +2545,25 @@ const loaded=()=>ready('notes');
 function waiting(ready,html,empty){return html||(!ready?'<div class="empty">جاري التحميل… · Loading…</div>':`<div class="empty">${empty}</div>`)}
 
 /* ---------- views ---------- */
+/* the notes page: Kenzo or Qaf, then the section. A maintenance note is only under maintenance, so every note is in one place */
+const N_SECS=[['service','الخدمة','Service'],['kitchen','المطبخ','Kitchen'],['maint','الصيانة','Maintenance'],['warehouse','المستودع','Warehouse'],['housing','السكن','Accommodation']];
+const noteBrand=x=>(BRANCHES.find(b=>b.id===deptOf(x.dept).b)||{}).brand||'';
+const noteSec=x=>{if(x.kind==='equipment')return 'maint';const c=deptOf(x.dept).cat;return c==='cafe'?'service':c};
+let nBrand='',nSec='';
+function drawNoteTabs(list){
+  const B=(attr,v,on,t,n)=>`<button type="button" class="ntab" ${attr}="${v}" aria-pressed="${on}">${esc(t)}<b>${n}</b></button>`;
+  const inBr=list.filter(x=>!nBrand||noteBrand(x)===nBrand),secs=N_SECS.filter(s=>nBrand!=='QAF'||!['kitchen','warehouse'].includes(s[0])||inBr.some(x=>noteSec(x)===s[0]));
+  $('nBrands').innerHTML=B('data-nbr','',!nBrand,L('الكل','All'),list.length)+B('data-nbr','KENZO',nBrand==='KENZO',L('كنزو','Kenzo'),list.filter(x=>noteBrand(x)==='KENZO').length)+B('data-nbr','QAF',nBrand==='QAF',L('قاف','Qaf'),list.filter(x=>noteBrand(x)==='QAF').length);
+  $('nSecs').innerHTML=B('data-nsc','',!nSec,L('الكل','All'),inBr.length)+secs.map(s=>B('data-nsc',s[0],nSec===s[0],L(s[1],s[2]),inBr.filter(x=>noteSec(x)===s[0]).length)).join('');
+}
+$('v-notes').addEventListener('click',e=>{const a=e.target.closest('[data-nbr]'),b=e.target.closest('[data-nsc]');if(!a&&!b)return;if(a){nBrand=a.dataset.nbr;nSec=''}else nSec=b.dataset.nsc;renderNotes();hydratePhotos();hydrateFiles()});
 function renderNotes(){
   const k=$('nKind').value,dp=$('nDept').value,nb=$('nBranch').value,f=$('nFrom').value,t=$('nTo').value;
   if(f)needFrom(f);
-  const inB=x=>!nb||deptOf(x.dept).b===nb;
-  const list=allItems().filter(x=>x.t==='inc'&&inB(x)&&(nFilter==='all'||(nFilter==='done'?x.status==='done':x.status!=='done'))&&(!k||x.kind===k)&&(!dp||x.dept===dp)&&(!f||x.date>=f)&&(!t||x.date<=t)).sort(sortInc);
-  const qk=nFilter==='done'||k?[]:allItems().filter(x=>x.t==='quick'&&inB(x)&&(!dp||x.dept===dp)&&(!f||x.date>=f)&&(!t||x.date<=t));
-  const both=[...qk,...list].sort(sortInc);
+  const all=allItems().filter(x=>(x.t==='inc'?(nFilter==='all'||(nFilter==='done'?x.status==='done':x.status!=='done'))&&(!k||x.kind===k):x.t==='quick'&&nFilter!=='done'&&!k)
+    &&(!nb||deptOf(x.dept).b===nb)&&(!dp||x.dept===dp)&&(!f||x.date>=f)&&(!t||x.date<=t)).sort(sortInc);
+  drawNoteTabs(all);
+  const both=all.filter(x=>(!nBrand||noteBrand(x)===nBrand)&&(!nSec||noteSec(x)===nSec));
   keepTyping('nList',waiting(loaded(),both.map(i=>i.t==='quick'?quickCard(i,'mgmt'):incCard(i,'mgmt')).join(''),nFilter==='open'?'لا توجد ملاحظات مفتوحة ✓ · No open notes':'لا يوجد شيء هنا · Nothing here'));
 }
 function renderAnalysis(){
@@ -2566,7 +2647,7 @@ function renderTeamRows(){
 }
 function render(){
   updateBadges();
-  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,
+  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,viewas:renderViewAs,
     finance:renderFinance,penalties:renderPenalties,messages:renderMessages,buys:renderBuys,drinks:renderDrinks,drink:renderDrinkForm,accrep:renderAccForm}[current]||(()=>{}))();
   PICKERS.forEach(p=>p.draw());hydratePhotos();hydrateFiles();
 }
@@ -2586,7 +2667,7 @@ function route(){
   if(v==='search'&&moved&&!$('s_q').value)setTimeout(()=>$('s_q').focus(),50);
   $('findBtn').hidden=!allowedView('search')||v==='search';drawSelects();
   /* the quick-note button floats over pages you read; forms have their own send button at the bottom */
-  $('fab').hidden=!noteDepts().length||['quick','incident','auth','pending','config','cash','report','buy','pen','drink','accrep','team','item','messages','stock','dep','search'].includes(v);
+  $('fab').hidden=!noteDepts().length||['quick','incident','auth','pending','config','cash','report','buy','pen','drink','accrep','team','item','messages','stock','dep','search','viewas'].includes(v)||!!viewAs;
   if(v==='pending'){
     $('pWho').textContent=[me&&me.name,fbUser&&fbUser.email].filter(Boolean).join(' · ');
     const off=role==='off';
@@ -2695,6 +2776,8 @@ $('a_forgot').onclick=async()=>{
 /* on a shared phone, notifications follow whoever is signed in */
 async function signOutNow(){
   if(!auth)return;
+  if(viewAs){openAs(null);return}
+  try{sessionStorage.removeItem(VIEW_KEY)}catch(err){}
   let t='';pushFor='';try{t=localStorage.getItem('kq-push')||'';localStorage.removeItem('kq-push-uid')}catch(err){}
   if(t&&fbUser)await Promise.race([fs.doc('users/'+fbUser.uid).update({tokens:FV.arrayRemove(t)}).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);
   auth.signOut();
@@ -2716,6 +2799,7 @@ const pushOn=()=>{try{return !!localStorage.getItem('kq-push')&&!!fbUser&&localS
 const pushPossible=()=>CONFIGURED&&!!window.VAPID_KEY&&!/PASTE|YOUR_/i.test(window.VAPID_KEY)&&'serviceWorker' in navigator&&'Notification' in window;
 function updateBoxes(){
   const ib=$('installBox'),pb=$('pushBox'),active=ACTIVE_ROLES.includes(role);
+  if(viewAs){ib.hidden=pb.hidden=true;return}
   if(!standalone()&&(isIOS||installEvt)&&role&&role!=='config'){
     ib.hidden=false;
     ib.innerHTML=isIOS?'<p>ثبّت التطبيق: اضغط زر المشاركة <b>⬆︎</b> ثم «إضافة إلى الشاشة الرئيسية» <span class="en">· Install the app: tap Share ⬆︎, then Add to Home Screen. Notifications on iPhone need this.</span></p>'
@@ -2743,6 +2827,7 @@ async function enablePush(){
 /* this phone already allows notifications: make sure they reach the person signed in now, on the phone's current address */
 let pushFor='';
 async function syncPush(){
+  if(viewAs)return;
   const uid=fbUser&&fbUser.uid;let had='';try{had=localStorage.getItem('kq-push')||''}catch(err){}
   if(!uid||pushFor===uid||!ACTIVE_ROLES.includes(role)||!had||!pushPossible()||Notification.permission!=='granted')return;
   pushFor=uid;
@@ -2758,7 +2843,7 @@ async function syncPush(){
 }
 let fgOn=false;
 async function listenForeground(){
-  if(fgOn)return;
+  if(fgOn||viewAs)return;
   try{if(pushPossible()&&pushOn()&&await firebase.messaging.isSupported()){fgOn=true;messaging=messaging||firebase.messaging();messaging.onMessage(p=>{const n=p&&p.notification||{};note([n.title,n.body].filter(Boolean).join(' — '),1)})}}catch(err){}
 }
 
@@ -2792,17 +2877,20 @@ if(!CONFIGURED){role='config';route()}
 else{
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   auth.onAuthStateChanged(u=>{
+    if(viewAs){if(u&&u.uid===viewAs.real.uid)return;try{sessionStorage.removeItem(VIEW_KEY)}catch(err){}location.reload();return}
     fbUser=u;if(userUnsub){userUnsub();userUnsub=null}
     stopData();me=null;triedOwner=false;
     editing=null;showEditing();PICKERS.forEach(p=>p.clear());qRec.clear();iRec.clear();
     mRec.clear();
-    if(u&&draftUid&&draftUid!==u.uid)resetDrafts();
+    if(u&&draftUid&&draftUid!==u.uid&&!viewWant())resetDrafts();
     if(u)draftUid=u.uid;
     if(!u){if(location.hash)history.replaceState(null,'',location.pathname+location.search);setRole('signedout');return}
     userUnsub=fs.doc('users/'+u.uid).onSnapshot(META,async s=>{
       if(!s.exists){if(!s.metadata.fromCache)await createMe(u);return}
       me=s.data();
       if(me.role!=='owner'&&u.emailVerified&&!triedOwner){triedOwner=true;claimOwner(u).catch(()=>{})}
+      if(me.role==='owner'&&viewWant()){if(viewStarting)return;viewStarting=true;const on=await startViewAs();viewStarting=false;if(on)setRole(me.role);else setRole('owner');return}
+      if(viewAs)return;
       const R=me.role;
       setRole(LEGACY_ROLES.includes(R)?(me.dept?R:'pending'):BR_ROLES.includes(R)||STAFF_ROLES.includes(R)?(me.branch||me.dept?R:'pending'):ACTIVE_ROLES.includes(R)||R==='off'?R:'pending');
       listenForeground();syncPush();
@@ -2813,7 +2901,7 @@ else{
 let dayNow=bizDate();
 function checkDay(){
   const d=bizDate(),was=dayNow;if(d===was)return;dayNow=d;
-  if($('tDate').value===was)$('tDate').value=d;
+  if(tPick===was)tPick='';
   if($('nTo').value===was){$('nTo').value=d;$('nFrom').value=addDays(d,-29)}
   if(role&&dataKey){dataKey='';startData()}
   document.querySelectorAll('#aChips,#fChips,#pChips,#bChips,#dChips').forEach(b=>{const c=b.querySelector('.chip[aria-pressed=true]');if(c)c.click()});
