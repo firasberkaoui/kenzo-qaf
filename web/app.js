@@ -554,7 +554,7 @@ function setLang(l){
   const h=document.documentElement;h.dataset.lang=l;h.lang=l==='en'?'en':'ar';h.dir=l==='en'?'ltr':'rtl';
   document.querySelectorAll('option[data-bt]').forEach(biOpt);
   document.querySelectorAll('[data-bph],[data-bal]').forEach(biAttr);
-  if(typeof drawSelects==='function')drawSelects();
+  if(typeof drawSelects==='function'){drawSelects();arrBars()}
   $('langBtn').textContent=l==='en'?'عربي':'English';
   document.querySelectorAll('#langSeg [data-lang]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===l?'true':'false'));
   if(role&&role!=='config')route();else drawWho();
@@ -2100,7 +2100,7 @@ document.addEventListener('click',e=>{
   const p=current,g=(f,t)=>[$(f).value,$(t).value];let from,to,br='',flt=null;
   if(p==='finance'){[from,to]=g('fFrom','fTo');br=fBranch}else if(p==='buys'){[from,to]=g('bFrom','bTo');flt=buyFilter()}else if(p==='penalties'){[from,to]=g('pFrom','pTo');const dp=$('pDeptF').value,ty=$('pTypeF').value,q=($('pSearch').value||'').trim().toLowerCase();flt=x=>(!dp||x.dept===dp)&&(!ty||x.type===ty)&&(!q||String(x.emp||'').toLowerCase().includes(q))}
   else{[from,to]=g('aFrom','aTo');br=$('aBranch').value}
-  drill={k:b.dataset.dr,title:pickLang(b.dataset.drt||''),val:(b.querySelector('b')||{}).textContent||'',p,from,to,br,flt};
+  drill={k:b.dataset.dr,title:pickLang(b.dataset.drt||''),val:(b.querySelector('b')||{}).textContent||'',small:b.matches('.fig')?chipText(b.querySelector('small')||document.createElement('i')):'',p,from,to,br,flt};
   location.hash='#drill';
 });
 function drillList(D){
@@ -2117,12 +2117,25 @@ function drillList(D){
     pen:staff,penw:()=>staff().filter(x=>['verbal','written'].includes(x.type)),pens:()=>staff().filter(x=>x.type==='suspend'),peno:()=>staff().filter(x=>!x.hr),pend2:()=>staff().filter(x=>x.type==='deduct')};
   return (M[k]?M[k]():[]).sort(sortInc);
 }
+/* how each number is worked out, in one plain sentence */
+const HOW={
+  guest:['الإشادات ÷ (الإشادات + الشكاوى). مثال: 3 إشادات و7 شكاوى = 3 من 10 = 30%. الأعداد يكتبها الكاشير في تقفيل اليوم، ومعها ملاحظات «شكوى ضيف».','Compliments ÷ (compliments + complaints). Example: 3 compliments and 7 complaints = 3 of 10 = 30%. The counts come from the day closings, plus the "Guest complaint" notes.'],
+  compl:['الشكاوى ÷ عدد الطلبات × 100. الشكاوى من تقفيل اليوم وملاحظات «شكوى ضيف».','Complaints ÷ orders × 100. Complaints come from the day closings and the "Guest complaint" notes.'],
+  mistakes:['100% ناقص (أخطاء الطلبات ÷ عدد الطلبات). تُحسب فقط الأيام التي أُدخل فيها عدد الطلبات من فودكس.','100% minus (order mistakes ÷ orders). Only days with a Foodics order count are included.'],
+  diff:['المبيعات الفعلية ناقص مبيعات فودكس. موجب = زيادة، سالب = عجز.','Actual sales minus Foodics sales. Plus = over, minus = short.'],
+  waste:['قيمة الهدر والتالف والمكسور وانتهاء الصلاحية من الملاحظات والتقارير.','The value of waste, damage, breakage and expiry in notes and reports.'],
+  loss:['الطلبات المجانية + الهدر والتلف + خسائر الأخطاء + العجز عن فودكس.','Free orders + waste and damage + losses from mistakes + shortages against Foodics.'],
+  reps:['تقارير نهاية اليوم التي وصلت ÷ المطلوبة (كل قسم مطلوب منه تقرير واحد كل يوم).','End-of-day reports received ÷ expected (one per department per day).'],
+  solved:['الملاحظات التي تم حلها ÷ كل الملاحظات في الفترة.','Solved notes ÷ all notes in the period.'],
+  wait:['متوسط دقائق الانتظار التي كتبها الكاشير في التقفيل.','The average waiting minutes written in the closings.'],
+  sales:['مجموع التقفيلات في الفترة.','The total of the closings in the period.'],
+  deps:['مجموع المبالغ المودعة في البنك.','The total put in the bank.']};
 const OP_OF={mistakes:'errors',compl:'compl',guest:'praise',wait:'waitmin'};
 function renderDrill(){
   if(!drill)return;needFrom(drill.from);
   const l=drillList(drill),k0=drill.k.split(':'),pay=k0[0]==='mix'?k0[1]:'',op=OP_OF[k0[0]]||(k0[0]==='guestk'?k0[1]:'');
-  const ex=x=>pay?`<b>${esc(lab(PAY,pay))}: ${riyal(x[pay])}</b> `:op&&x.ops&&num(x.ops[op])?`<b>${esc(lab(OPS,op))}: ${esc(x.ops[op])}</b> `:x.t==='cash'&&num(x.diff)?`<b class="${x.diff<0?'neg':'pos'}">${esc(L('الفرق','Difference'))} <span dir="ltr">${esc(sgn(x.diff))}</span></b> `:'';
-  $('drBody').innerHTML=`<div class="sec" data-raw><div class="deth"><h2>${esc(drill.title)}</h2><b class="amt">${esc(drill.val)}</b></div><p style="margin:6px 0 0">${esc(drill.br?brL(drill.br):L('كل الفروع','All branches'))} · ${esc(drill.from)} → ${esc(drill.to)} · ${esc(L(`العدد: ${l.length}`,`${l.length} records`))}</p></div>`
+  const ex=x=>k0[0]==='guest'&&x.ops?`<b>${esc(L(`إشادات: ${num(x.ops.praise)||0}، شكاوى: ${num(x.ops.compl)||0}`,`Compliments: ${num(x.ops.praise)||0}, complaints: ${num(x.ops.compl)||0}`))}</b> `:pay?`<b>${esc(lab(PAY,pay))}: ${riyal(x[pay])}</b> `:op&&x.ops&&num(x.ops[op])?`<b>${esc(lab(OPS,op))}: ${esc(x.ops[op])}</b> `:x.t==='cash'&&num(x.diff)?`<b class="${x.diff<0?'neg':'pos'}">${esc(L('الفرق','Difference'))} <span dir="ltr">${esc(sgn(x.diff))}</span></b> `:'';
+  $('drBody').innerHTML=`<div class="sec" data-raw><div class="deth"><h2>${esc(drill.title)}</h2><b class="amt">${esc(drill.val)}</b></div><p style="margin:6px 0 0">${esc(drill.br?brL(drill.br):L('كل الفروع','All branches'))} · ${esc(drill.from)} → ${esc(drill.to)} · ${esc(L(`العدد: ${l.length}`,`${l.length} records`))}</p>${drill.small?`<p style="margin:6px 0 0;font-size:16px;color:var(--ink)"><b>${esc(drill.small)}</b></p>`:''}${HOW[k0[0]]?`<p style="margin:8px 0 0">ⓘ ${esc(L('كيف حُسب؟ ','How is it worked out? '))}${esc(L(...HOW[k0[0]]))}</p>`:''}</div>`
     +(l.slice(0,300).map(x=>itemRow(x,ex(x))).join('')||`<div class="empty">${esc(olderBusy()?L('جاري التحميل…','Loading…'):L('لا توجد سجلات في هذه الفترة','No records in this period'))}</div>`);
 }
 
@@ -2155,6 +2168,45 @@ function drawSelects(){
   });
 }
 drawSelects();
+
+/* ---------- each person arranges the cards of a page their own way (kept on this phone) ---------- */
+const ARR={analysis:['aKpis','aCols'],finance:['fFigs'],buys:['bFigs']};
+let arrOn='',arrPick=null;
+const arrName=id=>'kq-arr-'+id+'-'+(fbUser?fbUser.uid:'');
+const arrGet=id=>{try{const v=JSON.parse(localStorage.getItem(arrName(id))||'{}');return {o:Array.isArray(v.o)?v.o:[],h:Array.isArray(v.h)?v.h:[]}}catch(err){return {o:[],h:[]}}};
+const arrSet=(id,v)=>{try{localStorage.setItem(arrName(id),JSON.stringify(v))}catch(err){note(L('تعذّر حفظ الترتيب على هذا الجوال','The order couldn\'t be saved on this phone'))}};
+/* a name for each card that stays the same when its numbers change */
+function arrKeys(id){const n={},m=new Map();[...$(id).children].forEach(el=>{const i=el.querySelector('[id]');let k=id==='aCols'?(i?i.id:''):el.dataset.dr||'x';n[k]=(n[k]||0)+1;m.set(el,n[k]>1?k+'~'+n[k]:k)});return m}
+function arrOrder(id){const v=arrGet(id),ks=[...arrKeys(id).values()],known=v.o.filter(k=>ks.includes(k));
+  /* a card that is new since the order was saved goes after the one it normally follows */
+  ks.forEach((k,i)=>{if(!known.includes(k)){const p=i?known.indexOf(ks[i-1]):-1;known.splice(p+1,0,k)}});return v.o.length?known:ks}
+function arrDraw(id){
+  const box=$(id),v=arrGet(id),o=arrOrder(id),on=(ARR[arrOn]||[]).includes(id);box.classList.toggle('arr',on);
+  arrKeys(id).forEach((k,el)=>{el.style.order=String(o.indexOf(k));const off=v.h.includes(k);el.classList.toggle('off1',off);el.classList.toggle('picked1',on&&!!arrPick&&arrPick.id===id&&arrPick.k===k);
+    let h=el.querySelector('.arrhide');if(!on){if(h)h.remove();return}
+    if(!h){h=document.createElement('span');h.className='arrhide';h.dataset.raw='';h.setAttribute('role','button');el.append(h)}h.textContent=off?L('إظهار','Show'):L('إخفاء','Hide')});
+}
+function arrBars(){
+  Object.keys(ARR).forEach(p=>{let b=$('arr_'+p);if(!b){b=document.createElement('div');b.id='arr_'+p;b.dataset.raw='';$(ARR[p][0]).before(b)}
+    const on=arrOn===p;b.className='arrbar noprint'+(on?' on':'');
+    b.innerHTML=on?`<p>${esc(arrPick?L('الآن اضغط على المكان الجديد','Now tap its new place'):L('اضغط على البطاقة، ثم على مكانها الجديد','Tap a card, then tap its new place'))}</p><button class="btn small" type="button" data-arrgo="done">${esc(L('تم','Done'))}</button><button class="btn ghost small" type="button" data-arrgo="reset">${esc(L('الترتيب الأصلي','Original order'))}</button>`
+      :`<button class="btn ghost small" type="button" data-arrgo="${p}">⇅ ${esc(L('ترتيب البطاقات','Arrange the cards'))}</button>`;
+    ARR[p].forEach(arrDraw)});
+}
+Object.values(ARR).flat().forEach(id=>new MutationObserver(()=>arrDraw(id)).observe($(id),{childList:true}));
+document.addEventListener('click',e=>{
+  const g=e.target.closest('[data-arrgo]');
+  if(g){const k=g.dataset.arrgo;arrPick=null;if(k==='reset')ARR[arrOn].forEach(id=>arrSet(id,{o:[],h:[]}));else arrOn=k==='done'?'':k;arrBars();return}
+  if(!arrOn)return;
+  const id=ARR[arrOn].find(i=>$(i).contains(e.target)&&e.target!==$(i));if(!id)return;
+  e.preventDefault();e.stopPropagation();
+  const el=[...$(id).children].find(c=>c.contains(e.target)),k=arrKeys(id).get(el),v=arrGet(id),o=arrOrder(id);
+  if(e.target.closest('.arrhide')){v.h=v.h.includes(k)?v.h.filter(x=>x!==k):[...v.h,k];arrSet(id,{o,h:v.h});arrPick=null}
+  else if(!arrPick||arrPick.id!==id)arrPick={id,k};
+  else{const a=o.indexOf(arrPick.k),b=o.indexOf(k);if(a!==b){o.splice(a,1);o.splice(b,0,arrPick.k);arrSet(id,{o,h:v.h})}arrPick=null}
+  arrBars();
+},true);
+addEventListener('hashchange',()=>{if(arrOn){arrOn='';arrPick=null}arrBars()});
 
 /* the whole page once; the observer above handles everything drawn later */
 langify(document.body);setLang(LANG);
@@ -2399,7 +2451,7 @@ function figCards(st){
    +fig(st.orders?sar(st.sales/st.orders):'—','متوسط الفاتورة (ريال) · Average check (SAR)',st.orders?`${st.orders} طلب · ${st.orders} orders`:'','','sales')
    +fig(st.orders?String(Math.round(st.compl/st.orders*1000)/10):'—','شكاوى لكل 100 طلب · Complaints per 100 orders',`الشكاوى: ${st.compl} · Complaints: ${st.compl}`,st.orders&&st.compl/st.orders>.01?'warn':'','compl')
    +fig(sar(st.purch),'المشتريات (ريال) · Purchases (SAR)',st.buys.length?`فواتير: ${st.buys.length} · Bills: ${st.buys.length}`:'',st.purch?'warn':'','purch')
-   +fig(String(st.inc.length),'ملاحظات · Notes',st.compl?`${st.compl} شكاوى · ${st.compl} complaints`:'','','notes')
+   +fig(String(st.inc.length),'ملاحظات · Notes','','','notes')
    +fig(String(st.openUrgent),'عاجلة مفتوحة · Urgent and open',st.allergy?`${st.allergy} حساسية · ${st.allergy} allergy`:'',st.openUrgent?'bad':'','urgent');
 }
 function countRows(list,key,labf,valf){
@@ -2450,10 +2502,10 @@ function renderAnalysis(){
   $('aLead').hidden=stk;
   $('aKpis').innerHTML=stk?stockFigs(br,from,to)+fig(String(st.inc.length),'ملاحظات · Notes','','','notes')+fig(String(st.openUrgent),'عاجلة مفتوحة · Urgent and open','',st.openUrgent?'bad':'','urgent'):figCards(st)
     +fig(sar(st.loss),'مجموع الخسائر (ريال) · Total losses (SAR)',ofSales(st.loss,st),st.loss?'warn':'','loss')
-    +fig(pfmt(comply),'التقارير المرسلة · Reports sent',hd.length?`${got.size} من ${hd.length*days} · ${got.size} of ${hd.length*days}`:'لم ينضم رؤساء الأقسام بعد · No heads have joined yet',comply==null?'':comply<90?'bad':'good','reps')
+    +fig(pfmt(comply),'التقارير المرسلة · Reports sent',hd.length?`وصل ${got.size} من ${hd.length*days} تقرير مطلوب · ${got.size} of ${hd.length*days} expected reports`:'لم ينضم رؤساء الأقسام بعد · No heads have joined yet',comply==null?'':comply<90?'bad':'good','reps')
     +fig(pfmt(solvedP),'ملاحظات تم حلها · Notes solved',st.avgH!=null?`متوسط ${Math.round(st.avgH*10)/10} ساعة · avg ${Math.round(st.avgH*10)/10} hours`:'','','solved')
-    +fig(pfmt(guestTot?pctf(st.praise,guestTot):null),'رضا الضيوف · Positive guest feedback',`${st.praise} إشادة و${st.compl} شكوى · ${st.praise} compliments, ${st.compl} complaints`,guestTot?(st.praise>=st.compl?'good':'bad'):'','guest')
-    +fig(st.wait==null?'—':Math.round(st.wait)+' min','متوسط الانتظار · Avg. waiting time','','','wait');
+    +fig(pfmt(guestTot?pctf(st.praise,guestTot):null),'رضا الضيوف · Guest satisfaction',guestTot?`الإشادات ${st.praise} من أصل ${guestTot}، والشكاوى ${st.compl} · ${st.praise} compliments out of ${guestTot} comments, the other ${st.compl} are complaints`:'لا توجد آراء بعد · No comments yet',guestTot?(st.praise>=st.compl?'good':'bad'):'','guest')
+    +fig(st.wait==null?'—':Math.round(st.wait)+L(' دقيقة',' min'),'متوسط الانتظار · Avg. waiting time','','','wait');
   const srcRows=countRows(st.inc.filter(i=>i.src),i=>i.src,k=>lab(SOURCES,k));
   const srcTot=srcRows.reduce((t,r)=>t+r.n,0),topSrc=srcRows.slice().sort((a,b)=>b.n-a.n)[0];
   const kindRows=countRows(st.inc,i=>i.kind,k=>lab(KINDS,k)),topKind=kindRows.slice().sort((a,b)=>b.n-a.n)[0];
@@ -2461,7 +2513,7 @@ function renderAnalysis(){
   if(st.allergy){la.push(`⚠ ملاحظات حساسية ضيوف: ${st.allergy}.`);le.push(st.allergy===1?'1 allergy note.':`${st.allergy} allergy notes.`)}
   if(st.acc!=null){if(st.acc<98){la.push(`دقة الطلبات ${pfmt(st.acc)}، أقل من هدف 98%.`);le.push(`Order accuracy is ${pfmt(st.acc)}, below the 98% target.`)}else{la.push(`دقة الطلبات ${pfmt(st.acc)} ضمن الهدف.`);le.push(`Order accuracy is ${pfmt(st.acc)}, on target.`)}}
   else if(st.mistakes){la.push(`أخطاء الطلبات: ${st.mistakes}.`);le.push(st.mistakes===1?'1 order mistake.':`${st.mistakes} order mistakes.`)}
-  if(topSrc){const p=pfmt(pctf(topSrc.n,srcTot)),h=half(topSrc.label);la.push(`${p} من الأخطاء سببها ${h[0]}.`);le.push(`${p} of mistakes came from ${h[1]||h[0]}.`)}
+  if(topSrc){const p=pfmt(pctf(topSrc.n,srcTot)),h=half(topSrc.label);la.push(`${p} من الملاحظات سببها ${h[0]}.`);le.push(`${p} of notes were caused by ${h[1]||h[0]}.`)}
   else if(topKind){const h=half(topKind.label);la.push(`أكثر الملاحظات: ${h[0]}.`);le.push(`Most notes: ${h[1]||h[0]}.`)}
   if(!la.length){if(st.inc.length||st.rep.length){la.push('لا توجد مشاكل كبيرة في هذه الفترة.');le.push('No major problems in this period.')}else{la.push('لا توجد بيانات في هذه الفترة بعد.');le.push('No data in this period yet.')}}
   $('aLead').innerHTML=`${esc(la.join(' '))}<span class="en" dir="ltr" style="display:block;font-size:16px;margin-top:4px">${esc(le.join(' '))}</span>`;
@@ -2727,7 +2779,7 @@ function setRole(r){
   role=r;
   $('outBtn').hidden=!fbUser;
   if(ACTIVE_ROLES.includes(r))startData();else stopData();
-  route();
+  route();arrBars();
 }
 async function createMe(u){
   const base={name:pendingName||u.displayName||(u.email||'').split('@')[0],email:u.email||'',dept:'',at:Date.now(),tokens:[]};

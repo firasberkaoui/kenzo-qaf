@@ -366,6 +366,9 @@ div.irow{cursor:default}div.irow::after{content:none}
 .grp{display:flex;align-items:center;gap:8px;font-size:18px;margin:18px 0 10px}.grp .cnt{background:var(--tint);border-radius:99px;padding:0 10px;font-size:15px}.grp.todo .cnt{background:#f0b44c;color:#1d1500}
 details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;background:transparent}details.grpbox>summary{cursor:pointer;padding:12px 14px;font-weight:700;font-size:17px;min-height:48px}details.grpbox>div{padding:0 10px 10px}
 .inmore{padding:0 14px 14px}details.more>.tablewrap{border:0;margin:0}details.filt{margin:0 0 14px}
+.arrbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px}.arrbar p{flex:1 1 100%;margin:0;font-weight:600}.arrbar.on{position:sticky;top:64px;z-index:6;background:var(--card);border:1.5px solid var(--teal);border-radius:14px;padding:10px 12px}
+.arr>*{outline:2px dashed var(--teal);outline-offset:-2px;cursor:pointer;position:relative}.arr>*>*:not(.arrhide){pointer-events:none}.arr>.picked1{outline:4px solid #f0b44c;transform:scale(.97)}.arr>.off1{opacity:.4}.arr>button.fig::after{content:none!important}.off1:not(.arr>*){display:none!important}
+.arrhide{position:absolute;top:8px;inset-inline-end:8px;z-index:2;background:var(--band);color:#f3efe6!important;border-radius:99px;padding:6px 12px;font-size:13px!important;font-weight:700;min-height:34px;margin:0!important}
 .chipsel{max-width:420px;margin-bottom:10px;display:block}.bar .chipsel{margin-bottom:0}
 .bigbtn b span{display:inline;font-size:inherit;color:inherit;margin:0}[dir=rtl] .fig b{text-align:right}button.fig small{font-weight:500}.sec>.att+.btn,.iss>.att+.btn{margin-top:12px;justify-self:start}button.br{width:100%;background:none;border:0;font:inherit;font-size:15px;color:inherit;text-align:start;padding:6px 0;cursor:pointer;min-height:40px}button.br:hover{background:var(--tint)}.qbtn.ghost{background:transparent;border:1px dashed var(--line);color:var(--ink)}
 .tk,.add{border-inline-start:3px solid var(--line);padding:4px 10px;display:grid;gap:2px}
@@ -1060,7 +1063,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <p class="hint" id="aWin" hidden>التطبيق يعرض آخر 35 يوماً. للفترات الأقدم استخدم ملخصات الإدارة · The app shows the last 35 days. For older periods, use the daily summaries.</p>
   <p class="lead" id="aLead"></p>
   <div class="figs" id="aKpis"></div>
-  <div class="cols">
+  <div class="cols" id="aCols">
     <div class="panel"><h3>الملاحظات حسب النوع <span class="en">Notes by type</span></h3><div id="aKind"></div></div>
     <div class="panel"><h3>الخطأ من <span class="en">Caused by</span></h3><div id="aSrc"></div></div>
     <div class="panel"><h3>حسب القسم <span class="en">By department</span></h3><div id="aDept"></div></div>
