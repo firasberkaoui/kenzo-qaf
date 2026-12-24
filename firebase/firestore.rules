@@ -202,6 +202,25 @@ service cloud.firestore {
       allow read: if isMgmt();
       allow write: if false;
     }
+    // Who downloaded or shared what. Written once by that person about something they read; nobody changes it, not even the main user.
+    // A penalty can be recorded as downloaded, never as shared.
+    match /shares/{id} {
+      function taken() { return get(/databases/$(database)/documents/depts/$(request.resource.data.d)/$(request.resource.data.c)/$(request.resource.data.ref)).data.uid; }
+      allow read: if isMgmt();
+      allow create: if active() && mine()
+        && request.resource.data.keys().hasOnly(['uid', 'byName', 'byRole', 'at', 'how', 'c', 'd', 'ref', 'title'])
+        && request.resource.data.at is number && request.resource.data.byRole is string
+        && request.resource.data.byName is string && request.resource.data.byName.size() <= 80
+        && request.resource.data.title is string && request.resource.data.title.size() <= 160
+        && request.resource.data.d is string && request.resource.data.ref is string
+        && request.resource.data.how in ['file', 'wa', 'save', 'photo']
+        && request.resource.data.c in ['report', 'file', 'notes', 'money', 'buys', 'staff', 'stock', 'deps', 'hand', 'fin']
+        && (request.resource.data.how in ['save', 'photo'] || request.resource.data.c in ['report', 'fin', 'hand']
+          || (request.resource.data.c != 'staff' && request.resource.data.c != 'file'
+              && (readsAll(request.resource.data.c, request.resource.data.d) || taken() == request.auth.uid
+                || (isMaint() && request.resource.data.c == 'notes'))));
+      allow update, delete: if false;
+    }
     // Notes, quick notes and end-of-day reports, one folder per department.
     match /depts/{dept}/notes/{id} {
       // The sender may choose one more person to show it to ("to").

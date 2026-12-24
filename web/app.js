@@ -556,7 +556,7 @@ function showEditing(){
   $('i_unedit').onclick=()=>{editing=null;showEditing()};
   hydratePhotos();hydrateFiles();
 }
-document.addEventListener('click',e=>{const im=e.target.closest('.thumbs img[data-pid]');if(im&&im.src){$('lbImg').src=im.src;$('lightbox').hidden=false;$('lbClose').focus()}});
+document.addEventListener('click',e=>{const im=e.target.closest('.thumbs img[data-pid]');if(im&&im.src)openLight(im)});
 $('lbClose').onclick=()=>{$('lightbox').hidden=true};
 $('lightbox').addEventListener('click',e=>{if(e.target.id==='lightbox')$('lightbox').hidden=true});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('lightbox').hidden=true});
@@ -651,6 +651,7 @@ const NAV=[
   {id:'messages',ar:'الرسائل',en:'Messages',ok:()=>ACTIVE_ROLES.includes(role),b:'unread'},
   {id:'analysis',ar:'التحليل',en:'Analysis',ok:()=>isMgmt()},
   {id:'summary',ar:'ملخص الإدارة',en:'Daily summary',ok:()=>isMgmt()},
+  {id:'shares',ar:'سجل المشاركة والتنزيل',en:'Sharing record',ok:()=>isMgmt()},
   {id:'team',ar:'الفريق',en:'Team',ok:()=>role==='owner',b:'pend'},
   {id:'viewas',ar:'مشاهدة كموظف',en:'View as an employee',ok:()=>role==='owner'},
   {g:['إرسال','Send']},
@@ -749,11 +750,11 @@ const lastDays=(n,to)=>{const a=[];for(let i=0;i<=n;i++)a.push(addDays(to||bizDa
 const ownAll={};
 const colPath=(c,d)=>c==='fin'?'fin':`depts/${d}/${c}`;
 const docOf=(c,d)=>x=>({id:x.id,_c:c,_dept:d==='_'?'':d,...x.data()});
-function resetData(){LIVE={};OLD={};RDY={};oldFrom={};oldBusyN=0;msgs=[];msgReady=false;ownInbox=[];inReady=false;DRAFTS=[];draftsReady=false;DIR={};mtOn=false;STAT=null}
+function resetData(){LIVE={};OLD={};RDY={};oldFrom={};oldBusyN=0;msgs=[];msgReady=false;ownInbox=[];inReady=false;DRAFTS=[];draftsReady=false;DIR={};mtOn=false;STAT=null;SHARES=[];shOn=shReady=false}
 function startLive(){
   const from=liveFrom(),days=lastDays(LIVE_DAYS);
   COLS.forEach(c=>{LIVE[c]={};OLD[c]={};RDY[c]={};colSubs(c).forEach(([k,d,m])=>{
-    const ref=fs.collection(colPath(c,d)),onS=s=>{LIVE[c][k]=s.docs.map(docOf(c,d));if(!s.metadata.fromCache)RDY[c][k]=true;render()};
+    const ref=fs.collection(colPath(c,d)),onS=s=>{LIVE[c][k]=s.docs.map(docOf(c,d));if(!s.metadata.fromCache)RDY[c][k]=true;renderSoon()};
     if(m==='all'){dataSubs.push(ref.where('date','>=',from).orderBy('date','desc').limit(1500).onSnapshot(META,onS,fail));return}
     if(m==='mt'){dataSubs.push(ref.where('kind','==','equipment').limit(400).onSnapshot(META,onS,fail));return}
     if(m==='mo'){dataSubs.push(ref.where('uid','==',fbUser.uid).where('kind','==','equipment').where('status','==','open').limit(100).onSnapshot(META,onS,fail));return}
@@ -785,7 +786,7 @@ function needFrom(from){
       const ref=fs.collection(colPath(c,d)),qs=[];
       if(m==='all')qs.push(ref.where('date','>=',from).where('date','<',have));
       else if(!ownAll[c+k])for(let i=0;i<dates.length;i+=30)qs.push(ref.where('uid','==',fbUser.uid).where('date','in',dates.slice(i,i+30)));
-      qs.forEach(q=>{oldBusyN++;q.get().then(add).catch(()=>{if(oldFrom[c]===from)oldFrom[c]=have}).finally(()=>{oldBusyN--;render()})});
+      qs.forEach(q=>{oldBusyN++;q.get().then(add).catch(()=>{if(oldFrom[c]===from)oldFrom[c]=have}).finally(()=>{oldBusyN--;renderSoon()})});
     });
   });
 }
@@ -793,7 +794,7 @@ function needFrom(from){
 let DRAFTS=[],draftsReady=false,STAT=null,mtOn=false,DIR={};
 const DRAFT_DAYS=60;
 const draftBase=()=>`users/${fbUser.uid}/dfiles`;
-function subDrafts(){dataSubs.push(fs.collection(`users/${fbUser.uid}/drafts`).onSnapshot(META,s=>{DRAFTS=s.docs.map(x=>({id:x.id,...x.data()})).sort(sortInc);if(!s.metadata.fromCache)draftsReady=true;render()},fail))}
+function subDrafts(){dataSubs.push(fs.collection(`users/${fbUser.uid}/drafts`).onSnapshot(META,s=>{DRAFTS=s.docs.map(x=>({id:x.id,...x.data()})).sort(sortInc);if(!s.metadata.fromCache)draftsReady=true;renderSoon()},fail))}
 /* names and jobs of colleagues a note can be shown to: the same branch, and the office */
 function subDir(){if(isMgmt())return;const l=OFFICE_ROLES.includes(role)||role==='whead'?['office']:uniq(['office',myBranch()]).filter(Boolean);l.forEach(b=>dataSubs.push(fs.doc('dir/'+b).onSnapshot(s=>{DIR[b]=s.exists?s.data().list||[]:[];drawTo()},()=>{})))}
 const DIR_OFFICE=['accountant','procurement','hr','maint','whead'];
@@ -879,7 +880,7 @@ const STAGES=[['new','جديدة','New'],['doing','قيد الإصلاح','Being
 const isMt=x=>x.t==='inc'&&x.kind==='equipment';
 const stageOf=x=>x.status==='done'?'done':x.mst||'new';
 const canMaint=x=>isMt(x)&&x.status!=='done'&&(isMgmt()||role==='maint');
-const stageTag=x=>{const s=stageOf(x);return `<span class="tag ${s==='done'||s==='fixed'?'ok':s==='new'?'r':'a'}">${esc(lab(STAGES,s))}${s==='parts'&&x.mdue?` · <span dir="ltr">${esc(x.mdue)}</span>`:''}</span>`};
+const stageTag=x=>{const s=stageOf(x);return `<span class="tag ${s==='done'||s==='fixed'?'ok':s==='new'?'n':'a'}">${esc(lab(STAGES,s))}${s==='parts'&&x.mdue?` · <span dir="ltr">${esc(x.mdue)}</span>`:''}</span>`};
 function maintHTML(x){
   if(!isMt(x))return '';
   const log=x.mlog||[],late=stageOf(x)==='parts'&&x.mdue&&x.mdue<bizDate();
@@ -900,7 +901,7 @@ function maintHTML(x){
 document.addEventListener('change',e=>{if(e.target.name==='mt_st')$('mt_dueBox').hidden=e.target.value!=='parts'});
 let mtTab='open';
 /* management: every request however old, read when the page is first opened */
-function subMaint(){if(mtOn||!isMgmt()||!fs)return;mtOn=true;ALL_DEPTS.forEach(d=>dataSubs.push(fs.collection(`depts/${d}/notes`).where('kind','==','equipment').limit(400).onSnapshot(META,s=>{LIVE.notes['mt:'+d]=s.docs.map(docOf('notes',d));render()},fail)))}
+function subMaint(){if(mtOn||!isMgmt()||!fs)return;mtOn=true;ALL_DEPTS.forEach(d=>dataSubs.push(fs.collection(`depts/${d}/notes`).where('kind','==','equipment').limit(400).onSnapshot(META,s=>{LIVE.notes['mt:'+d]=s.docs.map(docOf('notes',d));renderSoon()},fail)))}
 function renderMaint(){
   subMaint();
   const all=rows('notes').filter(isMt),n=s=>all.filter(x=>stageOf(x)===s).length,m=bizDate().slice(0,7),cost=sum(all.filter(x=>x.mcost!=null&&ksaDay(x.mAt||x.at).slice(0,7)===m),x=>x.mcost);
@@ -930,9 +931,9 @@ const unreadCount=()=>!fbUser?0:myInbox().filter(m=>!m.read).length;
 function subMsgs(){
   const inbox=fs.collection(`users/${fbUser.uid}/inbox`).orderBy('at','desc').limit(150);
   if(role==='owner'){
-    dataSubs.push(fs.collection('messages').orderBy('at','desc').limit(150).onSnapshot(META,s=>{msgs=s.docs.map(x=>({id:x.id,...x.data()}));if(!s.metadata.fromCache)msgReady=true;render()},fail));
-    dataSubs.push(inbox.onSnapshot(META,s=>{ownInbox=s.docs.map(x=>({id:x.id,...x.data()}));if(!s.metadata.fromCache)inReady=true;render()},fail));
-  }else dataSubs.push(inbox.onSnapshot(META,s=>{msgs=s.docs.map(x=>({id:x.id,...x.data()}));if(!s.metadata.fromCache)msgReady=inReady=true;render()},fail));
+    dataSubs.push(fs.collection('messages').orderBy('at','desc').limit(150).onSnapshot(META,s=>{msgs=s.docs.map(x=>({id:x.id,...x.data()}));if(!s.metadata.fromCache)msgReady=true;renderSoon()},fail));
+    dataSubs.push(inbox.onSnapshot(META,s=>{ownInbox=s.docs.map(x=>({id:x.id,...x.data()}));if(!s.metadata.fromCache)inReady=true;renderSoon()},fail));
+  }else dataSubs.push(inbox.onSnapshot(META,s=>{msgs=s.docs.map(x=>({id:x.id,...x.data()}));if(!s.metadata.fromCache)msgReady=inReady=true;renderSoon()},fail));
 }
 const fileCache={},pdfUrl={};
 
@@ -987,7 +988,7 @@ function filesHTML(files,base){
   return (img.length?`<div class="thumbs">${img.map((f,n)=>`<img data-fp="${esc(base+'/'+f.id)}" alt="صورة ${n+1} · Photo ${n+1}">`).join('')}</div>`:'')
     +(rest.length?`<div class="files">${rest.map(f=>f.kind==='audio'
       ?`<div class="voice"><audio controls preload="none" data-fp="${esc(base+'/'+f.id)}" aria-label="رسالة صوتية · Voice note"></audio>${f.secs?`<small>${fmtSecs(f.secs)}</small>`:''}</div>`
-      :`<a class="fchip" data-raw data-pdf="${esc(base+'/'+f.id)}" target="_blank" rel="noopener"><b>PDF</b><span>${esc(f.name||'file.pdf')}</span></a>`).join('')}</div>`:'');
+      :`<a class="fchip" data-raw data-pdf="${esc(base+'/'+f.id)}" target="_blank" rel="noopener"><b>PDF</b><span>${esc(f.name||'file.pdf')}</span></a><a class="fdl" data-raw data-fdl data-pdf="${esc(base+'/'+f.id)}" download="${esc(f.name||'file.pdf')}" aria-label="${esc(L('تنزيل','Download'))}">⬇</a>`).join('')}</div>`:'');
 }
 function fillFile(el,p){
   const d=fileCache[p];if(typeof d!=='string'||!d)return;
@@ -1009,7 +1010,7 @@ function hydrateFiles(){
     fs.doc(p).get().then(async s=>{if(s.exists&&s.data().data){let d=s.data().data;for(let n=1;n<(s.data().parts||1);n++)d+=(await fs.doc(p+'~'+n).get()).data().data;fileCache[p]=d;document.querySelectorAll('[data-fp],[data-pdf]').forEach(x=>{if((x.dataset.fp||x.dataset.pdf)===p)fillFile(x,p)})}else delete fileCache[p]}).catch(()=>{delete fileCache[p]});
   });
 }
-document.addEventListener('click',e=>{const im=e.target.closest('.thumbs img[data-fp]');if(im&&im.src){$('lbImg').src=im.src;$('lightbox').hidden=false;$('lbClose').focus()}});
+document.addEventListener('click',e=>{const im=e.target.closest('.thumbs img[data-fp]');if(im&&im.src)openLight(im)});
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-pdf]');if(a&&!a.getAttribute('href')){e.preventDefault();note('الملف يتحمّل، حاول بعد لحظة · The file is still loading, try again in a moment',true)}});
 
 /* ---------- forms: lists and defaults ---------- */
@@ -1273,19 +1274,21 @@ function moneyActions(x){
 const opsLine=o=>{if(!o)return '';const p=[];
   [['compl','شكاوى','complaints'],['praise','إشادات','compliments'],['cancel','ملغاة','cancelled'],['ret','مرتجعة','returned'],['errors','أخطاء','errors'],['delays','تأخير','delays']].forEach(([k,a,e])=>{if(num(o[k]))p.push(L(`${a}: ${o[k]}`,`${o[k]} ${e}`))});
   return p.join(' · ')};
+/* a shortage is red, extra money is amber: said in words, not only by colour */
+const diffTag=v=>num(v)?`<span class="tag ${v<0?'r':'a'}">${esc(v<0?L('عجز','Short'):L('زيادة','Over'))} <span dir="ltr">${esc(sgn(v))}</span></span>`:'';
 function cashCard(c,mode){
   const d=c._dept||c.dept,base=`depts/${d}/mfiles`,tags=['<span class="tag">تقرير الكاشير · Cashier report</span>'];
   if(c.shift)tags.push(`<span class="tag">${esc(lab(SHIFTS,c.shift))}</span>`);
-  if(num(c.diff))tags.push(`<span class="tag ${c.diff<0?'r':'a'}">الفرق ${esc(sgn(c.diff))} · Difference ${esc(sgn(c.diff))}</span>`);
+  if(num(c.diff))tags.push(`${diffTag(c.diff)}`);
   if(c.mgr)tags.push('<span class="tag ok">✓ أكده المدير · Confirmed</span>');else tags.push('<span class="tag a">بانتظار تأكيد المدير · Waiting for the manager</span>');
   if(c.chk)tags.push(`<span class="tag ok">${esc(L('✓ تمت المراجعة','✓ Checked'))}</span>`);
-  if(c.void)tags.push('<span class="tag r">ملغي · Cancelled</span>');
+  if(c.void)tags.push('<span class="tag x">ملغي · Cancelled</span>');
   tags.push(shortTag(c));
   const net=cashSales(c),M=(ar,en,v)=>v==null||v===''?'':`<span class="nw">${esc(L(ar,en))} <b>${esc(sar(num(v)))}</b></span>`;
   const line=[M('كاش','Cash',c.cash),M('شبكة','Card',c.card),M('تطبيقات','Apps',c.apps),c.orders!=null?`<span class="nw">${esc(L(`${c.orders} طلب`,`${c.orders} orders`))}</span>`:''].filter(Boolean).join(' · ');
   const det=[['الكاش · Cash (A)',c.cash],...PAY.filter(p=>p[0]!=='cash'&&num(c[p[0]])).map(p=>[p[1]+' · '+p[2],c[p[0]]]),['الفعلي · Actual (A+B+C)',c.total],['فودكس · Foodics',c.foodics]].filter(r=>num(r[1])!=null);
   const o=c.ops||{},oText=OPS.filter(x=>!OPS_NUM.has(x[0])&&o[x[0]]).map(x=>[x[1]+' · '+x[2],o[x[0]]]);
-  return `<article class="iss money${c.void?' done':''}" data-col="money" data-dept="${esc(d)}" data-id="${esc(c.id||'')}">
+  return `<article class="iss money${c.void?' done void':num(c.diff)<0?' short':''}" data-col="money" data-dept="${esc(d)}" data-id="${esc(c.id||'')}">
     <div class="top">${tags.join('')}${net!=null?`<b class="amt">${riyal(net)}</b>`:''}</div>
     <div class="meta">${esc(deptS(d))} · ${esc(c.date)} ${esc(fmtTime(c.at))} · ${esc(c.cashier||c.byName||'')}</div>
     ${line?`<div class="mline" data-raw>${line}</div>`:''}
@@ -1302,9 +1305,9 @@ function buyCard(b,mode){
   if(b.for)tags.push(`<span class="tag">${esc(lab(BUY_FOR,b.for))}</span>`);
   if(b.paid)tags.push(`<span class="tag${b.paid==='own'?' a':''}">${esc(lab(PAID,b.paid))}</span>`);
   if(b.chk)tags.push(`<span class="tag ok">${esc(L('✓ تمت المراجعة','✓ Checked'))}</span>`);
-  if(b.void)tags.push('<span class="tag r">ملغي · Cancelled</span>');
+  if(b.void)tags.push('<span class="tag x">ملغي · Cancelled</span>');
   const items=(b.items||[]).length?`<ul class="items">${b.items.map(i=>`<li data-raw>${esc(i.n)}${i.q?' × '+esc(i.q):''}${i.a!=null?' — '+esc(sar(i.a)):''}</li>`).join('')}</ul>`:b.what?`<p class="txt"><b>${esc(b.what)}</b></p>`:'';
-  return `<article class="iss money buy${b.void?' done':''}" data-col="${esc(col)}" data-dept="${esc(d)}" data-id="${esc(b.id||'')}">
+  return `<article class="iss money buy${b.void?' done void':''}" data-col="${esc(col)}" data-dept="${esc(d)}" data-id="${esc(b.id||'')}">
     <div class="top">${tags.join('')}<b class="amt">${riyal(b.amount)}</b></div>
     <div class="meta">${esc(deptS(d))} · ${esc(b.date)} ${esc(fmtTime(b.at))} · ${esc(b.byName||'')}${b.shop?' · '+esc(b.shop):''}</div>
     ${items}${b.note?`<p class="txt">${esc(b.note)}</p>`:''}
@@ -1505,7 +1508,7 @@ function branchReport(b,d){
   if(x.buys.length)h+=`<div class="rlist">${x.buys.map(v=>`<div class="rl"><div class="rlh"><span>${esc(deptS(v.dept))} · <b>${esc(lab(BUY_FOR,v.for))}</b> · ${esc(lab(PAID,v.paid))}</span><b class="amt">${money(v.amount)}</b></div>
     <div class="rlb" data-raw>${esc(v.what||'')}${v.shop?' · '+esc(v.shop):''}</div></div>`).join('')}</div>`;
   if(x.drinks.length)h+=`<h3>${esc(L(`مشروبات ووجبات الموظفين: ${x.drinks.length} · ${sar(sum(x.drinks,v=>v.price))} ريال`,`Staff drinks and meals: ${x.drinks.length} · ${sar(sum(x.drinks,v=>v.price))} SAR`))}</h3>${drinkList(x.drinks,0)}`;
-  if(x.staff.length)h+=`<h3>${esc(L(`الجزاءات والقرارات: ${x.staff.length}`,`Penalties and decisions: ${x.staff.length}`))}</h3><div class="dwrap"><table class="dtbl"><tbody>${x.staff.map(p=>`<tr><td data-raw>${esc(p.emp)}</td><td>${esc(lab(PEN,p.type))}</td><td data-raw>${esc(p.what||'')}</td></tr>`).join('')}</tbody></table></div>`;
+  if(x.staff.length)h+=`<div class="pensec"><h3>${esc(L(`الجزاءات والقرارات: ${x.staff.length}`,`Penalties and decisions: ${x.staff.length}`))}</h3><div class="dwrap"><table class="dtbl"><tbody>${x.staff.map(p=>`<tr><td data-raw>${esc(p.emp)}</td><td>${esc(lab(PEN,p.type))}</td><td data-raw>${esc(p.what||'')}</td></tr>`).join('')}</tbody></table></div></div>`;
   return h+'</div>';
 }
 function branchCards(bs,d){
@@ -1744,6 +1747,7 @@ function csvDownload(name,head,rows){
   csvText(name,'\ufeff'+[head.map(q).join(','),...rows.map(r=>r.map(q).join(','))].join('\r\n'));
 }
 function csvText(name,text){
+  logShare('save',{c:/penalt/.test(name)?'staff':'report',title:name});
   if(window.KQ_SAVE){window.KQ_SAVE(name,text);return}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();
   setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
@@ -1824,7 +1828,7 @@ function msgCard(m,mode){
   const head=mode==='sent'?`<div class="meta">${esc(L('إلى','To'))}: ${esc(ids.map(id=>(m.toNames&&m.toNames[id])||'—').join('، '))}</div>`
     :`<div class="meta">${esc(m.fromName||'')} · ${esc(fmtDay(m.at))}</div>`;
   const st=mode==='sent'?`<div class="top"><span class="tag ${read.length===ids.length?'ok':'a'}">قرأها ${read.length} من ${ids.length} · Read by ${read.length} of ${ids.length}</span><span class="meta">${esc(fmtDay(m.at))}</span></div>${read.length?`<div class="meta">✓ ${esc(read.map(id=>(m.toNames&&m.toNames[id])||'').join('، '))}</div>`:''}`:'';
-  return `<article class="iss msgc${unread?' unread':''}" data-mid="${esc(m.id)}">${mode==='in'&&unread?'<div class="top"><span class="tag r">جديدة · New</span></div>':''}${head}${m.text?`<p class="txt">${esc(m.text)}</p>`:''}${filesHTML(m.files,base)}${st}</article>`;
+  return `<article class="iss msgc${unread?' unread':''}" data-mid="${esc(m.id)}">${mode==='in'&&unread?'<div class="top"><span class="tag n">جديدة · New</span></div>':''}${head}${m.text?`<p class="txt">${esc(m.text)}</p>`:''}${filesHTML(m.files,base)}${st}</article>`;
 }
 let marking=false;
 async function markRead(){
@@ -1839,7 +1843,7 @@ async function markRead(){
 function renderMessages(){
   const owner=role==='owner';
   $('mCompose').hidden=!owner;
-  {const l=sharedList();$('shBox').hidden=!l.length;keepTyping('shIn',l.slice(0,60).map(x=>itemRow(x,!viewAs&&!(x.seen||{})[fbUser.uid]?`<span class="tag r">${esc(L('جديدة','New'))}</span> `:'')).join(''))}
+  {const l=sharedList();$('shBox').hidden=!l.length;keepTyping('shIn',l.slice(0,60).map(x=>itemRow(x,!viewAs&&!(x.seen||{})[fbUser.uid]?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:'')).join(''))}
   if(owner)renderCompose();
   if(viewAs){$('msgInT').hidden=$('msgIn').hidden=true;$('msgTitle').textContent='';$('msgList').innerHTML=`<div class="empty">${esc(L('رسائل هذا الشخص خاصة ولا تظهر هنا','This person\'s messages are private and are not shown here'))}</div>`;return}
   const inb=myInbox();
@@ -1892,12 +1896,110 @@ const PDF_LIBS=['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas
 const loadScript=u=>new Promise((ok,no)=>{if(document.querySelector(`script[data-src="${u}"]`)){const s=document.querySelector(`script[data-src="${u}"]`);if(s.dataset.ok)ok();else{s.addEventListener('load',ok);s.addEventListener('error',no)}return}
   const s=document.createElement('script');s.src=u;s.dataset.src=u;s.onload=()=>{s.dataset.ok='1';ok()};s.onerror=()=>{s.remove();no(new Error('load'))};document.head.appendChild(s)});
 let pdfBusy=false;
-async function makePDF(html,name,btn){
+/* who took what out of the app: written once and never changed; management reads it */
+function logShare(how,m){
+  if(viewAs||!fs||!fbUser||!m)return;
+  fs.collection('shares').doc().set({uid:fbUser.uid,byName:myName().slice(0,80),byRole:role,at:Date.now(),how,c:m.c||'report',d:m.d||'',ref:m.ref||'',title:String(m.title||'').slice(0,160)})
+    .catch(err=>{if(err&&err.code==='permission-denied')note(errText(err))});
+}
+/* an item can leave the app by whoever sent it or reads all of its kind; a penalty never */
+const canSave=x=>!viewAs&&(isMineX(x)||readsAllX(x)||canMaint(x)||(x.t==='hand'&&(isMgmt()||isAcc()||x.recvUid===(fbUser&&fbUser.uid)))||(x._c==='fin'&&(isMgmt()||isAcc()))||(itemCol(x)==='staff'&&(isMgmt()||isHR())));
+const canShare=x=>canSave(x)&&itemCol(x)!=='staff';
+const itemMeta=x=>({c:itemCol(x),d:itemDept(x)||'',ref:x.id,title:[itemCol(x)==='fin'?lab(XT_ALL,x.t):itemTitle(x),itemDept(x)?deptS(itemDept(x)):x.branch?brL(x.branch):'',x.date].filter(Boolean).join(' · ')});
+async function fileText(p){
+  if(fileCache[p])return fileCache[p];
+  const s=await fs.doc(p).get();if(!s.exists)return '';let d=s.data().data||'';
+  for(let n=1;n<(s.data().parts||1);n++)d+=(await fs.doc(p+'~'+n).get()).data().data;
+  return fileCache[p]=d;
+}
+/* one note, report, bill, deposit or handover on paper. "out" is the copy that leaves the app: no names of staff involved */
+async function itemPaper(x,out){
+  if(x.t==='cash')return closingHTML(x)+await paperFiles(x);
+  const c=itemCol(x),R=[],P=(a,e,v)=>{if(v!=null&&v!=='')R.push([esc(L(a,e)),esc(String(v))])};
+  let h=pH(c==='fin'?lab(XT_ALL,x.t):itemTitle(x),[itemDept(x)?deptL(itemDept(x)):x.branch?brL(x.branch):'',x.date].filter(Boolean).join(' · ')),after='';
+  const B=(a,e,v)=>{if(v)after+=`<h4>${esc(L(a,e))}</h4><p class="blk box">${esc(v)}</p>`};
+  if(['inc','quick','rep'].includes(x.t)){
+    P('سجّلها','Logged by',x.byName);P('الوقت','Time',fmtDay(x.at));
+    if(x.t==='inc'){
+      P('الحالة','Status',x.status==='done'?L('تم الحل','Solved'):isMt(x)?lab(STAGES,stageOf(x)):L('مفتوحة','Open'));P('الأهمية','Urgency',lab(URG,x.urg||'med'));if(x.allergy)P('حساسية','Allergy',L('نعم','Yes'));
+      P('الطبق','Plate',x.item);P('رقم الطلب','Order',x.order);P('الطاولة','Table',x.table);P('طلب الضيف','Guest asked',x.asked);P('ما خرج','What was sent',x.sent);if(x.action)P('الإجراء','Action',lab(ACTIONS,x.action));if(num(x.value))P('الخسارة (ريال)','Lost (SAR)',sar(x.value));
+      if(!out)P('الموظف المعني','Staff involved',x.staff);if(x.mcost!=null)P('تكلفة الصيانة (ريال)','Repair cost (SAR)',sar(x.mcost));P('فاتورة الصيانة','Repair bill',x.mbill);
+      B('ماذا حدث','What happened',x.detail);B('ما تم عمله','What was done',x.solution);B('السبب','Root cause',x.cause);B('لمنع تكراره','To stop it happening again',x.prevent);
+      if((x.mlog||[]).length)after+=`<h4>${esc(L('متابعة الصيانة','Maintenance follow-up'))}</h4>`+pTable([L('الوقت','Time'),L('المرحلة','Stage'),L('التفاصيل','Details')],x.mlog.map(m=>[esc(fmtDay(m.at)),esc(lab(STAGES,m.st)),esc(m.text||'')]));
+    }else if(x.t==='quick')B('الملاحظة','Note',x.memo);
+    else{const o=x.ops||{};OPS.forEach(k=>{if(o[k[0]]!=null&&o[k[0]]!=='')P(k[1],k[2],o[k[0]])});if(x.none)P('المشاكل','Problems',L('بدون مشاكل','None'));
+      if((x.waste||[]).length)after+=`<h4>${esc(L('الهدر','Waste'))}</h4>`+pTable([L('الصنف','Item'),L('الكمية','Qty'),L('السبب','Reason'),L('القيمة','Value')],x.waste.map(w=>[esc(w.item),esc([w.qty,w.unit].filter(v=>v!=null).join(' ')),esc(lab(WASTE_R,w.reason)),w.value!=null?riyal(w.value):'—']));
+      if(x.fs)after+=`<h4>${esc(L('سلامة الغذاء','Food safety'))}</h4>`+pTable([L('الفحص','Check'),''],FS_CHECKS.map(f=>[esc(L(f[1],f[2])),x.fs[f[0]]?'✓':'✗']));
+      B('أصناف قاربت على النفاد','Running low',x.low);B('ملاحظات','Notes',x.notes);if(!out)B('احتياج تدريب','Training needs',x.train)}
+  }else{
+    /* money items: the same table as on the screen */
+    const t=document.createElement('div');t.innerHTML=x.t==='hand'?handCard(x):c==='fin'?finCard(x):detailHTML(x);langify(t);t.querySelectorAll('.tag.n').forEach(n=>n.remove());if(x.t==='hand')R.push([esc(L('المبلغ المسلَّم','Amount handed over')),riyal(x.gave)],[esc(L('الحالة','Status')),handState(x)]);
+    const rowsT=[...t.querySelectorAll('table.dtl tr,table.tbl tr')];rowsT.forEach(r=>{const d=r.children;if(d.length>1)R.push([d[0].innerHTML,[...d].slice(1).map(v=>v.innerHTML).join(' · ')])});
+    if(!rowsT.length)after+=`<div class="blk">${[...t.querySelectorAll('.kv>div,p')].map(n=>`<p>${n.innerHTML}</p>`).join('')}</div>`;
+  }
+  h+=`<table class="pt">${R.map(r=>`<tr><td>${r[0]}</td><td><b>${r[1]}</b></td></tr>`).join('')}</table>`+after;
+  (x.adds||[]).forEach(a=>{h+=`<p class="blk"><b>${esc(L('أضيف لاحقاً','Added later'))} (${esc(fmtDay(a.at))}):</b> ${esc(a.text)}</p>`});
+  return h+await paperFiles(x);
+}
+async function paperFiles(x){
+  const c=itemCol(x);if(c==='hand')return '';
+  const base=c==='fin'?`fin/${x.id}/files/`:filesBase(x)+'/',im=[],rest=[];
+  for(const p of x.photos||[])im.push(`depts/${itemDept(x)}/photos/${p}`);
+  (x.files||[]).forEach(f=>f.kind==='img'?im.push(base+f.id):rest.push(f));
+  let h='',miss=0;
+  for(const p of im){let d='';try{d=await fileText(p)}catch(err){}if(/^data:image\//.test(d))h+=`<div class="blk pimg"><img src="${esc(d)}" alt=""></div>`;else miss++}
+  if(h)h=`<h4>${esc(L('الصور','Photos'))}</h4>`+h;
+  const other=rest.length+(x.voice||[]).length;
+  if(other)h+=`<p class="blk">📎 ${esc(L(`مرفقات في التطبيق فقط (PDF أو صوت): ${other}`,`Attachments only in the app (PDF or voice): ${other}`))}</p>`;
+  if(miss)h+=`<p class="blk">${esc(L(`صور لم تُحمّل: ${miss}`,`Photos that did not load: ${miss}`))}</p>`;
+  return h;
+}
+const shareText=x=>[itemMeta(x).title,...snapLines(Object.assign({},x,{staff:''})).slice(2).map(([a,b])=>a+': '+b),x.detail||x.memo||x.note||x.notes||'',x.status==='done'&&x.solution?L('ما تم عمله','What was done')+': '+x.solution:''].filter(Boolean).join('\n').slice(0,1500);
+function takeHTML(x){
+  if(!canSave(x)||x.void)return '';
+  return `<div class="sec take"><h3>${esc(L('تنزيل ومشاركة','Download and share'))}</h3><div class="stackb"><button class="btn ghost" type="button" data-take="save">⬇ ${esc(L('تنزيل PDF','Download as PDF'))}</button>${canShare(x)?`<button class="btn ghost" type="button" data-take="share">📤 ${esc(L('مشاركة بالواتساب','Share on WhatsApp'))}</button>`:''}</div>
+    <p class="hint">${esc(canShare(x)?L('اسمك ووقت التنزيل أو المشاركة ينحفظان في سجل تراه الإدارة.','Your name and the time are kept in a record management sees.'):L('الجزاءات للتنزيل فقط ولا تُشارك.','Penalties can be downloaded only, never shared.'))}</p></div>`;
+}
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-take]');if(!b||b.disabled)return;const x=findItem(openRef);if(!x||!canSave(x))return;
+  const sh=b.dataset.take==='share';if(sh&&!canShare(x))return;
+  const old=b.textContent;b.disabled=true;b.textContent=L('جاري تجهيز الملف…','Making the file…');
+  try{const m=itemMeta(x),html=await itemPaper(x,sh);
+    await makePDF(html,pdfName(m.title.split(' · ')[0],x.date,String(x.id).slice(-4)),null,Object.assign(m,sh?{share:true,text:shareText(x)}:{noshare:true}))}
+  finally{b.disabled=false;b.textContent=old}
+});
+/* ---------- the record of what was downloaded or shared ---------- */
+let SHARES=[],shOn=false,shReady=false,shTab='share';
+function subShares(){if(shOn||!isMgmt()||!fs)return;shOn=true;dataSubs.push(fs.collection('shares').orderBy('at','desc').limit(300).onSnapshot(META,s=>{SHARES=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)shReady=true;if(current==='shares')renderSoon()},fail))}
+const SH_HOW={file:['📤 شارك الملف','📤 Shared the file'],wa:['💬 واتساب، نص','💬 WhatsApp, text'],save:['⬇ نزّل الملف','⬇ Downloaded'],photo:['⬇ نزّل صورة أو مرفق','⬇ Downloaded a photo or attachment']};
+function renderShares(){
+  subShares();const isS=x=>x.how==='file'||x.how==='wa',l=SHARES.filter(x=>shTab==='share'?isS(x):!isS(x));
+  $('shTabs').innerHTML=[['share',L('المشاركات','Shared'),SHARES.filter(isS).length],['save',L('التنزيلات','Downloads'),SHARES.filter(x=>!isS(x)).length]].map(t=>`<button type="button" class="ntab" data-sht="${t[0]}" aria-pressed="${t[0]===shTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
+  $('shList').innerHTML=waiting(shReady,l.map(x=>{const h=SH_HOW[x.how]||[x.how,x.how],u=users[x.uid],go=x.ref&&x.d&&!['report','file'].includes(x.c),T=go?'button':'div';
+    return `<${T} class="irow" data-raw${go?` type="button" data-open="${esc(x.c)}|${esc(x.d)}|${esc(x.ref)}"`:''}><b class="t">${esc((u&&u.name)||x.byName||'—')}</b><span class="v"></span><small>${esc(L(h[0],h[1]))} · ${esc(fmtDay(x.at))}</small><span class="e">${esc(x.title)}</span></${T}>`}).join(''),'لا يوجد شيء هنا · Nothing here');
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-sht]');if(b){shTab=b.dataset.sht;renderShares()}});
+/* photos: open, then download */
+function openLight(im){
+  $('lbImg').src=im.src;const p=im.dataset.fp||`depts/${im.dataset.dept}/photos/${im.dataset.pid}`,a=$('lbSave');
+  if(a.href&&a.href.startsWith('blob:'))URL.revokeObjectURL(a.href);
+  try{const s=im.src,bin=atob(s.slice(s.indexOf(',')+1)),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);a.href=URL.createObjectURL(new Blob([u8],{type:s.slice(5,s.indexOf(';'))}));a.hidden=!!viewAs}catch(err){a.hidden=true}
+  a.download=`photo-${p.split('/').pop().slice(0,8)}.jpg`;a.dataset.p=p;$('lightbox').hidden=false;$('lbClose').focus();
+}
+/* a person's own private files are never recorded */
+function logFile(p){if(!p||p.startsWith('users/'))return;const q=p.split('/'),x=current==='item'&&openRef?findItem(openRef):null;
+  logShare('photo',x?itemMeta(x):{c:q[2]==='pfiles'?'staff':'file',d:q[0]==='depts'?q[1]:'',title:[L('مرفق','Attachment'),q[0]==='depts'?deptS(q[1]):''].filter(Boolean).join(' · ')})}
+document.addEventListener('click',e=>{const a=e.target.closest('#lbSave,[data-fdl]');if(a&&a.getAttribute('href'))logFile(a.dataset.p||a.dataset.pdf)});
+async function makePDF(html,name,btn,meta){
+  meta=Object.assign({c:'report',title:name.replace(/\.pdf$/,'')},meta);
   if(pdfBusy)return;pdfBusy=true;const old=btn&&btn.textContent;if(btn){btn.disabled=true;btn.textContent=L('جاري تجهيز الملف…','Making the file…')}
   const host=document.createElement('div');
   try{
     await Promise.all(PDF_LIBS.map(loadScript));
-    host.className='pdfdoc';host.dir=LANG==='en'?'ltr':'rtl';host.lang=LANG==='en'?'en':'ar';host.innerHTML=html;document.body.appendChild(host);
+    host.className='pdfdoc';host.dir=LANG==='en'?'ltr':'rtl';host.lang=LANG==='en'?'en':'ar';host.innerHTML=html;
+    if(meta.strip)host.querySelectorAll('.pensec').forEach(n=>n.remove());
+    const pens=!!host.querySelector('.pensec');document.body.appendChild(host);
+    await Promise.all([...host.querySelectorAll('img')].map(i=>i.decode?i.decode().catch(()=>{}):0));
     await new Promise(r=>setTimeout(r,60));
     /* cut pages between rows and blocks, never through them */
     const W=794,PH=Math.floor(W*842/595.28),top=host.getBoundingClientRect().top,cuts=[];
@@ -1911,22 +2013,30 @@ async function makePDF(html,name,btn){
       const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(canvas,0,Math.round(a*k),canvas.width,c.height,0,0,canvas.width,c.height);
       if(i)pdf.addPage();pdf.addImage(c.toDataURL('image/jpeg',0.9),'JPEG',0,18,pw,(b-a)*sc);
       pdf.setFontSize(8);pdf.setTextColor(140);pdf.text(`${i+1} / ${pages.length}`,pw/2,pdf.internal.pageSize.getHeight()-12,{align:'center'})});
-    offerFile(pdf.output('blob'),name);
+    offerFile(pdf.output('blob'),name,Object.assign({},meta,pens?{noshare:true,again:()=>makePDF(html,name.replace(/\.pdf$/,'-share.pdf'),null,Object.assign({},meta,{strip:true,share:true,title:meta.title}))}:{}));
   }catch(err){note(L('تعذّر تجهيز ملف PDF. تأكد من الإنترنت وحاول مرة أخرى','Couldn\'t make the PDF. Check the internet and try again'))}
   finally{host.remove();pdfBusy=false;if(btn){btn.disabled=false;btn.textContent=old}}
 }
 /* the file is ready: one more tap saves or shares it (phones only allow that straight after a tap) */
 addEventListener('hashchange',()=>{const b=$('fileReady');if(b)b.hidden=true});
-function offerFile(blob,name){
-  const url=URL.createObjectURL(blob),file=typeof File==='function'?new File([blob],name,{type:'application/pdf'}):null;
+function offerFile(blob,name,m){
+  m=m||{};const url=URL.createObjectURL(blob),file=typeof File==='function'?new File([blob],name,{type:'application/pdf'}):null,can=!m.noshare&&!viewAs;
+  const files=can&&file&&navigator.canShare&&navigator.canShare({files:[file]});
   const box=$('fileReady');box.hidden=false;
-  box.innerHTML=`<b>${esc(L('الملف جاهز','The file is ready'))}</b><span data-raw>${esc(name)}</span><div class="chips"><a class="btn" href="${url}" download="${esc(name)}" data-fr>${esc(L('حفظ','Save'))}</a>${file&&navigator.canShare&&navigator.canShare({files:[file]})?`<button class="btn ghost" type="button" data-frs>${esc(L('مشاركة','Share'))}</button>`:''}<a class="btn ghost" href="${url}" target="_blank" rel="noopener">${esc(L('فتح','Open'))}</a><button class="btn ghost" type="button" data-frx>${esc(L('إغلاق','Close'))}</button></div>`;
-  box.onclick=e=>{if(e.target.closest('[data-frs]'))navigator.share({files:[file],title:name}).catch(()=>{});if(e.target.closest('[data-frx]')){box.hidden=true;setTimeout(()=>URL.revokeObjectURL(url),60000)}};
+  const sB=files?`<button class="btn${m.share?'':' ghost'}" type="button" data-frs>📤 ${esc(L('شارك الملف (واتساب وغيره)','Share the file (WhatsApp and others)'))}</button>`:'',tB=can&&m.text?`<a class="btn ghost" href="https://wa.me/?text=${encodeURIComponent(m.text)}" target="_blank" rel="noopener" data-frw>💬 ${esc(L('واتساب، نص فقط','WhatsApp, text only'))}</a>`:'';
+  box.innerHTML=`<b>${esc(L('الملف جاهز','The file is ready'))}</b><span data-raw>${esc(name)}</span>${can?`<small class="hint">${esc(L('المشاركة تُخرج المعلومات من التطبيق، وتنحفظ باسمك.','Sharing takes the information out of the app, and is recorded with your name.'))}</small>`:''}${m.again?`<small class="hint">${esc(L('هذا الملف فيه جزاءات، فلا يُشارك.','This file has penalties in it, so it is not shared.'))}</small>`:''}
+    <div class="chips">${m.share?sB+tB:''}<a class="btn${m.share?' ghost':''}" href="${url}" download="${esc(name)}" data-fr>${esc(L('حفظ','Save'))}</a>${m.share?'':sB+tB}${m.again?`<button class="btn ghost" type="button" data-fra>📤 ${esc(L('نسخة للمشاركة بدون الجزاءات','A copy to share, without penalties'))}</button>`:''}<a class="btn ghost" href="${url}" target="_blank" rel="noopener" data-fro>${esc(L('فتح','Open'))}</a><button class="btn ghost" type="button" data-frx>${esc(L('إغلاق','Close'))}</button></div>${can&&!files?`<small class="hint">${esc(L('لإرسال الملف نفسه من هذا الجهاز: احفظه ثم أرفقه في واتساب.','To send the file itself from this device: save it, then attach it in WhatsApp.'))}</small>`:''}`;
+  box.onclick=e=>{const q=s=>e.target.closest(s);
+    if(q('[data-frs]')){navigator.share({files:[file],title:name}).then(()=>logShare('file',m)).catch(err=>{if(!err||err.name!=='AbortError')note(L('تعذّرت المشاركة. احفظ الملف وأرفقه.','Could not share. Save the file and attach it.'))})}
+    if(q('[data-frw]'))logShare('wa',m);
+    if(q('[data-fr]')||q('[data-fro]'))logShare('save',m);
+    if(q('[data-fra]')){box.hidden=true;m.again()}
+    if(q('[data-frx]')){box.hidden=true;setTimeout(()=>URL.revokeObjectURL(url),60000)}};
 }
 /* the parts of every PDF */
 const pH=(t,sub)=>`<div class="blk ph"><div><b>${esc(t)}</b><div>${esc(sub||'')}</div></div><div class="pbrand">KENZO · QAF</div></div>`;
 const pTable=(head,rows,foot)=>`<table class="pt"><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody>${foot?`<tfoot><tr>${foot.map(c=>`<td>${c}</td>`).join('')}</tr></tfoot>`:''}</table>`;
-const pdfName=(...p)=>p.filter(Boolean).join('-').replace(/[^\p{L}\p{N}._-]+/gu,'-')+'.pdf';
+const pdfName=(...p)=>p.filter(Boolean).join('-').normalize('NFC').replace(/[\u064b-\u0652\u0640]/g,'').replace(/[^\p{L}\p{N}._-]+/gu,'-')+'.pdf';
 
 /* ---------- a day closing, laid out like the paper form ---------- */
 function closingHTML(c){
@@ -1948,7 +2058,7 @@ function closingHTML(c){
   return h;
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-cpdf]');if(!b)return;const [d,id]=b.dataset.cpdf.split('|');
-  const c=rows('money').find(x=>x.id===id&&itemDept(x)===d);if(c)makePDF(closingHTML(c),pdfName('closing',deptOf(d).b,c.date,c.shift),b)});
+  const c=rows('money').find(x=>x.id===id&&itemDept(x)===d);if(c)makePDF(closingHTML(c),pdfName('closing',deptOf(d).b,c.date,c.shift),b,Object.assign(itemMeta(c),canShare(c)?{text:shareText(c)}:{noshare:true}))});
 const closingBtn=c=>c&&c.id&&!c.void?`<button class="btn ghost small" type="button" data-cpdf="${esc(itemDept(c))}|${esc(c.id)}">PDF</button>`:'';
 
 /* ---------- the week: one branch or all, downloadable ---------- */
@@ -1983,7 +2093,7 @@ function weekHTML(b,from,to,forPdf){
   /* waste, purchases, drinks, penalties */
   const waste=sum(x.inc.filter(i=>WASTED.includes(i.kind)),i=>i.value)+sum(x.reps.flatMap(r=>r.waste||[]),w=>w.value);
   const sup={};x.buys.forEach(v=>{const k=String(v.shop||'—').trim()||'—';(sup[k]=sup[k]||{n:0,t:0});sup[k].n++;sup[k].t+=num(v.amount)||0});
-  h+=`<h3>${esc(L('المشتريات والهدر','Purchases and waste'))}</h3><div class="blk pkv"><div><span>${esc(L('الفواتير','Bills'))}</span><b>${x.buys.length}</b></div><div><span>${esc(L('مجموع الفواتير','Bills total'))}</span><b>${riyal(sum(x.buys,v=>v.amount))}</b></div><div><span>${esc(L('قيمة الهدر','Waste value'))}</span><b>${riyal(waste)}</b></div>${x.drinks.length?`<div><span>${esc(L('مشروبات ووجبات الموظفين','Staff drinks and meals'))}</span><b>${x.drinks.length} · ${riyal(sum(x.drinks,v=>v.price))}</b></div>`:''}${isMgmt()||isHR()?`<div><span>${esc(L('الجزاءات والقرارات','Penalties and decisions'))}</span><b>${x.staff.length}</b></div>`:''}</div>`;
+  h+=`<h3>${esc(L('المشتريات والهدر','Purchases and waste'))}</h3><div class="blk pkv"><div><span>${esc(L('الفواتير','Bills'))}</span><b>${x.buys.length}</b></div><div><span>${esc(L('مجموع الفواتير','Bills total'))}</span><b>${riyal(sum(x.buys,v=>v.amount))}</b></div><div><span>${esc(L('قيمة الهدر','Waste value'))}</span><b>${riyal(waste)}</b></div>${x.drinks.length?`<div><span>${esc(L('مشروبات ووجبات الموظفين','Staff drinks and meals'))}</span><b>${x.drinks.length} · ${riyal(sum(x.drinks,v=>v.price))}</b></div>`:''}${isMgmt()||isHR()?`<div class="pensec"><span>${esc(L('الجزاءات والقرارات','Penalties and decisions'))}</span><b>${x.staff.length}</b></div>`:''}</div>`;
   if(Object.keys(sup).length)h+=pTable([L('المورد','Supplier'),L('الفواتير','Bills'),L('المبلغ','Amount')],Object.entries(sup).sort((a,c)=>c[1].t-a[1].t).slice(0,15).map(([k,v])=>[esc(k),esc(v.n),riyal(v.t)]));
   return h;
 }
@@ -2018,7 +2128,7 @@ function findItem(r){
   const hit=rows(r.c).find(x=>x.id===r.id&&itemDept(x)===r.d);
   if(hit)return hit;
   const k=r.c+'/'+r.d+'/'+r.id;
-  if(itemCache[k]===undefined&&fs){itemCache[k]=null;fs.doc(`depts/${r.d}/${r.c}/${r.id}`).get().then(s=>{itemCache[k]=s.exists?{id:s.id,_c:r.c,_dept:r.d,...s.data()}:false;render()}).catch(()=>{itemCache[k]=false;render()})}
+  if(itemCache[k]===undefined&&fs){itemCache[k]=null;fs.doc(`depts/${r.d}/${r.c}/${r.id}`).get().then(s=>{itemCache[k]=s.exists?{id:s.id,_c:r.c,_dept:r.d,...s.data()}:false;renderSoon()}).catch(()=>{itemCache[k]=false;renderSoon()})}
   return itemCache[k]||null;
 }
 const itemTitle=x=>x.t==='inc'?lab(KINDS,x.kind):x.t==='quick'?L('ملاحظة سريعة','Quick note'):x.t==='rep'?L('تقرير نهاية اليوم','End-of-day report')
@@ -2089,7 +2199,7 @@ function renderItem(){
   if(!openRef){box.innerHTML='<div class="empty">—</div>';return}
   const x=findItem(openRef);
   if(!x){box.innerHTML=itemCache[openRef.c+'/'+openRef.d+'/'+openRef.id]===false?`<div class="empty">${esc(L('لا يمكن فتح هذا العنصر','This item cannot be opened'))}</div>`:'<div class="empty">… جاري التحميل · Loading…</div>';return}
-  if(openRef.c==='fin'||openRef.c==='hand'){box.innerHTML=`<p><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a></p>${openRef.c==='fin'?finCard(x):handCard(x)}`;return}
+  if(openRef.c==='fin'||openRef.c==='hand'){box.innerHTML=`<p><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a></p>${openRef.c==='fin'?finCard(x):handCard(x)}${takeHTML(x)}`;return}
   markSeen(x);
   const mine=isMineX(x),all=readsAllX(x),c=itemCol(x),t=x.talk||[],askers=(x.askers||[]).filter(u=>!fbUser||u!==fbUser.uid);
   const card=x.t==='rep'?repCard(x,'detail').replace('<details class="rep">','<details class="rep" open>'):detailHTML(x)||anyCard(x,'detail');
@@ -2111,7 +2221,7 @@ function renderItem(){
       <label for="itQ">${esc(L('سؤالك','Your question'))}</label><textarea id="itQ" rows="3"></textarea>${dictRow('itQ')}${attHTML('tFwd')}
       <button class="btn" type="button" data-itdo="fwd">${esc(L('تحويل','Forward'))}</button>${itMsgHTML('fwd')}</details>`;
   }
-  keepTyping('itBody',`<p><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a></p>${card}${addsHTML(x)}${maintHTML(x)}${seenHTML(x)}
+  keepTyping('itBody',`<p><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a></p>${card}${addsHTML(x)}${maintHTML(x)}${seenHTML(x)}${takeHTML(x)}
     <div class="sec"><h3>${esc(L('الأسئلة والأجوبة','Questions and answers'))}</h3>${t.length?talkHTML(x,true):`<p class="muted">${esc(L('لا توجد أسئلة بعد','No questions yet'))}</p>`}</div>
     ${act}`);
 }
@@ -2173,7 +2283,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-itdo]');if
 
 /* ---------- messages: questions, answers and forwarded items ---------- */
 function inboxCard(m){
-  const unread=!m.read,new_=unread?'<span class="tag r">جديدة · New</span>':'';
+  const unread=!m.read,new_=unread?'<span class="tag n">جديدة · New</span>':'';
   const r=m.ref,att=r?filesHTML(m.files,`depts/${r.d}/tfiles`):'',open=r?`<button class="linkbtn" type="button" data-open="${esc(r.c)}|${esc(r.d)}|${esc(r.id)}">${esc(L('افتح ›','Open ›'))}</button>`:'';
   if(m.kind==='ask')return `<article class="iss msgc${unread?' unread':''}"><div class="top">${new_}<span class="tag a">${esc(L('سؤال عن','Question about'))} ${esc(m.title||'')}</span></div>
     <div class="meta">${esc(m.fromName||'')} · ${esc(fmtDay(m.at))}</div><p class="txt">${esc(m.text||'')}</p>${att}<div class="xopen">${r?`<button class="btn small" type="button" data-open="${esc(r.c)}|${esc(r.d)}|${esc(r.id)}">${esc(L('افتح وجاوب ›','Open and answer ›'))}</button>`:''}</div></article>`;
@@ -2286,7 +2396,7 @@ $('fy').addEventListener('submit',async e=>{
    What the giver wrote never changes. The receiver writes the amount they counted; every count is kept. */
 const handDiff=x=>x.recv==null?0:Math.round((x.recv-x.gave)*100)/100;
 function handState(x){
-  if(x.void)return `<span class="tag r">${esc(L('ملغاة','Cancelled'))}</span>`;
+  if(x.void)return `<span class="tag x">${esc(L('ملغاة','Cancelled'))}</span>`;
   const d=handDiff(x),D=d?` <span class="tag r">${esc(L('فرق','Difference'))} <span dir="ltr">${esc(sgn(d))}</span></span>`:'';
   return (x.st==='dep'?`<span class="tag ok">✓ ${esc(L('أُودع في البنك','Deposited'))}</span>`:x.st==='recv'?`<span class="tag a">${esc(L('استُلم، لم يُودع بعد','Received, not deposited yet'))}</span>`:`<span class="tag a">${esc(L('بانتظار الاستلام','Waiting to be received'))}</span>`)+D;
 }
@@ -2419,10 +2529,10 @@ const rowText=x=>x.t==='buy'?[x.what,x.note].filter(Boolean).join(' · '):x.t===
 const rowVal=x=>x.t==='hand'?riyal(x.gave):x.t==='final'?riyal(cashSales(x)):x.t==='cash'?riyal(cashSales(x)):x._c==='drinks'?riyal(x.price):['buy','ret','waste','exp','dep'].includes(x.t)||(x.t==='pen'&&num(x.amount))?riyal(x.amount):x.t==='inc'&&num(x.value)?riyal(x.value):'';
 const isNew=x=>Date.now()-(x.at||0)<864e5;
 function rowState(x){
-  if(x.void)return `<span class="tag r">${esc(L('ملغاة','Cancelled'))}</span>`;
+  if(x.void)return `<span class="tag x">${esc(L('ملغاة','Cancelled'))}</span>`;
   if(x.t==='hand')return handState(x);
   if(x.t==='ret'&&x.buyNo&&!x.retNo&&!x.chk)return `<span class="tag a">${esc(L('بانتظار فاتورة الإرجاع','Waiting for the return bill'))}</span>`;
-  if(['cash','buy','ret','waste','exp','dep'].includes(x.t)&&x._c!=='notes')return x.chk?`<span class="tag ok">✓ ${esc(L('تمت المراجعة','Checked'))}</span>`:`${isNew(x)?`<span class="tag r">${esc(L('جديدة','New'))}</span> `:''}<span class="tag a">${esc(L('بانتظار المراجعة','To check'))}</span>`;
+  if(['cash','buy','ret','waste','exp','dep'].includes(x.t)&&x._c!=='notes')return x.chk?`<span class="tag ok">✓ ${esc(L('تمت المراجعة','Checked'))}</span>`:`${isNew(x)?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:''}<span class="tag a">${esc(L('بانتظار المراجعة','To check'))}</span>`;
   if(x.t==='inc')return x.status==='done'?`<span class="tag ok">✓ ${esc(L('تم الحل','Solved'))}</span>`:`<span class="tag a">${esc(L('مفتوحة','Open'))}</span>`;
   if(x.t==='quick')return `<span class="tag a">${esc(L('بانتظار التفاصيل','Details to come'))}</span>`;
   return '';
@@ -2434,15 +2544,18 @@ function itemRow(x,extra){
 }
 
 /* ---------- lists to check: waiting first, checked and cancelled apart ---------- */
+/* what the card is, in words */
+const KIND_T=x=>({cash:'🧾 '+L('تقفيل','Closing'),buy:'🛒 '+L('مشتريات','Purchase'),dep:'🏦 '+L('إيداع','Deposit'),ret:'↩️ '+L('إرجاع','Return'),waste:'🗑 '+L('هدر','Waste'),exp:'⏳ '+L('انتهاء صلاحية','Expired')})[x.t]||itemTitle(x);
+const cardTitle=x=>x.t==='cash'?(x.cashier||x.byName||itemTitle(x)):x.t==='dep'?(x.bank||itemTitle(x)):['ret','waste','exp'].includes(x.t)?(x.shop||x.item||itemTitle(x)):rowTitle(x);
 function checkCard(x){
   const c=itemCol(x),d=itemDept(x),b=[];
   if(canCheck(x)&&!x.chk&&!x.void)b.push(`<button class="btn small" type="button" data-chk>✓ ${esc(L('تمت المراجعة','Mark checked'))}</button>`);
   if(canConfirm(x)&&!x.mgr&&!x.void)b.push(`<button class="btn ghost small" type="button" data-confirm>${esc(L('تأكيد التقرير','Confirm report'))}</button>`);
   if(c==='money'&&x.t==='cash')b.push(closingBtn(x));
   const R=(a,e,v)=>v?`<span class="nw">${esc(L(a,e))}: <b>${v}</b></span>`:'';
-  return `<article class="iss money${x.t==='buy'?' buy':''}" data-raw data-col="${esc(c)}" data-dept="${esc(d)}" data-id="${esc(x.id)}">
-    <div class="deth"><h4 class="emp">${esc(rowTitle(x))}</h4><b class="amt">${rowVal(x)}</b></div>
-    <div class="top">${rowState(x)}${x.t==='cash'?shortTag(x):''}${num(x.diff)?`<span class="tag ${x.diff<0?'r':'a'}">${esc(L('الفرق','Difference'))} <span dir="ltr">${esc(sgn(x.diff))}</span></span>`:''}</div>
+  return `<article class="iss money${x.t==='buy'?' buy':''}${x.void?' void':num(x.diff)<0?' short':''}" data-raw data-col="${esc(c)}" data-dept="${esc(d)}" data-id="${esc(x.id)}">
+    <div class="deth"><h4 class="emp">${esc(cardTitle(x))}</h4><b class="amt">${rowVal(x)}</b></div>
+    <div class="top"><span class="tag k">${esc(KIND_T(x))}</span>${rowState(x)}${x.t==='cash'?shortTag(x):''}${diffTag(x.diff)}</div>
     <div class="mline">${[R('الفرع','Branch',esc(deptS(d))),R('التاريخ','Date',esc(x.date)),R('أدخلها','Entered by',esc(x.byName||'')),R('الدفع','Paid with',x.paid?esc(lab(PAID,x.paid)):''),R('استلمه من','Received from',esc(x.from||''))].filter(Boolean).join(' · ')}</div>
     ${x.note?`<p class="txt">${esc(x.note)}</p>`:''}
     <div class="xopen">${b.join('')}<button class="btn ghost small" type="button" data-open="${esc(c)}|${esc(d)}|${esc(x.id)}">${esc(L('التفاصيل','Details'))}</button></div></article>`;
@@ -3043,9 +3156,12 @@ function renderTeamRows(){
       <div><button class="btn small" type="button" data-saveuser>حفظ · Save</button> <span class="msg" data-umsg role="status"${Date.now()-(savedAt[id]||0)<5000?' style="color:var(--ok)"':''}>${Date.now()-(savedAt[id]||0)<5000?esc(L('تم الحفظ ✓','Saved ✓')):''}</span></div></div></div>`;
   }).join(''):'<div class="empty">لم ينضم أحد بعد · Nobody has joined yet</div>';
 }
+/* data arrives in many small pieces: the page is drawn once for all of them, not once for each */
+let soon=0;
+function renderSoon(){if(!soon)soon=setTimeout(()=>{soon=0;render()},60)}
 function render(){
   updateBadges();
-  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,viewas:renderViewAs,
+  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,shares:renderShares,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,viewas:renderViewAs,
     finance:renderFinance,penalties:renderPenalties,messages:renderMessages,buys:renderBuys,drinks:renderDrinks,drink:renderDrinkForm,accrep:renderAccForm}[current]||(()=>{}))();
   PICKERS.forEach(p=>p.draw());hydratePhotos();hydrateFiles();
 }
@@ -3065,7 +3181,7 @@ function route(){
   if(v==='search'&&moved&&!$('s_q').value)setTimeout(()=>$('s_q').focus(),50);
   $('findBtn').hidden=!allowedView('search')||v==='search';drawSelects();
   /* the quick-note button floats over pages you read; forms have their own send button at the bottom */
-  $('fab').hidden=!noteDepts().length||['quick','incident','auth','pending','config','cash','report','buy','pen','drink','accrep','team','item','messages','stock','dep','hand','review','search','viewas'].includes(v)||!!viewAs;
+  $('fab').hidden=!noteDepts().length||['quick','incident','auth','pending','config','cash','report','buy','pen','drink','accrep','team','item','messages','stock','dep','hand','review','search','viewas','shares'].includes(v)||!!viewAs;
   if(v==='pending'){
     $('pWho').textContent=[me&&me.name,fbUser&&fbUser.email].filter(Boolean).join(' · ');
     const off=role==='off';
@@ -3262,9 +3378,9 @@ function startData(){
   if(key===dataKey)return;
   stopData();dataKey=key;
   if(isMgmt()){
-    dataSubs.push(fs.collection('users').onSnapshot(s=>{users={};s.docs.forEach(d=>{users[d.id]=d.data()});render();drawTo();syncDir()},fail));
-    dataSubs.push(fs.doc('stats/drafts').onSnapshot(s=>{STAT=s.exists?s.data():null;if(current==='notes')render()},()=>{}));
-    dataSubs.push(fs.collection('summaries').orderBy('date','desc').limit(90).onSnapshot(META,s=>{sums=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)sumReady=true;render()},fail));
+    dataSubs.push(fs.collection('users').onSnapshot(s=>{users={};s.docs.forEach(d=>{users[d.id]=d.data()});renderSoon();drawTo();syncDir()},fail));
+    dataSubs.push(fs.doc('stats/drafts').onSnapshot(s=>{STAT=s.exists?s.data():null;if(current==='notes')renderSoon()},()=>{}));
+    dataSubs.push(fs.collection('summaries').orderBy('date','desc').limit(90).onSnapshot(META,s=>{sums=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)sumReady=true;renderSoon()},fail));
   }
   startLive();
 }

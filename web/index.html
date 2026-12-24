@@ -105,7 +105,7 @@ h3.h{font-size:19px;margin:8px 0 12px}
 .meta{color:var(--soft);font-size:14px}
 .txt{white-space:pre-wrap;margin:0;unicode-bidi:plaintext;text-align:start}
 .tag{font-size:13px;padding:2px 10px;border-radius:99px;background:var(--tint);font-weight:600}
-.tag.r{background:var(--red);color:#fff}.tag.a{background:light-dark(#fdf0d8,#3b2c10);color:var(--amber)}.tag.ok{color:var(--ok)}
+.tag.r{background:var(--red);color:#fff}.tag.n{background:#1f6fbf;color:#fff}.tag.x{background:light-dark(#e4e2dc,#39413d);color:light-dark(#4b524e,#c9cfcb)}.tag.k{background:none;border:1.5px solid var(--teal);color:var(--ink)}.tag.a{background:light-dark(#fdf0d8,#3b2c10);color:var(--amber)}.tag.ok{color:var(--ok)}
 .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px 14px;font-size:15px}
 .kv div span{color:var(--soft);display:block;font-size:13px}
 .reply{background:var(--tint);border-radius:10px;padding:8px 12px;font-size:15px}
@@ -165,6 +165,7 @@ button.fig{font:inherit;color:inherit;text-align:start;cursor:pointer;position:r
 .pill{display:inline-block;font-size:12px;padding:1px 9px;border-radius:99px;background:var(--red);color:#fff;margin-inline-start:6px}
 #lightbox{position:fixed;inset:0;z-index:50;background:rgba(3,3,3,.92);display:grid;place-items:center;padding:20px}
 #lightbox img{max-width:100%;max-height:85vh;border-radius:12px}
+#lbSave{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));inset-inline:0;margin:auto;width:max-content}.fdl{display:inline-grid;place-items:center;min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:inherit;font-size:18px}.fdl:not([href]){opacity:.35}
 #lightbox button{position:absolute;top:calc(14px + env(safe-area-inset-top));inset-inline-end:14px}
 .vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .bigbtn.quick{background:#f0b44c;color:#1d1500}
@@ -240,8 +241,8 @@ html[data-lang=en] .en{font-size:inherit!important;color:inherit!important;font-
 html[data-lang=en] body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
 
 /* ---------- new records: cash reports, purchases, penalties, messages ---------- */
-.iss.money{border-inline-start-color:var(--mint)}.iss.buy{border-inline-start-color:#d38b1c}.iss.pen{border-inline-start-color:var(--red)}
-.iss.msgc{border-inline-start-color:var(--teal)}.iss.msgc.unread{border-inline-start-color:var(--red);background:light-dark(#fffaf2,#1c2620)}
+.iss.money,.iss.buy{border-inline-start-color:var(--teal)}.iss.money.short{border-inline-start-color:var(--red)}.iss.money.void{border-inline-start-color:var(--line)}.iss.pen{border-inline-start-color:var(--red)}
+.iss.msgc{border-inline-start-color:var(--teal)}.iss.msgc.unread{border-inline-start-color:#1f6fbf;background:light-dark(#fffaf2,#1c2620)}
 .amt{margin-inline-start:auto;font:800 20px/1.1 system-ui,sans-serif;direction:ltr}
 .mline{font-size:15px;font-variant-numeric:tabular-nums}
 .mline b{font-weight:700}
@@ -379,7 +380,7 @@ tr.warnrow td{background:rgba(179,38,30,.08)}
 .pdfdoc th{background:#f0f0f0}.pdfdoc td.n{text-align:end}.pdfdoc tr.tot td{background:#f6f6f6;font-weight:600}.pdfdoc tr.grand td{background:#eee;font-weight:800}.pdfdoc tfoot td{font-weight:800;background:#f0f0f0}
 .pdfdoc .neg{color:#b3261e}.pdfdoc .pkv{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0}.pdfdoc .pkv div{border:1px solid #ccc;border-radius:6px;padding:6px 8px;display:grid}.pdfdoc .pkv span{font-size:11.5px;color:#555}
 .pdfdoc .box{border:1px solid #bbb;border-radius:6px;padding:8px;min-height:40px;white-space:pre-wrap}.pdfdoc .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}.pdfdoc .sign div{border-top:1px solid #111;padding-top:4px;display:grid}.pdfdoc .sign span{font-size:11.5px;color:#555}
-.pdfdoc .plogo{background:#fff}.pdfdoc .picon{color:#555}
+.pdfdoc .pimg{margin:6px 0}.pdfdoc .pimg img{max-width:100%;max-height:520px;display:block;border:1px solid #ccc}.pdfdoc .tag{color:#111;background:#eee}.pdfdoc .plogo{background:#fff}.pdfdoc .picon{color:#555}
 .pdfdoc .dr,.pdfdoc .dr *{color:#111!important;background:transparent}.pdfdoc .dr .dtbl td,.pdfdoc .dr .dtbl th{border:1px solid #bbb}
 .att{margin-top:12px}.twobtn{display:grid;grid-template-columns:1fr 1fr;gap:8px}.twobtn .qbtn{min-height:52px;font-size:15.5px}
 #findBtn{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;color:#f3efe6;border:1px solid #2f4a43}
@@ -919,6 +920,12 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <div id="mtList" style="margin-top:14px"></div>
 </section>
 
+<section class="view" id="v-shares" hidden>
+  <p class="dayline">من نزّل أو شارك، وماذا، ومتى. لا أحد يقدر يعدّلها · Who downloaded or shared what, and when. Nobody can change it.</p>
+  <div class="ntabs" id="shTabs" role="group" aria-label="النوع · Type" data-raw></div>
+  <div id="shList" style="margin-top:14px"></div>
+</section>
+
 <section class="view" id="v-review" hidden>
   <div id="rvWait" data-raw></div>
   <details class="more filt"><summary>افتح يوماً آخر · Open another day</summary><div class="grid">
@@ -1202,7 +1209,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 
 <div id="fileReady" hidden></div>
 <a id="fab" href="#quick" aria-label="ملاحظة سريعة · Quick note" hidden><b>+</b></a>
-<div id="lightbox" hidden><button class="btn small" type="button" id="lbClose">إغلاق · Close</button><img id="lbImg" alt="صورة · Photo"></div>
+<div id="lightbox" hidden><button class="btn small" type="button" id="lbClose">إغلاق · Close</button><a class="btn small" id="lbSave" hidden>⬇ تنزيل · Download</a><img id="lbImg" alt="صورة · Photo"></div>
 
 <script src="vendor/firebase-app-compat.js"></script>
 <script src="vendor/firebase-auth-compat.js"></script>
