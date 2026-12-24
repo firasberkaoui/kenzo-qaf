@@ -2624,13 +2624,15 @@ function incCard(i,mode){
   if(i.status==='done'){
     foot+=`<div class="solved"><b>✓ ${esc(L('تم الحل','Solved'))}</b><span data-raw>${i.doneBy?' — '+esc(i.doneBy):''}${i.doneAt?' · '+esc(fmtDay(i.doneAt)):''}</span>${R('ما تم عمله','What was done',i.solution)}${R('السبب','Root cause',i.cause)}${R('لمنع تكراره','To stop it happening again',i.prevent)}</div>`;
     if(mine||role==='owner')foot+='<div><button class="btn ghost small" data-reopen type="button">لم يُحل، أعد فتحها · Not solved, reopen</button></div>';
-  }else if(mine||role==='owner'){
+  }else if(mine){
     foot+=`<details class="more solve"><summary>تم الحل؟ · Solved?</summary><div class="grid">
       <div><label>ما تم عمله · What was done</label><input data-sol data-keep="sol"></div>
       <div><label>السبب الأساسي · Root cause</label><input data-cause data-keep="cause" placeholder="لماذا حدث؟ · Why did it happen?"></div>
       <div><label>لمنع تكراره · To stop it happening again</label><input data-prev data-keep="prev"></div>
       <div><button class="btn small" type="button" data-solve>✓ تم الحل · Mark solved</button></div></div></details>`;
-  }else foot+=`<div class="wait">${esc(L('ينتظر الحل من '+(i.byName||'صاحب الملاحظة'),'Waiting for '+(i.byName||'the person who logged it')+' to solve it'))}</div>`;
+  }else foot+=`<div class="wait">${esc(L('ينتظر الحل من '+(i.byName||'صاحب الملاحظة'),'Waiting for '+(i.byName||'the person who logged it')+' to solve it'))}</div>`
+    /* the main user can still close it for someone who left; one small line, never a form to fill in */
+    +(role==='owner'?`<details class="solve closefor"><summary>${esc(L('إغلاقها بدلاً عنه','Close it for them'))}</summary><div class="resolve2"><label>${esc(L('ما تم عمله','What was done'))}</label><input data-sol data-keep="sol"><div><button class="btn ghost small" type="button" data-solve>${esc(L('✓ إغلاق الملاحظة','✓ Close the note'))}</button></div></div></details>`:'');
   return `<article class="iss ${isUrgent(i)?'high':i.urg==='med'?'med':''} ${i.status==='done'?'done':''}" data-dept="${esc(dept)}" data-id="${esc(i.id||'')}">
     ${noteTop(i,lab(KINDS,i.kind),state,tags.filter(Boolean).join(''))}
     ${noteSecH('ماذا حدث','What happened',(i.detail?`<p class="txt">${esc(i.detail)}</p>`:'')+voicesHTML(i.voice,dept,i.vtext))}
