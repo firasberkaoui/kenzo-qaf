@@ -2,6 +2,20 @@
 (()=>{
 'use strict';
 
+/* The page and this code must be the same version. A phone can still hold the page of an older version:
+   then get the new page and open again (at most twice), instead of stopping half-way. */
+{
+  const V='23',box=document.getElementById('v-loading');
+  let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
+  if(!box||box.dataset.v!==V){
+    const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
+    if(n<2){try{sessionStorage.setItem('kq-fresh',String(n+1))}catch(err){}again().catch(()=>setTimeout(()=>location.reload(),4000))}
+    else if(box){box.innerHTML='<div class="sec"><h2>يوجد تحديث جديد <span class="en">There is a new update</span></h2><button class="btn" type="button">افتح التحديث · Open the update</button></div>';box.querySelector('button').onclick=()=>again().catch(()=>location.reload())}
+    return;
+  }
+  try{sessionStorage.removeItem('kq-fresh')}catch(err){}
+}
+
 /* ---------- helpers ---------- */
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
