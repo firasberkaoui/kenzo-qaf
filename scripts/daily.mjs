@@ -192,8 +192,6 @@ export function buildSummary(all, users, D) {
   const cashDepts = [...new Set([...users.filter(u => u.role === 'cashier' && u.dept).map(u => u.dept), ...users.flatMap(deptsOf)].filter(d => dept(d).sales))];
   const noCash = cashDepts.filter(d => !st.cash.some(c => c.dept === d) && !st.rep.some(r => r.dept === d && r.sales));
   if (noCash.length) follow.push({ ar: 'لا يوجد تقرير كاشير: ' + noCash.map(d => dept(d).ar).join('، '), en: 'No cash report from: ' + noCash.map(d => dept(d).en).join(', ') });
-  const unconf = st.cash.filter(c => !c.mgr);
-  if (unconf.length) follow.push({ ar: `تقارير كاشير لم يؤكدها المدير: ${unconf.length} (${[...new Set(unconf.map(c => dept(c.dept).ar))].join('، ')})`, en: `Cashier reports the manager hasn't confirmed: ${unconf.length} (${[...new Set(unconf.map(c => dept(c.dept).en))].join(', ')})` });
   const extra = st.drinks.filter(x => x.extra);
   if (extra.length) follow.push({ ar: `مشروب ثانٍ لموظف في نفس اليوم: ${extra.map(x => x.emp).join('، ')}`, en: `A second drink on the same day: ${extra.map(x => x.emp).join(', ')}` });
   const unpaid = st.buys.filter(b => b.paid === 'own');

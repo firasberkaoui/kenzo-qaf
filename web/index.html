@@ -178,7 +178,7 @@ button.fig{font:inherit;color:inherit;text-align:start;cursor:pointer;position:r
 .itbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}.itbar .icons{display:flex;gap:8px}
 .askbox{border:2px solid var(--teal)}.sec.seenl{padding:12px 16px;gap:10px;margin-bottom:16px}.seenl li b{flex:1 1 auto}.rcv{color:#8a9490;font-weight:800;min-width:26px;direction:ltr;display:inline-grid;place-items:center}.rcv.rd{color:#1f9d55}
 .pdfdoc .xitem{border-bottom:2px solid #999;padding-bottom:14px;margin-bottom:18px}.pdfdoc .xitem:last-child{border:0}
-.urgbar{display:block;background:var(--red);color:#fff;font-weight:800;text-decoration:none;border-radius:14px;padding:14px 16px;margin-bottom:14px}.urgbar[hidden]{display:none}.plbar{background:#1f6fbf;border:0;font:inherit;font-weight:800;width:100%;text-align:start;cursor:pointer}
+.urgbar{display:block;background:var(--red);color:#fff;font-weight:800;text-decoration:none;border-radius:14px;padding:14px 16px;margin-bottom:14px}.urgbar[hidden]{display:none}.cashbar{background:#f0b44c;color:#1c1400}.badge.new{background:light-dark(#d9d3c5,#3a4a45);color:light-dark(#0e1615,#f3efe6)}.navn{display:flex;gap:6px;flex:none}.bigbtn .badge{margin-inline-start:auto;font-size:16px;line-height:28px;min-width:30px}.plbar{background:#1f6fbf;border:0;font:inherit;font-weight:800;width:100%;text-align:start;cursor:pointer}
 .plb{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0;display:grid;gap:8px}.plb.off{opacity:.7}.plb h4{margin:0;font-size:17px}
 .tkc{display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}.tkc h3{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.tkp{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px}.tkl{display:grid;gap:2px;max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px 12px}.tkl label{margin:0}
 .person{display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
@@ -478,11 +478,12 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <main class="wrap" id="main">
 <button type="button" class="urgbar plbar" id="plBar" hidden>تغيّرت قائمة الفروع. اضغط لتحديث التطبيق · The list of branches changed. Tap to refresh</button>
 <a class="urgbar" id="urgBar" href="#notes" hidden data-raw></a>
+<a class="urgbar cashbar" id="cashBar" href="#dep" hidden data-raw></a>
 <div id="note" role="status"></div>
 <div class="card2" id="installBox" hidden></div>
 <div class="card2" id="pushBox" hidden></div>
 
-<section class="view" id="v-loading" data-v="24">
+<section class="view" id="v-loading" data-v="25">
   <div class="sec"><h2>جاري التحميل… <span class="en">Loading…</span></h2></div>
 </section>
 
@@ -614,7 +615,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <form id="fc" novalidate>
     <div class="sec">
       <h2>التقرير اليومي للكاشير <span class="en">Cashier daily report</span></h2>
-      <p>نفس التقرير الورقي: المبيعات والعمليات والملاحظات. يرسله كل كاشير في نهاية ورديته، ويؤكده المشرف أو مدير الفرع · The paper Daily Report: sales, operations and notes. Each cashier sends one at the end of their shift; the supervisor or branch manager confirms it.</p>
+      <p>نفس التقرير الورقي: المبيعات والعمليات والملاحظات. يرسله كل كاشير في نهاية ورديته، ويصل المحاسب والإدارة مباشرة · The paper Daily Report: sales, operations and notes. Each cashier sends one at the end of their shift; it goes straight to the accountant and management.</p>
       <div class="grid">
         <div><label for="c_dept">الفرع · Branch</label><select id="c_dept"></select></div>
         <div><label for="c_date">التاريخ · Date</label><input id="c_date" type="date"><p class="dayline" id="c_date_day" data-raw></p><p class="hint" id="c_late" data-raw></p></div>
@@ -1327,6 +1328,6 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <script src="vendor/firebase-firestore-compat.js"></script>
 <script src="vendor/firebase-messaging-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 /* Service worker: keeps the app working on a weak connection and shows notifications. */
-const CACHE = 'kq-v24';
-const SHELL = ['./', 'index.html', 'app.js?v=24', 'firebase-config.js', 'manifest.webmanifest',
+const CACHE = 'kq-v25';
+const SHELL = ['./', 'index.html', 'app.js?v=25', 'firebase-config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'vendor/firebase-app-compat.js', 'vendor/firebase-auth-compat.js', 'vendor/firebase-firestore-compat.js', 'vendor/firebase-messaging-compat.js'];
 

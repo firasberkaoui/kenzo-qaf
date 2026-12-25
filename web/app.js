@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='24',box=document.getElementById('v-loading');
+  const V='25',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -734,7 +734,7 @@ const noteWriter=()=>noteDepts().length>0;
 const NAV=[
   {id:'home',ar:'الرئيسية',en:'Home',ok:()=>!isMgmt()&&sendDepts().length>0},
   {id:'today',ar:'التقرير اليومي',en:'Daily report',ok:()=>isMgmt()||extraSee().length>0},
-  {id:'notes',ar:'الملاحظات والمشاكل',en:'Notes and problems',ok:()=>isMgmt()||extraSee().length>0,b:'open'},
+  {id:'notes',ar:'الملاحظات والمشاكل',en:'Notes and problems',ok:()=>isMgmt()||extraSee().length>0},
   {id:'crew',ar:'ملاحظات الموظفين',en:'Staff notes',ok:()=>isMgmt()||leadBranch().length>0,b:'crew'},
   {id:'tasks',ar:'المهام',en:'Tasks',ok:()=>ACTIVE_ROLES.includes(role),b:'tk'},
   {id:'maint',ar:'طلبات الصيانة',en:'Maintenance requests',ok:()=>isMgmt()||isMaintP()||leadBranch().length>0,b:'mt'},
@@ -782,7 +782,7 @@ function buildNav(v){
   const items=NAV.filter(n=>n.g||(!n.hide&&n.ok())),out=[];
   items.forEach((n,i)=>{if(!n.g||items.slice(i+1).some(x=>!x.g))out.push(n)});
   $('nav').innerHTML=out.map(n=>{if(n.g)return `<div class="ng">${n.g[0]} · ${n.g[1]}</div>`;const l=navLab(n);
-    return `<a class="ni" href="#${n.id}"${n.id===v?' aria-current="page"':''}><span class="nl">${esc(l[0])} · ${esc(l[1])}</span>${n.b?`<b class="badge" data-b="${n.b}" hidden></b>`:''}</a>`}).join('');
+    return `<a class="ni" href="#${n.id}"${n.id===v?' aria-current="page"':''}><span class="nl">${esc(l[0])} · ${esc(l[1])}</span><span class="navn">${NEW_IN[n.id]?`<b class="badge new" data-nw="${n.id}" hidden></b>`:''}${n.b?`<b class="badge" data-b="${n.b}" hidden></b>`:''}</span></a>`}).join('');
   const cur=NAV.find(n=>n.id===v),cl=cur&&navLab(cur);
   $('pageTitle').textContent=cl?cl[0]+' · '+cl[1]:v==='item'||v==='drill'?'التفاصيل · Details':'';
   document.body.classList.toggle('nonav',!out.some(n=>n.id));
@@ -796,21 +796,46 @@ function drawWho(){
 }
 function updateBadges(){
   const live=c=>{const o=[];for(const d in (LIVE[c]||{}))if(!/^(mt|mo|to|br):/.test(d))LIVE[c][d].forEach(x=>o.push(x));return o};
-  const sees=allowedView('notes');
-  const c={open:sees?live('notes').filter(x=>x.lv!=='br'&&((x.t==='inc'&&x.status!=='done')||x.t==='quick')).length:0,crew:leadBranch().length&&!viewAs?rows('notes').filter(x=>x.br===true&&leadBranch().includes(itemDept(x))&&x.status!=='done'&&!(x.seen||{})[fbUser.uid]).length:0,unread:unreadCount()+sharedNew(),dr:DRAFTS.length,tk:myTasks().length,mt:allowedView('maint')?rows('notes').filter(x=>isMt(x)&&['new','doing','parts'].includes(stageOf(x))).length:0,
+  const c={crew:leadBranch().length&&!viewAs?rows('notes').filter(x=>x.br===true&&leadBranch().includes(itemDept(x))&&x.status!=='done'&&!(x.seen||{})[fbUser.uid]).length:0,unread:unreadCount()+sharedNew(),dr:DRAFTS.length,tk:myTasks().length,mt:isMaintP()?rows('notes').filter(x=>isMt(x)&&['new','doing','parts'].includes(stageOf(x))).length:0,
     pend:role==='owner'?Object.values(users).filter(u=>u.role==='pending').length:0,
     hand:depSendDepts().length?rows('hand').filter(x=>x.st==='sent'&&forMe(x)).length:0,rev:isAcc()?reviewDays().length:0,
     chk:isAcc()?[...live('money'),...live('buys'),...live('stock'),...live('deps')].filter(x=>!x.void&&!x.chk).length:0};
-  drawUrgBar();
+  drawUrgBar();drawCashBar();
   for(const [i,c] of [['fClosePdf','money'],['fCsv','money'],['bPdf','buys'],['bCsv','buys'],['dCsv','drinks'],['pCsv','staff'],['tPdf','notes'],['tPrint','notes']])$(i).classList.toggle('nodl',!!viewAs||!canDown(c));
   document.querySelectorAll('[data-b]').forEach(b=>{const n=c[b.dataset.b]||0;b.hidden=!n;b.textContent=n});
-  $('menuBtn').classList.toggle('dot',!!(c.unread||c.pend));
+  const nw=newCounts();document.querySelectorAll('[data-nw]').forEach(b=>{const n=nw[b.dataset.nw]||0;b.hidden=!n;b.textContent=n>99?'99+':n;b.setAttribute('aria-label',L(`جديد: ${n}`,`New: ${n}`))});
+  $('menuBtn').classList.toggle('dot',!!(c.unread||c.pend||c.hand));
 }
 /* new urgent notes nobody here has opened yet: a bar on every page, for whoever receives them */
 function drawUrgBar(){
   const pg=isMgmt()?'notes':leadBranch().length?'crew':'',el=$('urgBar');
   const n=!pg||viewAs||!fbUser||current===pg||current==='item'?0:(pg==='notes'?allItems():rows('notes').filter(x=>x.br===true&&leadBranch().includes(itemDept(x)))).filter(x=>x.t==='inc'&&urgOpen(x)&&x.uid!==fbUser.uid&&!(x.seen||{})[fbUser.uid]&&x.at>Date.now()-2*864e5).length;
   el.hidden=!n;if(n){el.href='#'+pg;el.textContent=L(`🚨 ملاحظات عاجلة لم تفتحها: ${n}`,n===1?'🚨 1 urgent note you have not opened':`🚨 ${n} urgent notes you have not opened`)}
+}
+function drawCashBar(){
+  const l=fbUser&&!viewAs&&depSendDepts().length?rows('hand').filter(x=>x.st==='sent'&&forMe(x)):[],el=$('cashBar'),t=sar(sum(l,x=>x.gave));
+  el.hidden=!l.length||current==='dep'||current==='hand';
+  if(l.length)el.textContent='💵 '+(l.length===1?L(`عندك ${t} ريال للاستلام من ${l[0].byName||''}`,`${t} SAR waiting for you from ${l[0].byName||''}`):L(`عندك ${l.length} مبالغ للاستلام، المجموع ${t} ريال`,`${l.length} amounts waiting for you, ${t} SAR in total`));
+}
+/* what came to each section since this person last opened it on this phone (the first time: in the last day).
+   Red numbers in the menu are things to do; these grey ones are only new */
+const NEW_IN={
+  notes:()=>allItems().filter(x=>x.t==='inc'||x.t==='quick'),
+  crew:()=>isMgmt()?rows('notes').filter(x=>x.br===true&&x.lv==='br'):[],
+  maint:()=>isMaintP()?[]:rows('notes').filter(isMt),
+  today:()=>allItems().filter(x=>x.t==='rep'),
+  finance:()=>isAcc()?[]:[...rows('money').filter(x=>x.t==='cash'),...rows('deps'),...rows('stock'),...rows('fin')],
+  buys:()=>rows('buys'),
+  penalties:()=>rows('staff')
+};
+let NV=null,nvUid='';
+function newCounts(){
+  const out={};if(!fbUser||viewAs)return out;
+  const key='kq-nv-'+fbUser.uid,now=Date.now();
+  if(nvUid!==fbUser.uid){nvUid=fbUser.uid;try{NV=JSON.parse(localStorage.getItem(key)||'null')}catch(err){NV=null}NV=NV||{first:now-864e5}}
+  if(NEW_IN[current]&&!document.hidden){const old=NV[current]||0;NV[current]=now;if(now-old>3000)try{localStorage.setItem(key,JSON.stringify(NV))}catch(err){}}
+  for(const v in NEW_IN)if(v!==current&&allowedView(v)){const from=NV[v]||NV.first;out[v]=NEW_IN[v]().filter(x=>(x.at||0)>from&&x.uid!==fbUser.uid&&!x.void).length}
+  return out;
 }
 function setMenu(open){document.body.classList.toggle('menu',open);$('menuBtn').setAttribute('aria-expanded',open?'true':'false')}
 $('menuBtn').onclick=()=>setMenu(!document.body.classList.contains('menu'));
@@ -1343,7 +1368,7 @@ function drawDepTo(){
 }
 $('h_dept').addEventListener('change',drawDepTo);
 /* late, or sent for someone else: said on the closing itself */
-const closeTags=x=>x.t!=='cash'?'':`${x.late?`<span class="tag a">${esc(L('متأخر','Late'))}</span>`:''}${x.cashierUid&&x.cashierUid!==x.uid?`<span class="tag k">${esc(L(`أرسلها ${x.byName||''} عن ${x.cashier||''}`,`Sent by ${x.byName||''} for ${x.cashier||''}`))}</span>`:''}`;
+const closeTags=x=>x.t!=='cash'?'':`${x.late?`<span class="tag a">${esc(L('متأخر','Late'))}</span>`:''}${x.cashierUid&&x.cashierUid!==x.uid?`<span class="tag k">${esc(L(`أرسلها ${x.byName||''} عن ${x.cashier||''}`,`Sent by ${x.byName||''} for ${x.cashier||''}`))}</span>`:''}${mgrNotes(x).length?`<span class="tag a">📝 ${esc(L('عليها ملاحظة','Has a note'))}</span>`:''}`;
 function extraDefaults(){
   scopeSelect('y_dept',depSendDepts());scopeSelect('k_dept',stockSendDepts());stockBoxes();calcDep();
   scopeSelect('c_dept',cashSendDepts());scopeSelect('b_dept',buySendDepts());scopeSelect('p_dept',penSendDepts());scopeSelect('d_dept',drinkSendDepts());
@@ -1583,8 +1608,9 @@ $('fa2').addEventListener('submit',async e=>{
 /* who may check (accountant), confirm (the manager's signature on a cashier report) and cancel (whoever sent it, until it is checked) */
 /* only the accountant (or management) checks, and never what they sent themselves */
 const canCheck=x=>(isMgmt()||isAcc())&&!(fbUser&&x.uid===fbUser.uid);
-/* the closing is confirmed by management, or a branch manager who reads that branch's closings */
-const canConfirm=x=>x.t==='cash'&&(isMgmt()||(role==='brmgr'&&seesAll('money',x.dept)))&&!(fbUser&&x.uid===fbUser.uid);
+/* a manager's note under a closing: a line of its "talk" (k: mnote); what the cashier sent never changes.
+   Before 26 December 2026 a manager confirmed each closing (mgr, mgrNote): only the note of those is still shown */
+const mgrNotes=x=>[...(x.mgrNote?[{text:x.mgrNote,byName:x.mgrBy,at:x.mgrAt}]:[]),...(x.talk||[]).filter(m=>m.k==='mnote')];
 /* reviewed: one clear mark everywhere */
 const chkTag=x=>x&&x.chk?`<span class="tag chk">✅ ${esc(L('تمت المراجعة','Reviewed'))}</span>`:'';
 const canReview=x=>itemCol(x)==='notes'&&x.t!=='quick'&&isMgmt()&&!viewAs&&!isMineX(x);
@@ -1592,8 +1618,7 @@ function moneyActions(x){
   const mine=fbUser&&x.uid===fbUser.uid;let h='';
   if(x.void)return '';
   if(x.t==='cash'){
-    if(x.mgr)h+=`<div class="reply">✓ أكده المدير · Confirmed by the manager<span data-raw>${x.mgrBy?' — '+esc(x.mgrBy):''}${x.mgrAt?' · '+esc(fmtTime(x.mgrAt)):''}${x.mgrNote?'<br>'+esc(x.mgrNote):''}</span></div>`;
-    else if(canConfirm(x))h+=`<div class="resolve"><input data-mgrnote data-keep="mgr" aria-label="ملاحظة المدير · Manager's note" placeholder="ملاحظة المدير (اختياري) · Manager's note (optional)"><button class="btn small" type="button" data-confirm>تأكيد التقرير · Confirm report</button></div>`;
+    if(x.mgrNote)h+=`<div class="reply">📝 ${esc(L('ملاحظة المدير','Manager\'s note'))}<span data-raw>${x.mgrBy?' — '+esc(x.mgrBy):''}<br>${esc(x.mgrNote)}</span></div>`;
   }
   if(x.chk)h+=`<div class="reply">✅ ${esc(L('تمت المراجعة','Reviewed'))}<span data-raw>${x.chkBy?' — '+esc(x.chkBy):''}${x.chkNote?'<br>'+esc(x.chkNote):''}</span></div>`;
   else if(canCheck(x))h+=`<div class="resolve"><input data-chknote data-keep="chk" aria-label="ملاحظة المراجعة · Check note" placeholder="ملاحظة (اختياري) · Note (optional)"><button class="btn small" type="button" data-chk>سجّلها كمُراجعة · Mark as reviewed</button></div>`;
@@ -1610,7 +1635,6 @@ function cashCard(c,mode){
   const d=c._dept||c.dept,base=`depts/${d}/mfiles`,tags=['<span class="tag">تقرير الكاشير · Cashier report</span>'];
   if(c.shift)tags.push(`<span class="tag">${esc(lab(SHIFTS,c.shift))}</span>`);
   if(num(c.diff))tags.push(`${diffTag(c.diff)}`);
-  if(c.mgr)tags.push('<span class="tag ok">✓ أكده المدير · Confirmed</span>');else tags.push('<span class="tag a">بانتظار تأكيد المدير · Waiting for the manager</span>');
   if(c.chk)tags.unshift(chkTag(c));
   if(c.void)tags.push('<span class="tag x">ملغي · Cancelled</span>');
   tags.push(closeTags(c),shortTag(c));
@@ -1684,7 +1708,7 @@ function finCard(f){
 }
 function anyCard(x,mode){return x.t==='inc'?incCard(x,mode||'head'):x.t==='quick'?quickCard(x,mode||'head'):x.t==='rep'?repCard(x,mode):x.t==='cash'?cashCard(x,mode):x.t==='buy'?buyCard(x,mode):x.t==='pen'||x.t==='hr'?penCard(x,mode):['ret','waste','exp','dep'].includes(x.t)?checkCard(x):''}
 document.addEventListener('click',async e=>{
-  const b=e.target.closest('[data-chk],[data-unchk],[data-void],[data-hrok],[data-hrundo],[data-confirm]');
+  const b=e.target.closest('[data-chk],[data-unchk],[data-void],[data-hrok],[data-hrundo]');
   if(!b||!fs)return;
   const card=b.closest('[data-col]');if(!card)return;
   if(b.matches('[data-void]')&&b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='اضغط مرة ثانية للتأكيد · Tap again to confirm';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='إلغاء هذا · Cancel this'}},4000);return}
@@ -1693,7 +1717,6 @@ document.addEventListener('click',async e=>{
   try{
     if(b.matches('[data-chk]'))await ref.update({chk:true,chkAt:Date.now(),chkBy:myName(),chkNote:v('[data-chknote]')});
     else if(b.matches('[data-unchk]'))await ref.update({chk:false,chkAt:null,chkBy:'',chkNote:''});
-    else if(b.matches('[data-confirm]'))await ref.update({mgr:true,mgrAt:Date.now(),mgrBy:myName(),mgrNote:v('[data-mgrnote]')});
     else if(b.matches('[data-void]'))await ref.update({void:true,voidAt:Date.now()});
     else if(b.matches('[data-hrok]')){if(!v('[data-hrnote]')){b.disabled=false;card.querySelector('[data-hrnote]').focus();return}await ref.update({hr:true,hrAt:Date.now(),hrBy:myName(),hrNote:v('[data-hrnote]')})}
     else await ref.update({hr:false,hrAt:null,hrBy:'',hrNote:''});
@@ -1708,7 +1731,7 @@ function homeButtons(){
   if(buySendDepts().length)out.push(B('buy','buy','🛒 فاتورة مشتريات · Purchase bill'));
   if(stockSendDepts().length)out.push(B('stock','buy','↩️ إرجاع، هدر، انتهاء صلاحية · Return, waste, expiry'));
   if(handSendDepts().length)out.push(B('hand','cash','💵 تسليم كاش للإيداع · Hand over cash'));
-  if(depSendDepts().length)out.push(B('dep','cash','🏦 استلام وإيداع في البنك · Receive and deposit'));
+  if(depSendDepts().length){const n=rows('hand').filter(x=>x.st==='sent'&&forMe(x)).length;out.push(B('dep','cash','🏦 استلام وإيداع في البنك · Receive and deposit').replace('</a>',n?`<b class="badge">${n}</b></a>`:'</a>'))}
   if(repDepts().length)out.push(B('report','alt','📋 تقرير نهاية اليوم · End-of-day report'));
   if(drinkSendDepts().length)out.push(B('drink','pen','☕ مشروب أو وجبة موظف · Staff drink or meal'));
   if(penSendDepts().length)out.push(B('pen','pen','⚠️ جزاء موظف · Staff penalty'));
@@ -1816,7 +1839,7 @@ function branchReport(b,d){
     h+=`<h3>2. ${esc(L('العمليات والخدمة','Operations and service'))}</h3>`+opsTable(co?co.ops:legacy&&legacy.ops||{});
     const notes=x.cash.flatMap(c=>[c.note&&[c,L('سبب الفرق','Reason for the difference'),c.note],c.opnotes&&[c,L('ملاحظات','Notes'),c.opnotes]].filter(Boolean));
     h+=`<h3>3. ${esc(L('ملاحظات التشغيل','Operational notes'))}</h3>`+(notes.length?notes.map(([c,t,v])=>`<p class="txt"><b data-raw>${esc(c.cashier||c.byName||'')} (${esc(lab(SHIFTS,c.shift))}) — ${esc(t)}:</b> ${esc(v)}</p>`).join(''):'<p class="muted">—</p>');
-    h+=`<div class="signs">${x.cash.map(c=>`<div><b>${esc(L('الكاشير','Cashier'))}:</b> <span data-raw>${esc(c.cashier||c.byName||'')} · ${esc(fmtTime(c.at))}</span><br><b>${esc(L('المدير','Manager'))}:</b> <span data-raw>${c.mgr?'✓ '+esc(c.mgrBy||'')+' · '+esc(fmtTime(c.mgrAt)):esc(L('لم يؤكد بعد','not confirmed yet'))}</span></div>`).join('')}</div>`;
+    h+=`<div class="signs">${x.cash.map(c=>`<div><b>${esc(L('الكاشير','Cashier'))}:</b> <span data-raw>${esc(c.cashier||c.byName||'')} · ${esc(fmtTime(c.at))}</span>${mgrNotes(c).map(m=>`<br><b>${esc(L('ملاحظة','Note'))} — ${esc(m.byName||'')}:</b> <span data-raw>${esc(m.text||'')}</span>`).join('')}</div>`).join('')}</div>`;
   }
   others.forEach(id=>{
     const rs=x.reps.filter(v=>v.dept===id);
@@ -1847,7 +1870,7 @@ function branchReport(b,d){
 }
 function branchCards(bs,d){
   return `<div class="bcards">${bs.map(b=>{
-    const x=branchData(b,d),sd=x.cash.length,fo=sum(x.cash,c=>cashSales(c)),ord=sum(x.cash,c=>c.orders),conf=x.cash.filter(c=>c.mgr).length;
+    const x=branchData(b,d),sd=x.cash.length,fo=sum(x.cash,c=>cashSales(c)),ord=sum(x.cash,c=>c.orders);
     const others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&(!deptOf(id).off||x.reps.some(r=>r.dept===id))),sent=others.filter(id=>x.reps.some(r=>r.dept===id)).length,hasSales=deptsOfBranch(b).some(id=>deptOf(id).sales);
     const open=x.inc.filter(i=>i.status!=='done').length+x.quick.length;
     if(isStock(b)){const s=stockData(b,d,d),R2=(a,v)=>`<div class="row2"><span>${esc(a)}</span><b>${v}</b></div>`;
@@ -1855,7 +1878,7 @@ function branchCards(bs,d){
     const R=(a,v)=>`<div class="row2"><span>${esc(a)}</span><b>${v}</b></div>`;
     return `<button type="button" class="bcard" data-br="${esc(b)}"><h3>${esc(brL(b))}</h3>
       ${hasSales?R(L('المبيعات (فودكس)','Sales (Foodics)'),sd?esc(sar(fo)):'—')+R(L('الطلبات','Orders'),sd?esc(String(ord)):'—')+R(L('عجز أو زيادة','Short or extra'),sd?osHTML(sum(x.cash,shortOf),sum(x.cash,overOf)):'—')
-        +R(L('تقارير الكاشير','Cashier reports'),esc(sd?L(`${sd} (أكد المدير ${conf})`,`${sd} (${conf} confirmed)`):L('لا يوجد بعد','none yet'))):''}
+        +R(L('تقارير الكاشير','Cashier reports'),esc(sd?String(sd):L('لا يوجد بعد','none yet'))):''}
       ${others.length?R(L('تقارير نهاية اليوم','End-of-day reports'),esc(`${sent} / ${others.length}`)):''}
       ${R(L('مشاكل مفتوحة','Open problems'),esc(String(open)))}
       ${R(L('المشتريات','Purchases'),esc(x.buys.length?`${x.buys.length} · ${sar(sum(x.buys,v=>v.amount))}`:'—'))}
@@ -1964,9 +1987,9 @@ function renderFinance(){
 $('fCsv').onclick=()=>{
   const from=$('fFrom').value,to=$('fTo').value,bs=finBranches(),inB=x=>x.date>=from&&x.date<=to&&(fBranch?deptOf(x.dept).b===fBranch:bs.includes(deptOf(x.dept).b));
   const list=toCheck().filter(inB).sort((a,b)=>a.at-b.at);
-  csvDownload(`kenzo-qaf-finance-${fBranch||'all'}-${from}-to-${to}.csv`,['Date','Time','Branch','Department','Type','By','Cashier','Shift','Cash (A)','Mada','Visa','Mastercard','Card (B)','Kenzo App','HungerStation','Jahez','ToYou','Keeta','The Chefz','Apps (C)','Actual (A+B+C)','Foodics','Difference','Reason','Orders','Bought for','Items','Shop','Amount (SAR)','Paid with','Notes','Confirmed by manager','Checked','Checked by','Cancelled'],
+  csvDownload(`kenzo-qaf-finance-${fBranch||'all'}-${from}-to-${to}.csv`,['Date','Time','Branch','Department','Type','By','Cashier','Shift','Cash (A)','Mada','Visa','Mastercard','Card (B)','Kenzo App','HungerStation','Jahez','ToYou','Keeta','The Chefz','Apps (C)','Actual (A+B+C)','Foodics','Difference','Reason','Orders','Bought for','Items','Shop','Amount (SAR)','Paid with','Notes','Manager notes','Checked','Checked by','Cancelled'],
     list.map(x=>[x.date,fmtTime(x.at),BRANCHES.find(b=>b.id===deptOf(x.dept).b)?.en,dname(x.dept),x.t==='cash'?'Cashier report':x.t==='buy'?'Purchase':{dep:'Bank deposit',ret:'Return',waste:'Waste',exp:'Expired'}[x.t],x.byName,x.cashier,x.shift?lab(SHIFTS,x.shift):'',x.cash,x.mada,x.visa,x.mc,x.card,x.kapp,x.hunger,x.jahez,x.toyou,x.keeta,x.chefz,x.apps,x.total,x.foodics,x.diff,x.note,x.orders,
-      x.for?lab(BUY_FOR,x.for):'',x.what||x.item||x.bank,x.shop||x.from,x.amount,x.paid?lab(PAID,x.paid):'',x.t==='cash'?[x.opnotes,x.notes].filter(Boolean).join(' | '):x.note,x.mgr?(x.mgrBy||'Yes'):'',x.chk?'Yes':'',x.chkBy,x.void?'Yes':'']));
+      x.for?lab(BUY_FOR,x.for):'',x.what||x.item||x.bank,x.shop||x.from,x.amount,x.paid?lab(PAID,x.paid):'',x.t==='cash'?[x.opnotes,x.notes].filter(Boolean).join(' | '):x.note,x.t==='cash'?mgrNotes(x).map(m=>`${m.byName||''}: ${m.text||''}`).join(' | '):'',x.chk?'Yes':'',x.chkBy,x.void?'Yes':'']));
 };
 
 /* ---------- the final review: the accountant's copy fills itself from the closings; what was sent never changes ---------- */
@@ -2566,7 +2589,7 @@ function closingHTML(c){
   h+=`<h3>2. ${esc(L('العمليات والخدمة','Operations and service'))}</h3>`+pTable([L('البند','Item'),L('العدد أو التفاصيل','Number or details')],ROWS_OPS.map(r=>[esc(L(r[1],r[2])),esc(o[r[0]]!=null&&o[r[0]]!==''?o[r[0]]:'—')]));
   h+=`<h3>3. ${esc(L('ملاحظات التشغيل','Operational notes'))}</h3><p class="blk box">${esc(c.opnotes||'—')}</p>`;
   (c.adds||[]).forEach(a=>{h+=`<p class="blk"><b>${esc(L('أضافها المرسل لاحقاً','Added later by the sender'))} (${esc(fmtDay(a.at))}):</b> ${esc(a.text)}</p>`});
-  h+=`<div class="blk sign"><div><span>${esc(L('الكاشير','Cashier'))}</span><b>${esc(c.cashier||c.byName||'')}</b></div><div><span>${esc(L('تأكيد المدير','Manager confirmation'))}</span><b>${esc(c.mgr?(c.mgrBy||'✓')+' · '+fmtDay(c.mgrAt):L('لم يؤكد بعد','Not confirmed yet'))}</b></div><div><span>${esc(L('مراجعة المحاسب','Accountant check'))}</span><b>${esc(c.chk?(c.chkBy||'✓')+' · '+fmtDay(c.chkAt):L('لم يراجع بعد','Not checked yet'))}</b></div></div>`;
+  h+=`<div class="blk sign"><div><span>${esc(L('الكاشير','Cashier'))}</span><b>${esc(c.cashier||c.byName||'')}</b></div><div><span>${esc(L('مراجعة المحاسب','Accountant check'))}</span><b>${esc(c.chk?(c.chkBy||'✓')+' · '+fmtDay(c.chkAt):L('لم يراجع بعد','Not checked yet'))}</b></div></div>`;
   return h;
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-cpdf]');if(!b)return;const [d,id]=b.dataset.cpdf.split('|');
@@ -2592,8 +2615,8 @@ function weekHTML(b,from,to,forPdf){
     h+=`<h3>${esc(L('المبيعات حسب اليوم','Sales by day'))}</h3>`+pTable([L('اليوم','Day'),L('الفعلي','Actual'),L('فودكس','Foodics'),L('عجز أو زيادة','Short or extra'),L('الطلبات','Orders'),L('متوسط الفاتورة','Avg. check')],days.map(dayRow),
       [esc(L('المجموع','Total')),riyal(sum(T,v=>v.total)),riyal(tf),osHTML(sum(T,shortOf),sum(T,overOf)),esc(to2),to2?riyal(sum(T.filter(v=>num(v.orders)),cashSales)/to2):'—']);
     const short=T.filter(v=>num(v.diff)<0),byC={};short.forEach(v=>{const k=v.cashier||v.byName||'—';(byC[k]=byC[k]||{n:0,t:0});byC[k].n++;byC[k].t+=num(v.diff)});
-    const unconf=T.filter(v=>!v.mgr).length,unchk=T.filter(v=>!v.chk).length;
-    h+=`<div class="blk pkv"><div><span>${esc(L('التقفيلات','Closings'))}</span><b>${T.length}</b></div><div><span>${esc(L('لم يؤكدها المدير','Not confirmed'))}</span><b>${unconf}</b></div><div><span>${esc(L('لم يراجعها المحاسب','Not checked'))}</span><b>${unchk}</b></div><div><span>${esc(L('مرات العجز','Shortages'))}</span><b>${short.length}</b></div></div>`;
+    const unchk=T.filter(v=>!v.chk).length;
+    h+=`<div class="blk pkv"><div><span>${esc(L('التقفيلات','Closings'))}</span><b>${T.length}</b></div><div><span>${esc(L('لم يراجعها المحاسب','Not checked'))}</span><b>${unchk}</b></div><div><span>${esc(L('مرات العجز','Shortages'))}</span><b>${short.length}</b></div></div>`;
     if(short.length)h+=pTable([L('الكاشير','Cashier'),L('مرات العجز','Shortages'),L('مجموع العجز','Total short')],Object.entries(byC).sort((a,c)=>c[1].n-a[1].n).map(([k,v])=>[esc(k),`<b class="${v.n>1?'neg':''}">${v.n}</b>`,`<span dir="ltr" class="neg">${esc(sar(v.t))}</span>`]));
   }
   /* notes */
@@ -2682,7 +2705,7 @@ const shortTag=x=>{const n=x.t==='cash'?shortages(x):0;return n>1?`<span class="
 /* the end of every card: notes added later, the questions and answers, and a way in */
 function talkHTML(x,all){
   const t=x.talk||[],shown=all?t:t.slice(-2);
-  const K={ask:['سؤال','Question'],ans:['جواب','Answer'],fwd:['تحويل','Forwarded'],fans:['رد على التحويل','Answer to the forward']};
+  const K={ask:['سؤال','Question'],ans:['جواب','Answer'],fwd:['تحويل','Forwarded'],fans:['رد على التحويل','Answer to the forward'],mnote:['ملاحظة','Note']};
   return shown.length?`<div class="talk">${!all&&t.length>2?`<div class="muted">${esc(L(`و${t.length-2} قبلها`,`and ${t.length-2} earlier`))}</div>`:''}${shown.map(m=>`<div class="tk ${esc(m.k||'')}"><span class="tkh">${esc(L((K[m.k]||K.ask)[0],(K[m.k]||K.ask)[1]))} · <span data-raw>${esc(m.byName||'')}</span> · ${esc(fmtDay(m.at))}</span><span class="tkb" data-raw>${esc(m.text||'')}</span>${filesHTML(m.files,`depts/${itemDept(x)}/tfiles`)}</div>`).join('')}</div>`:'';
 }
 function addsHTML(x){
@@ -2726,7 +2749,7 @@ function renderItem(){
     act+=`<div class="sec"><h3>${esc(L('أضف ملاحظة','Add a note'))}</h3><p class="hint">${esc(L('نسيت شيئاً؟ أضفه هنا. يظهر تحت التقرير ولا يغيّر الأصل.','Forgot something? Add it here. It shows under the report and doesn\'t change the original.'))}</p><textarea id="itAdd" rows="3"></textarea>${toolsHTML('itAdd','tAdd')}<button class="btn ghost" type="button" data-itdo="add">${esc(L('إضافة الملاحظة','Add the note'))}</button>${itMsgHTML('add')}</div>`;
   }
   if((all||isLead(x))&&!mine){
-    ask+=`<div class="sec askbox"><h3>${esc(L(`اسأل ${x.byName||x.cashier||'المرسل'}`,`Ask ${x.byName||x.cashier||'the sender'}`))}</h3><p class="hint">${esc(L('يصله سؤالك في رسائله، ويظهر جوابه هنا.','Your question goes to their messages; their answer shows here.'))}</p><textarea id="itAsk" rows="3" placeholder="${esc(L('مثلاً: ما سبب العجز؟','e.g. What caused the shortage?'))}"></textarea>${toolsHTML('itAsk','tAsk')}<button class="btn" type="button" data-itdo="ask">${esc(L('إرسال السؤال','Send the question'))}</button>${itMsgHTML('ask')}</div>`;
+    ask+=`<div class="sec askbox"><h3>${esc(x.t==='cash'?L('ملاحظة أو سؤال عن التقرير','Note or question about the report'):L(`اسأل ${x.byName||x.cashier||'المرسل'}`,`Ask ${x.byName||x.cashier||'the sender'}`))}</h3><p class="hint">${esc(x.t==='cash'?L(`الملاحظة تظهر تحت التقرير، والتقرير نفسه ما يتغير. السؤال يصل ${x.byName||'المرسل'} ليجاوب.`,`A note shows under the report; the report itself does not change. A question goes to ${x.byName||'the sender'} to answer.`):L('يصله سؤالك في رسائله، ويظهر جوابه هنا.','Your question goes to their messages; their answer shows here.'))}</p><textarea id="itAsk" rows="3" placeholder="${esc(L('مثلاً: ما سبب العجز؟','e.g. What caused the shortage?'))}"></textarea>${toolsHTML('itAsk','tAsk')}${x.t==='cash'?`<div class="chips"><button class="btn" type="button" data-itdo="mnote">${esc(L('أضف الملاحظة','Add the note'))}</button><button class="btn ghost" type="button" data-itdo="ask">${esc(L(`اسأل ${x.byName||'المرسل'}`,`Ask ${x.byName||'the sender'}`))}</button></div>${itMsgHTML('mnote')}`:`<button class="btn" type="button" data-itdo="ask">${esc(L('إرسال السؤال','Send the question'))}</button>`}${itMsgHTML('ask')}</div>`;
   }
   if(canForward(x)){
     const ppl=Object.entries(users).filter(([id,u])=>id!==(fbUser&&fbUser.uid)&&ACTIVE_ROLES.includes(u.role)&&id!==x.uid).sort((a,b)=>String(a[1].name||'').localeCompare(String(b[1].name||'')));
@@ -2765,6 +2788,9 @@ async function itemDo(kind){
       const files=await up();
       await ref.update({talk:FV.arrayUnion(Object.assign({k:'ask',text:q,files},me1)),talkAt:now,askers:FV.arrayUnion(fbUser.uid)});
       await inbox(x.uid,{kind:'ask',text:q,files,title:itemTitle(x)});msg(L('أُرسل السؤال ✓','Question sent ✓'))}
+    else if(kind==='mnote'){const q=txt('itAsk')||(has?ATT:'');if(!q)return msg(L('اكتب الملاحظة','Write the note'),1);
+      const files=await up();
+      await ref.update({talk:FV.arrayUnion(Object.assign({k:'mnote',text:q,files},me1)),talkAt:now});msg(L('أُضيفت الملاحظة تحت التقرير ✓','Note added under the report ✓'))}
     else if(kind==='ans'){const a=txt('itAns')||(has?ATT:'');if(!a)return msg(L('اكتب جوابك','Write your answer'),1);
       const files=await up();
       await ref.update({talk:FV.arrayUnion(Object.assign({k:'ans',text:a,files},me1)),talkAt:now});
@@ -2793,7 +2819,7 @@ async function itemDo(kind){
       await ref.update({talk:FV.arrayUnion(Object.assign({k:'fwd',text:L(`حُوّلت إلى ${users[to]&&users[to].name||''}: `,`Forwarded to ${users[to]&&users[to].name||''}: `)+q,files},me1)),talkAt:now});
       await inbox(to,{kind:'fwd',to,text:q,files,snap},'f-'+r.c+'-'+r.id);
       msg(L('حُوّلت ✓ يصلك رده في رسائلك','Forwarded ✓ Their answer comes to your messages'))}
-    ['itAsk','itAns','itAdd','itQ'].forEach((id,n)=>{if($(id)&&['ask','ans','add','fwd'][n]===kind)$(id).value=''});if(has)pk.clear();
+    ['itAsk','itAns','itAdd','itQ','itAsk'].forEach((id,n)=>{if($(id)&&['ask','ans','add','fwd','mnote'][n]===kind)$(id).value=''});if(has)pk.clear();
     delete itemCache[r.c+'/'+r.d+'/'+r.id];render();
   }catch(err){msg(err&&err.code==='files'?L('لم نتمكن من إرسال المرفق، حاول مرة ثانية','The attachment couldn\'t be sent, try again'):errText(err),1)}
 }
@@ -3145,7 +3171,6 @@ const cardTitle=x=>x.t==='cash'?(x.cashier||x.byName||itemTitle(x)):['ret','wast
 function checkCard(x){
   const c=itemCol(x),d=itemDept(x),b=[];
   if(canCheck(x)&&!x.chk&&!x.void)b.push(`<button class="btn small" type="button" data-chk>${esc(L('سجّلها كمُراجعة','Mark as reviewed'))}</button>`);
-  if(canConfirm(x)&&!x.mgr&&!x.void)b.push(`<button class="btn ghost small" type="button" data-confirm>${esc(L('تأكيد التقرير','Confirm report'))}</button>`);
   if(c==='money'&&x.t==='cash')b.push(closingBtn(x));
   const R=(a,e,v)=>v?`<span class="nw">${esc(L(a,e))}: <b>${v}</b></span>`:'';
   return `<article class="iss money${x.t==='buy'?' buy':''}${x.void?' void':num(x.diff)<0?' short':''}" data-raw data-col="${esc(c)}" data-dept="${esc(d)}" data-id="${esc(x.id)}">
