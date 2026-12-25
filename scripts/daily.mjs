@@ -16,14 +16,27 @@ export const DEPTS = [
   { id: 'kj-a', ar: 'كنزو جدة — السكن', en: 'Kenzo Jeddah accommodation', b: 'jeddah', sales: false },
   { id: 'qaf', ar: 'قاف الطائف — المقهى', en: 'Qaf Taif café', b: 'qaf', sales: true },
   { id: 'qaf-a', ar: 'قاف — السكن', en: 'Qaf accommodation', b: 'qaf', sales: false },
-  { id: 'ck', ar: 'المطبخ المركزي', en: 'Main kitchen', b: 'ck', sales: false },
-  { id: 'wh', ar: 'المستودع', en: 'Warehouse', b: 'wh', sales: false }
+  { id: 'qaf-w', ar: 'قاف الطائف — المستودع', en: 'Qaf Taif warehouse', b: 'qaf', sales: false, stock: true },
+  { id: 'ck', ar: 'المطبخ المركزي', en: 'Main kitchen', b: 'ck', sales: false, stock: true },
+  { id: 'wh', ar: 'المستودع', en: 'Warehouse', b: 'wh', sales: false, stock: true }
 ];
+// branches and places the main user added or closed in the app (config/places); closed ones ask for no reports
+export const BRANCH_IDS = ['taif', 'makkah', 'jeddah', 'qaf', 'ck'];
+export function addPlaces(v) {
+  const br = Object.fromEntries((v && v.branches || []).map(b => [b.id, b])), base = { taif: ['كنزو الطائف', 'Kenzo Taif'], makkah: ['كنزو مكة', 'Kenzo Makkah'], jeddah: ['كنزو جدة', 'Kenzo Jeddah'], qaf: ['قاف الطائف', 'Qaf Taif'], ck: ['المطبخ المركزي', 'Main kitchen'], wh: ['المستودع', 'Warehouse'] };
+  for (const id of Object.keys(br)) if (!BRANCH_IDS.includes(id)) BRANCH_IDS.push(id);
+  for (const d of v && v.depts || []) {
+    const n = br[d.b] ? [br[d.b].ar, br[d.b].en] : base[d.b];
+    if (n && !DEPTS.some(x => x.id === d.id)) DEPTS.push({ id: d.id, ar: `${n[0]} — ${d.ar}`, en: `${n[1]} ${d.en}`, b: d.b, sales: (v.sales || []).includes(d.id), stock: (v.stock || []).includes(d.id), housing: d.cat === 'housing' });
+  }
+  const hideD = v && v.hideD || ['qaf-a'], hideB = v && v.hideB || [];
+  for (const d of DEPTS) d.off = hideD.includes(d.id) || hideB.includes(d.b);
+}
 // who sends a department's end-of-day report: the branch manager, officer and supervisor for every department
 // of their branch, the warehouse officer for the warehouse, and the roles of the earlier version for their department
 const BR_ROLES = ['brmgr', 'brhead', 'brsup'], LEGACY = ['head', 'headchef', 'supervisor'];
-const deptsOf = u => BR_ROLES.includes(u.role) && u.branch ? DEPTS.filter(d => d.b === u.branch).map(d => d.id)
-  : u.role === 'whead' ? ['wh'] : LEGACY.includes(u.role) && u.dept ? [u.dept] : [];
+const deptsOf = u => BR_ROLES.includes(u.role) && u.branch ? DEPTS.filter(d => d.b === u.branch && !d.off).map(d => d.id)
+  : u.role === 'whead' ? [u.dept || 'wh'] : LEGACY.includes(u.role) && u.dept ? [u.dept] : [];
 const KIND = {
   wrong: ['طبق خطأ', 'wrong plate'], serve: ['خطأ في التقديم', 'serving mistake'], broken: ['كسر صحن', 'broken plate'], damaged: ['تلف المنتج', 'damaged product'], mod: ['طلب خاص لم يُنفّذ', 'request not followed'], missing: ['صنف ناقص', 'missing item'],
   quality: ['مشكلة جودة', 'quality problem'], foreign: ['جسم غريب', 'foreign object'], late: ['تأخير', 'late order'],
@@ -269,6 +282,7 @@ async function main() {
   const repo = process.env.GITHUB_REPOSITORY || '';
   const APP_URL = process.env.APP_URL || (repo ? `https://${repo.split('/')[0].toLowerCase()}.github.io/${repo.split('/')[1]}/` : '');
   const users = (await db.collection('users').get()).docs.map(d => ({ id: d.id, ...d.data() }));
+  { const p = await db.doc('config/places').get(); addPlaces(p.exists ? p.data() : null); }
 
   async function notify(list, title, body, hash) {
     const tokens = [...new Set(list.flatMap(u => u.tokens || []))];
@@ -337,16 +351,15 @@ async function main() {
     const live = u => !['pending', 'off'].includes(u.role), today = businessDay(), H = 36e5, now = Date.now();
     // the names and jobs people can choose from to show a note to (their branch and the office); written only when they change
     {
-      const CREW = ['waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker'], OFFICE = ['procurement', 'maint', 'whead'], dir = { office: [], taif: [], makkah: [], jeddah: [], qaf: [], ck: [] };
-      const BR = { kt: 'taif', km: 'makkah', kj: 'jeddah', qa: 'qaf', ck: 'ck' };
+      const CREW = ['waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker'], OFFICE = ['procurement', 'maint', 'whead'], dir = Object.fromEntries(['office', ...BRANCH_IDS].map(b => [b, []]));
       for (const u of users.slice().sort((a, b) => a.id < b.id ? -1 : 1)) {
         const p = { id: u.id, name: u.name || '', role: u.role };
         if (OFFICE.includes(u.role)) dir.office.push(p);
-        else if (['brmgr', 'brhead', 'brsup', 'cashier', 'captain', ...CREW, 'execchef', 'headchef', 'supervisor', 'head'].includes(u.role)) { const b = u.branch || BR[String(u.dept || '').slice(0, 2)]; if (dir[b]) dir[b].push(p); }
+        else if (['brmgr', 'brhead', 'brsup', 'cashier', 'captain', ...CREW, 'execchef', 'headchef', 'supervisor', 'head'].includes(u.role)) { const b = u.branch || dept(u.dept).b; if (dir[b]) dir[b].push(p); }
       }
       const dd = (await db.collection('dir').get()).docs, cur = Object.fromEntries(dd.map(d => [d.id, d.data().list])), curDep = (dd.find(d => d.id === 'office') || { data: () => ({}) }).data().dep;
       // who may receive cash and deposit it: name, job and branch
-      const dep = users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role)).sort((a, b) => a.id < b.id ? -1 : 1).map(u => ({ id: u.id, name: u.name || '', role: u.role, b: u.branch || BR[String(u.dept || '').slice(0, 2)] || '' }));
+      const dep = users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role)).sort((a, b) => a.id < b.id ? -1 : 1).map(u => ({ id: u.id, name: u.name || '', role: u.role, b: u.branch || dept(u.dept).b || '' }));
       for (const b in dir) if (JSON.stringify(cur[b]) !== JSON.stringify(dir[b]) || (b === 'office' && JSON.stringify(curDep) !== JSON.stringify(dep))) await db.doc('dir/' + b).set(b === 'office' ? { list: dir[b], dep } : { list: dir[b] });
     }
     // Closings and bills are hidden, never deleted: "h3" hides a closing from whoever sent it after 3 days (they keep the day and
@@ -486,7 +499,7 @@ async function main() {
     const D = businessDay();
     let sent = 0;
     // day closings: the cashiers of a sales department that has none yet today
-    for (const d of [...new Set(users.filter(u => u.role === 'cashier' && u.dept).map(u => u.dept))]) {
+    for (const d of [...new Set(users.filter(u => u.role === 'cashier' && u.dept && !dept(u.dept).off).map(u => u.dept))]) {
       const cash = (await db.collection(`depts/${d}/money`).where('date', '==', D).get()).docs.map(x => x.data()).filter(x => x.t === 'cash' && !x.void);
       if (cash.length) continue;
       sent += await notify(users.filter(u => u.role === 'cashier' && u.dept === d), 'تذكير · Reminder',
@@ -516,7 +529,7 @@ async function main() {
       }
       for (const [uid, x] of Object.entries(held)) sent += await notify(users.filter(u => u.id === uid), 'تذكير · Reminder', `${d.ar}: عندك ${sar(sum(x, v => v.recv))} ريال لم تُودع · ${sar(sum(x, v => v.recv))} SAR not deposited yet`, '#dep');
     }
-    for (const d of ['ck', 'wh']) {
+    for (const { id: d } of DEPTS.filter(v => v.stock)) {
       const n = {};
       (await db.collection(`depts/${d}/stock`).where('date', '>=', seen).get()).docs.map(x => x.data()).filter(v => v.t === 'ret' && !v.void && v.buyNo && !v.retNo && v.at < old).forEach(v => { n[v.uid] = (n[v.uid] || 0) + 1; });
       for (const [uid, c] of Object.entries(n)) sent += await notify(users.filter(u => u.id === uid), 'تذكير · Reminder', `إرجاع ينتظر فاتورة المورد: ${c} · Returns waiting for the supplier's bill: ${c}`, '#mine');
@@ -529,8 +542,8 @@ async function main() {
   const all = [];
   for (const d of DEPTS) {
     const folders = ['notes', 'money', 'buys'];
-    if (!/-a$/.test(d.id)) folders.push('drinks');
-    if (d.id === 'ck' || d.id === 'wh') folders.push('stock');
+    if (!d.housing && !/-a$/.test(d.id)) folders.push('drinks');
+    if (d.stock) folders.push('stock');
     if (d.sales) folders.push('deps');
     for (const folder of folders) {
       const snap = await db.collection(`depts/${d.id}/${folder}`).where('date', '>=', addDays(D, -6)).get();

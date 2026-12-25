@@ -162,7 +162,8 @@ button.fig{font:inherit;color:inherit;text-align:start;cursor:pointer;position:r
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .nodl{display:none!important}
 .pdfdoc .xitem{border-bottom:2px solid #999;padding-bottom:14px;margin-bottom:18px}.pdfdoc .xitem:last-child{border:0}
-.urgbar{display:block;background:var(--red);color:#fff;font-weight:800;text-decoration:none;border-radius:14px;padding:14px 16px;margin-bottom:14px}.urgbar[hidden]{display:none}
+.urgbar{display:block;background:var(--red);color:#fff;font-weight:800;text-decoration:none;border-radius:14px;padding:14px 16px;margin-bottom:14px}.urgbar[hidden]{display:none}.plbar{background:#1f6fbf;border:0;font:inherit;font-weight:800;width:100%;text-align:start;cursor:pointer}
+.plb{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0;display:grid;gap:8px}.plb.off{opacity:.7}.plb h4{margin:0;font-size:17px}
 .tkc{display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}.tkc h3{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.tkp{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px}.tkl{display:grid;gap:2px;max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px 12px}.tkl label{margin:0}
 .person{display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
 .person b{font-size:16px}
@@ -457,6 +458,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 
 <div id="viewBar" role="status" hidden><span><b id="viewWho" data-raw></b><small id="viewHow" data-raw></small></span><button type="button" id="viewExit">رجوع إلى حسابي · Back to my account</button></div>
 <main class="wrap" id="main">
+<button type="button" class="urgbar plbar" id="plBar" hidden>تغيّرت قائمة الفروع. اضغط لتحديث التطبيق · The list of branches changed. Tap to refresh</button>
 <a class="urgbar" id="urgBar" href="#notes" hidden data-raw></a>
 <div id="note" role="status"></div>
 <div class="card2" id="installBox" hidden></div>
@@ -1276,6 +1278,15 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     </details>
   </div>
   <details class="sec" id="logoBox" hidden></details>
+  <details class="sec" id="placesBox" hidden><summary><b>الفروع والأماكن <span class="en">Branches and places</span></b></summary>
+    <p class="hint">أضف فرعاً أو مكاناً، أو أغلقه. المغلق لا يُرسل إليه شيء جديد، وتقاريره القديمة تبقى · Add a branch or a place, or close it. Nothing new is sent to a closed one, and its old reports stay.</p>
+    <div id="plList" data-raw></div><span class="msg near" id="plMsg" role="status"></span>
+    <details class="more" id="plNew"><summary>➕ فرع جديد · New branch</summary><div style="margin-top:10px">
+      <div class="grid"><div><label for="pn_ar">الاسم بالعربي · Name in Arabic</label><input id="pn_ar" maxlength="40"></div><div><label for="pn_en">الاسم بالإنجليزي · Name in English</label><input id="pn_en" maxlength="40" dir="ltr"></div>
+      <div><label for="pn_brand">العلامة · Brand</label><select id="pn_brand"></select></div><div><label for="pn_type">النوع · Type</label><select id="pn_type"></select></div></div>
+      <p style="margin:14px 0 6px"><b>أماكنه · Its places</b></p><div id="pn_places" data-raw></div>
+      <p class="hint">بعد الحفظ: حدّد أوقات العمل وتطبيقات التوصيل، ثم اختر الفرع لموظفيه · After saving: set the working hours and delivery apps, then choose the branch for its staff.</p>
+      <div class="send2"><button class="btn" type="button" id="pnBtn">أضف الفرع · Add the branch</button><span class="msg" id="pnMsg" role="status"></span></div></div></details></details>
   <details class="sec" id="appsBox" hidden><summary><b>تطبيقات التوصيل لكل فرع <span class="en">Delivery apps of each branch</span></b></summary>
     <p class="hint">تظهر في تقرير الكاشير للفرع التطبيقات المختارة فقط · The cashier report of a branch shows only the apps you tick.</p>
     <div id="appsRows" data-raw></div><div class="send2"><button class="btn" type="button" id="appsSave">حفظ التطبيقات · Save the apps</button><span class="msg" id="appsMsg" role="status"></span></div></details>

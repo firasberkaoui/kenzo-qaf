@@ -41,27 +41,32 @@ service cloud.firestore {
     function isProcurement() { return role() == 'procurement'; }
 
     // The company: which branch each department belongs to, which are kitchens and which have sales.
+    // The branches written here never change. The ones the main user adds have ids like "xab12cd-1" and are looked up in
+    // config/places, which only the main user writes: "m" (place: branch), "sales", "stock".
+    function added(d) { return d.matches('x[a-z0-9]+-[0-9]+'); }
+    function places() { return get(/databases/$(database)/documents/config/places).data; }
     function branchOf(d) {
-      return {'kt-k': 'taif', 'kt-s': 'taif', 'kt-a': 'taif', 'km-k': 'makkah', 'km-s': 'makkah', 'km-a': 'makkah',
-              'kj-k': 'jeddah', 'kj-s': 'jeddah', 'kj-a': 'jeddah', 'qaf': 'qaf', 'qaf-a': 'qaf', 'ck': 'ck', 'wh': 'wh'}.get(d, '');
+      return added(d) ? places().m.get(d, '') : {'kt-k': 'taif', 'kt-s': 'taif', 'kt-a': 'taif', 'km-k': 'makkah', 'km-s': 'makkah', 'km-a': 'makkah',
+              'kj-k': 'jeddah', 'kj-s': 'jeddah', 'kj-a': 'jeddah', 'qaf': 'qaf', 'qaf-a': 'qaf', 'qaf-w': 'qaf', 'ck': 'ck', 'wh': 'wh'}.get(d, '');
     }
     function kitchen(d) { return d in ['kt-k', 'km-k', 'kj-k', 'ck']; }
-    function salesDept(d) { return d in ['kt-s', 'km-s', 'kj-s', 'qaf']; }
+    function salesDept(d) { return d in ['kt-s', 'km-s', 'kj-s', 'qaf'] || (added(d) && d in places().sales); }
     function myBranch() { return profile().get('branch', ''); }
     function myDept() { return profile().get('dept', ''); }
-    function branchRole(d) { return role() in ['brmgr', 'brhead', 'brsup'] && myBranch() == branchOf(d); }
+    function branchRole(d) { return role() in ['brmgr', 'brhead', 'brsup'] && myBranch() != '' && myBranch() == branchOf(d); }
 
     // Waiters, runners, baristas, chefs and workers: notes and their own meals, nothing else unless allowed in Team.
     function crew() { return role() in ['waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker']; }
     // The branch manager and officer: notes of the branch's staff ("br") and its maintenance requests.
-    function leads(d) { return role() in ['brmgr', 'brhead'] && myBranch() == branchOf(d); }
+    function leads(d) { return role() in ['brmgr', 'brhead'] && myBranch() != '' && myBranch() == branchOf(d); }
     function leadItem(d, x) { return leads(d) && (x.get('br', false) == true || x.get('kind', '') == 'equipment'); }
 
     // Where a person sends notes and end-of-day reports.
     function sendsTo(d) {
       return isMgmt() || branchRole(d)
         || ((role() in ['cashier', 'captain'] || crew()) && myDept() == d)
-        || (role() == 'whead' && d == 'wh')
+        // the warehouse officer: the warehouse chosen in Team
+        || (role() == 'whead' && d == (myDept() == '' ? 'wh' : myDept()) && d != 'ck' && stockDept(d))
         || (role() in ['head', 'headchef', 'supervisor'] && myDept() == d)
         || (role() == 'execchef' && kitchen(d));
     }
@@ -83,7 +88,7 @@ service cloud.firestore {
     // The maintenance officer, or anyone given that job as well in Team (users/<uid>.mnt).
     function isMaint() { return role() == 'maint' || (hasProfile() && !(role() in ['pending', 'off']) && profile().get('mnt', false) == true); }
     // Returns to the supplier, waste and expiry: the warehouse and the main kitchen.
-    function stockDept(d) { return d in ['ck', 'wh']; }
+    function stockDept(d) { return d in ['ck', 'wh', 'qaf-w'] || (added(d) && d in places().stock); }
     // Takes cash to the bank.
     function deposits() { return isOwner() || (hasProfile() && !(role() in ['pending', 'off']) && profile().get('dep', false) == true); }
     // Departments the main user gave this person in Team.
