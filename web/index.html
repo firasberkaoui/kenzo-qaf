@@ -160,6 +160,8 @@ button.fig{font:inherit;color:inherit;text-align:start;cursor:pointer;position:r
 .trend i.z{background:var(--line)}
 .tl{display:flex;justify-content:space-between;color:var(--soft);font-size:13px;margin-top:6px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.urgbar{display:block;background:var(--red);color:#fff;font-weight:800;text-decoration:none;border-radius:14px;padding:14px 16px;margin-bottom:14px}.urgbar[hidden]{display:none}
+.tkc{display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}.tkc h3{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.tkp{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px}.tkl{display:grid;gap:2px;max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px 12px}.tkl label{margin:0}
 .person{display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
 .person b{font-size:16px}
 .person .grid{align-items:end}
@@ -453,6 +455,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 
 <div id="viewBar" role="status" hidden><span><b id="viewWho" data-raw></b><small id="viewHow" data-raw></small></span><button type="button" id="viewExit">رجوع إلى حسابي · Back to my account</button></div>
 <main class="wrap" id="main">
+<a class="urgbar" id="urgBar" href="#notes" hidden data-raw></a>
 <div id="note" role="status"></div>
 <div class="card2" id="installBox" hidden></div>
 <div class="card2" id="pushBox" hidden></div>
@@ -558,6 +561,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <div id="i_recAlt" hidden style="margin-top:8px"><label for="i_audio">أو اختر تسجيلاً صوتياً · Or choose a voice recording</label><input id="i_audio" type="file" accept="audio/*"></div>
       <p class="msg" id="i_recMsg" role="status"></p>
       <div class="voices" id="i_voices"></div>
+      <label class="check" style="margin-top:14px"><input type="checkbox" id="i_now"><span>عاجل: يحتاج تصرف الآن · Urgent: needs action now</span></label>
       <p class="hint" id="i_crew" hidden>تصل ملاحظتك إلى مدير الفرع ومسؤوله، والإدارة تقدر تفتحها. الإصابة والحساسية والجسم الغريب تصل الإدارة مباشرة · Your note goes to the branch manager and officer; management can open it. Injuries, allergies and foreign objects go straight to management.</p>
       <div id="i_toBox" class="tobox" hidden><label for="i_to">يراها أيضاً (اختياري) · Also shown to (optional)</label><select id="i_to" data-raw></select><p class="hint">الإدارة تراها دائماً · Management always sees it.</p></div>
       <details class="more" id="i_more">
@@ -936,6 +940,26 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <p class="dayline" id="crInfo" data-raw></p>
   <div class="ntabs" id="crTabs" role="group" aria-label="الحالة · Status" data-raw></div>
   <div id="crList" style="margin-top:14px"></div>
+</section>
+
+<section class="view" id="v-tasks" hidden>
+  <div id="tkMine"></div>
+  <details class="sec foldsec" id="tkNew" hidden><summary>➕ مهمة جديدة · New task</summary>
+    <form id="fw" novalidate>
+      <label for="w_title">ما المطلوب؟ · What needs to be done?</label><textarea id="w_title" rows="3" maxlength="600"></textarea>
+      <div class="grid"><div><label for="w_due">آخر موعد · Finish by</label><input id="w_due" type="date"></div>
+      <div id="w_brBox"><label for="w_br">المكان · Place</label><select id="w_br" data-raw></select></div></div>
+      <label class="check" style="margin-top:14px"><input type="checkbox" id="w_urg"><span>عاجل · Urgent</span></label>
+      <p style="margin:14px 0 6px"><b>لمن؟ · Who?</b> <button type="button" class="linkbtn" id="w_all">اختر الكل · Choose all</button></p>
+      <div class="tkl" id="w_who" data-raw></div>
+      <div class="send2" style="margin-top:14px"><button class="btn" type="submit" id="wBtn">إرسال المهمة · Send the task</button><span class="msg" id="wMsg" role="status"></span></div>
+    </form>
+  </details>
+  <div id="tkSentBox" hidden>
+    <h3 class="h" id="tkSentH" data-raw></h3>
+    <div class="ntabs" id="tkTabs" role="group" aria-label="الحالة · Status" data-raw></div>
+    <div id="tkSent"></div>
+  </div>
 </section>
 
 <section class="view" id="v-people" hidden>

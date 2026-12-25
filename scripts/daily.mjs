@@ -420,8 +420,14 @@ async function main() {
       // a note from the branch's staff: to its manager and officer; management too when it was not left to the branch
       for (const m of (await col.where('bp', '==', true).get()).docs) {
         const v = m.data(), mg = users.filter(u => live(u) && ['opsmgr', 'ceo'].includes(u.role)), l = leadsOf(d);
-        if (v.kind !== 'equipment') sent += await notify([...l, ...(v.lv === 'br' && l.length ? [] : mg)].filter(u => u.id !== v.uid), 'ملاحظة من موظف · A note from staff', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.memo || v.item || '').slice(0, 100)}`, '#crew');
+        if (v.kind !== 'equipment') sent += await notify([...l, ...(v.lv === 'br' && l.length ? [] : mg)].filter(u => u.id !== v.uid), v.urg === 'high' || v.allergy ? '🚨 ملاحظة عاجلة من موظف · Urgent note from staff' : 'ملاحظة من موظف · A note from staff', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.memo || v.item || '').slice(0, 100)}`, '#crew');
         await m.ref.update({ bp: false });
+      }
+      // an urgent note: to management
+      for (const m of (await col.where('uPush', '==', true).get()).docs) {
+        const v = m.data();
+        if (v.status !== 'done') sent += await notify(users.filter(u => live(u) && ['owner', 'opsmgr', 'ceo'].includes(u.role) && u.id !== v.uid), '🚨 ملاحظة عاجلة · Urgent note', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.item || '').slice(0, 100)}`, '#notes');
+        await m.ref.update({ uPush: false });
       }
       // shown to someone by its sender
       for (const m of (await col.where('toPush', '==', true).get()).docs) {
@@ -436,7 +442,7 @@ async function main() {
           up.mPushed = true;
           if (now - (v.writtenAt || v.at) < 48 * H) {
             const l = [...new Map([...team(), ...leadsOf(d), ...users.filter(u => ['opsmgr', 'ceo'].includes(u.role))].map(u => [u.id, u])).values()].filter(u => u.id !== v.uid);
-            sent += await notify(l, 'طلب صيانة جديد · New maintenance request', what, '#maint');
+            sent += await notify(l, v.urg === 'high' ? '🚨 صيانة عاجلة · Urgent repair' : 'طلب صيانة جديد · New maintenance request', what, '#maint');
           }
           up.mRem = now;
         } else if (v.mAt && v.mAt !== v.mSeen) {
@@ -454,6 +460,24 @@ async function main() {
       }
     }
     for (const [uid, l] of Object.entries(repairLate)) sent += await notify(users.filter(u => u.id === uid), `صيانة لم تنتهِ: ${l.length} · Repairs still open: ${l.length}`, l[0], '#maint');
+    // tasks: a new one, one sent back, a reminder once a day (from 10:00 to 22:00) from its last day on, and what was finished, to its sender
+    {
+      const hour = new Date(now + 3 * H).getUTCHours(), rem = {}, fin = {};
+      for (const m of (await db.collection('tasks').where('st', '==', 'open').get()).docs) {
+        const v = m.data(), u = users.filter(x => x.id === v.to && live(x)), t = String(v.title || '').slice(0, 100);
+        if (!u.length) continue;
+        if (!v.pushed) { sent += await notify(u, v.urg ? '🚨 مهمة عاجلة · Urgent task' : 'مهمة جديدة · New task', `${v.byName || ''}: ${t}`, '#tasks'); await m.ref.update({ pushed: now, remD: today }); }
+        else if ((v.backAt || 0) > v.pushed) { sent += await notify(u, 'رجعت لك مهمة · A task was sent back', `${t} · ${String(v.back || '').slice(0, 80)}`, '#tasks'); await m.ref.update({ pushed: now, remD: today }); }
+        else if (v.due <= today && v.remD !== today && hour >= 10 && hour < 22) { (rem[v.to] = rem[v.to] || []).push(t); await m.ref.update({ remD: today }); }
+      }
+      for (const [id, l] of Object.entries(rem)) sent += await notify(users.filter(u => u.id === id), `مهام لم تنتهِ: ${l.length} · Tasks not done: ${l.length}`, l[0], '#tasks');
+      for (const m of (await db.collection('tasks').where('doneAt', '>', now - 48 * H).get()).docs) {
+        const v = m.data();
+        if (v.st !== 'done' || (v.doneP || 0) >= v.doneAt) continue;
+        (fin[v.by] = fin[v.by] || []).push(`${v.toName || ''}: ${String(v.title || '').slice(0, 80)}`); await m.ref.update({ doneP: v.doneAt });
+      }
+      for (const [id, l] of Object.entries(fin)) sent += await notify(users.filter(u => u.id === id && live(u)), `مهام تمت: ${l.length} · Tasks done: ${l.length}`, l[0], '#tasks');
+    }
     console.log('Message notifications sent:', sent);
     return;
   }

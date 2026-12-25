@@ -350,7 +350,10 @@ $('i_item').addEventListener('change',priceHint);
 $('i_kmore').onclick=()=>{$('i_kinds').classList.add('all');$('i_kmore').hidden=true};
 $('i_kchange').onclick=()=>{$('i_kinds').classList.remove('picked');$('i_kinds').classList.add('all');$('i_kchange').hidden=true};
 $('i_kinds').addEventListener('change',()=>{markTiles('i_kinds');showGroups();if(kindVal()==='comp'&&!$('i_action').value)$('i_action').value='free';saveDraft()});
-$('i_allergy').addEventListener('change',()=>{if($('i_allergy').checked)$('i_urg').value='high'});
+/* one tick in plain sight, the same as "Urgent" under More details */
+const drawNow=()=>{$('i_now').checked=$('i_urg').value==='high'};
+$('i_allergy').addEventListener('change',()=>{if($('i_allergy').checked)$('i_urg').value='high';drawNow()});
+$('i_now').addEventListener('change',()=>{$('i_urg').value=$('i_now').checked?'high':'med';saveDraft()});$('i_urg').addEventListener('change',drawNow);
 
 /* ---------- report form ---------- */
 const wasteRow=(w,i)=>`<div class="row" data-l="waste" data-i="${i}">
@@ -597,7 +600,7 @@ const XT_ALL=[...XTYPES,['final','النسخة النهائية بعد المر�
 const XSTATUS=[['ok','مطابق','Matches'],['diff','يوجد فرق','Difference found'],['wait','بانتظار مستندات','Waiting for documents']];
 const DRINK_NAMES=['لاتيه · Latte','أمريكانو · Americano','كابتشينو · Cappuccino','سبانش لاتيه · Spanish latte','آيس لاتيه · Iced latte','V60','ماتشا لاتيه · Matcha latte','شاي · Tea','ماء · Water'];
 const ROLE_L={owner:['المستخدم الرئيسي','Main user'],ceo:['المدير التنفيذي','CEO'],opsmgr:['مدير التشغيل','Operations manager'],brmgr:['مدير الفرع','Branch manager'],
-  brhead:['مسؤول الفرع','Branch officer'],brsup:['مشرف الفرع','Branch supervisor'],cashier:['كاشير','Cashier'],captain:['كابتن أوردر','Order captain'],
+  brhead:['مسؤول الفرع','Branch officer'],brsup:['مشرف الفرع','Branch supervisor'],cashier:['كاشير','Cashier'],captain:['كابتن أوردر','Order captain'],waiter:['ويتر','Waiter'],runner:['رانر','Runner'],hbarista:['هيد باريستا','Head barista'],barista:['باريستا','Barista'],chef:['شيف','Chef'],worker:['عامل','Worker'],
   accountant:['المحاسب','Accountant'],whead:['مسؤول المستودع','Warehouse officer'],procurement:['مسؤول المشتريات','Procurement officer'],hr:['الموارد البشرية','HR'],
   execchef:['الشيف التنفيذي (قديم)','Executive chef (old)'],headchef:['رئيس الطهاة (قديم)','Head chef (old)'],supervisor:['المشرف (قديم)','Supervisor (old)'],head:['رئيس قسم (قديم)','Head of department (old)'],
   pending:['بانتظار الموافقة','Waiting'],off:['موقوف','Access off']};
@@ -662,6 +665,7 @@ const NAV=[
   {id:'today',ar:'التقرير اليومي',en:'Daily report',ok:()=>isMgmt()||extraSee().length>0},
   {id:'notes',ar:'الملاحظات والمشاكل',en:'Notes and problems',ok:()=>isMgmt()||extraSee().length>0,b:'open'},
   {id:'crew',ar:'ملاحظات الموظفين',en:'Staff notes',ok:()=>isMgmt()||leadBranch().length>0,b:'crew'},
+  {id:'tasks',ar:'المهام',en:'Tasks',ok:()=>ACTIVE_ROLES.includes(role),b:'tk'},
   {id:'maint',ar:'طلبات الصيانة',en:'Maintenance requests',ok:()=>isMgmt()||isMaintP()||leadBranch().length>0,b:'mt'},
   {id:'search',ar:'بحث',en:'Search',ok:()=>ACTIVE_ROLES.includes(role)},
   {id:'star',ar:'المهم ★',en:'Important ★',ok:()=>isMgmt()||extraSee().length>0||['accountant','procurement','hr'].includes(role)},
@@ -720,12 +724,19 @@ function drawWho(){
 function updateBadges(){
   const live=c=>{const o=[];for(const d in (LIVE[c]||{}))if(!/^(mt|mo|to|br):/.test(d))LIVE[c][d].forEach(x=>o.push(x));return o};
   const sees=allowedView('notes');
-  const c={open:sees?live('notes').filter(x=>x.lv!=='br'&&((x.t==='inc'&&x.status!=='done')||x.t==='quick')).length:0,crew:leadBranch().length&&!viewAs?rows('notes').filter(x=>x.br===true&&leadBranch().includes(itemDept(x))&&x.status!=='done'&&!(x.seen||{})[fbUser.uid]).length:0,unread:unreadCount()+sharedNew(),dr:DRAFTS.length,mt:allowedView('maint')?rows('notes').filter(x=>isMt(x)&&['new','doing','parts'].includes(stageOf(x))).length:0,
+  const c={open:sees?live('notes').filter(x=>x.lv!=='br'&&((x.t==='inc'&&x.status!=='done')||x.t==='quick')).length:0,crew:leadBranch().length&&!viewAs?rows('notes').filter(x=>x.br===true&&leadBranch().includes(itemDept(x))&&x.status!=='done'&&!(x.seen||{})[fbUser.uid]).length:0,unread:unreadCount()+sharedNew(),dr:DRAFTS.length,tk:myTasks().length,mt:allowedView('maint')?rows('notes').filter(x=>isMt(x)&&['new','doing','parts'].includes(stageOf(x))).length:0,
     pend:role==='owner'?Object.values(users).filter(u=>u.role==='pending').length:0,
     hand:depSendDepts().length?rows('hand').filter(x=>x.st==='sent'&&forMe(x)).length:0,rev:isAcc()?reviewDays().length:0,
     chk:isAcc()?[...live('money'),...live('buys'),...live('stock'),...live('deps')].filter(x=>!x.void&&!x.chk).length:0};
+  drawUrgBar();
   document.querySelectorAll('[data-b]').forEach(b=>{const n=c[b.dataset.b]||0;b.hidden=!n;b.textContent=n});
   $('menuBtn').classList.toggle('dot',!!(c.unread||c.pend));
+}
+/* new urgent notes nobody here has opened yet: a bar on every page, for whoever receives them */
+function drawUrgBar(){
+  const pg=isMgmt()?'notes':leadBranch().length?'crew':'',el=$('urgBar');
+  const n=!pg||viewAs||!fbUser||current===pg||current==='item'?0:(pg==='notes'?allItems():rows('notes').filter(x=>x.br===true&&leadBranch().includes(itemDept(x)))).filter(x=>x.t==='inc'&&urgOpen(x)&&x.uid!==fbUser.uid&&!(x.seen||{})[fbUser.uid]&&x.at>Date.now()-2*864e5).length;
+  el.hidden=!n;if(n){el.href='#'+pg;el.textContent=L(`🚨 ملاحظات عاجلة لم تفتحها: ${n}`,n===1?'🚨 1 urgent note you have not opened':`🚨 ${n} urgent notes you have not opened`)}
 }
 function setMenu(open){document.body.classList.toggle('menu',open);$('menuBtn').setAttribute('aria-expanded',open?'true':'false')}
 $('menuBtn').onclick=()=>setMenu(!document.body.classList.contains('menu'));
@@ -786,7 +797,7 @@ const lastDays=(n,to)=>{const a=[];for(let i=0;i<=n;i++)a.push(addDays(to||bizDa
 const ownAll={};
 const colPath=(c,d)=>c==='fin'?'fin':`depts/${d}/${c}`;
 const docOf=(c,d)=>x=>({id:x.id,_c:c,_dept:d==='_'?'':d,...x.data()});
-function resetData(){LIVE={};OLD={};RDY={};oldFrom={};oldBusyN=0;msgs=[];msgReady=false;ownInbox=[];inReady=false;DRAFTS=[];draftsReady=false;DIR={};mtOn=false;STAT=null;SHARES=[];shOn=shReady=false}
+function resetData(){LIVE={};OLD={};RDY={};oldFrom={};oldBusyN=0;msgs=[];msgReady=false;ownInbox=[];inReady=false;DRAFTS=[];draftsReady=false;DIR={};mtOn=false;STAT=null;TASKS={};tkReady={};SHARES=[];shOn=shReady=false}
 function startLive(){
   const from=liveFrom(),days=lastDays(LIVE_DAYS);
   COLS.forEach(c=>{LIVE[c]={};OLD[c]={};RDY[c]={};colSubs(c).forEach(([k,d,m])=>{
@@ -803,7 +814,7 @@ function startLive(){
     const sub=(q,again)=>dataSubs.push(q.onSnapshot(META,onS,e=>{if(again&&e&&e.code==='failed-precondition'){ownAll[c+k]=true;again()}else fail(e)}));
     sub(ref.where('uid','==',fbUser.uid).where('date','in',days),()=>sub(ref.where('uid','==',fbUser.uid).limit(400)));
   })});
-  if(fbUser){if(viewAs)msgReady=inReady=draftsReady=true;else{subMsgs();subDrafts();subOldSent()}subLogos();subDir()}
+  if(fbUser){if(viewAs)msgReady=inReady=draftsReady=true;else{subMsgs();subDrafts();subOldSent()}subLogos();subDir();subTasks()}
 }
 function rows(c){
   const out=[],seen=new Set();
@@ -935,7 +946,7 @@ function renderCrew(){
   const mg=isMgmt(),all=rows('notes').filter(x=>x.br===true&&(mg?x.lv==='br':leadBranch().includes(itemDept(x)))),op=x=>x.t==='quick'||x.status!=='done';
   $('crInfo').textContent=mg?L('ملاحظات وصلت مدير الفرع ومسؤوله، ولم تُرفع لكم بعد.','Notes the branch manager and officer received, not sent up to you yet.'):L('ملاحظات فريق فرعك. افتحها لتسأل صاحبها أو ترفعها للإدارة.','Notes from your branch\'s staff. Open one to ask about it or send it to management.');
   $('crTabs').innerHTML=[['open',L('مفتوحة','Open'),all.filter(op).length],['done',L('انحلت','Solved'),all.filter(x=>!op(x)).length]].map(t=>`<button type="button" class="ntab" data-crt="${t[0]}" aria-pressed="${t[0]===crTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
-  keepTyping('crList',waiting(ready('notes'),all.filter(x=>op(x)===(crTab==='open')).sort(sortInc).map(x=>itemRow(x,(!viewAs&&!mg&&!(x.seen||{})[fbUser.uid]?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:'')+upTag(x))).join(''),'لا توجد ملاحظات هنا ✓ · No notes here'));
+  keepTyping('crList',waiting(ready('notes'),all.filter(x=>op(x)===(crTab==='open')).sort(sortUrg).map(x=>itemRow(x,(urgOpen(x)?`<span class="tag r">${esc(L('عاجل','Urgent'))}</span> `:'')+(!viewAs&&!mg&&!(x.seen||{})[fbUser.uid]?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:'')+upTag(x))).join(''),'لا توجد ملاحظات هنا ✓ · No notes here'));
 }
 $('crTabs').addEventListener('click',e=>{const b=e.target.closest('[data-crt]');if(b){crTab=b.dataset.crt;renderCrew()}});
 const upTag=x=>x.br!==true?'':x.lv==='br'?`<span class="tag">${esc(L('عند الفرع','With the branch'))}</span>`:`<span class="tag a">${esc(L('وصلت الإدارة','Management has it'))}</span>`;
@@ -956,6 +967,101 @@ document.addEventListener('click',async e=>{
   b.disabled=true;
   try{await fs.doc('users/'+id).update(off?{role:'off',offRole:u.role,offBy:myName(),offAt:Date.now()}:{role:u.offRole,offRole:'',offBy:'',offAt:0});note(off?L('توقف الحساب ✓ لا يستطيع فتح شيء الآن','Account stopped ✓ They can open nothing now'):L('رجع الحساب ✓','The account is back on ✓'),1)}
   catch(err){b.disabled=false;note(errText(err))}
+});
+
+/* ---------- tasks: from managers to staff, never the other way ----------
+   One record per person, so each has their own state: open, done, void (cancelled). "g" ties the people of one task together. */
+let TASKS={},tkReady={},tkTab='open';
+const wSel=new Set();
+const TASK_DOWN={brmgr:['brhead','brsup','cashier','captain',...CREW_ROLES],brhead:['brsup','cashier','captain',...CREW_ROLES]};
+const taskSender=()=>isMgmt()||!!TASK_DOWN[role];
+const allTasks=()=>{const m=new Map();Object.values(TASKS).forEach(l=>l.forEach(x=>m.set(x.id,x)));return [...m.values()].sort(sortInc)};
+const taskLate=x=>x.st==='open'&&!!x.due&&x.due<bizDate();
+const sortTask=(a,b)=>(b.urg?1:0)-(a.urg?1:0)||String(a.due).localeCompare(String(b.due))||sortInc(a,b);
+const myTasks=()=>fbUser?allTasks().filter(x=>x.to===fbUser.uid&&x.st==='open').sort(sortTask):[];
+function subTasks(){
+  const days=lastDays(LIVE_DAYS),c=fs.collection('tasks'),me1=fbUser.uid;
+  const on=(k,q)=>dataSubs.push(q.limit(500).onSnapshot(META,s=>{TASKS[k]=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)tkReady[k]=true;renderSoon()},fail));
+  if(isMgmt()){on('open',c.where('st','==','open'));on('days',c.where('date','in',days));return}
+  on('to',c.where('to','==',me1).where('st','==','open'));on('toD',c.where('to','==',me1).where('date','in',days));
+  if(taskSender()){on('by',c.where('by','==',me1).where('st','==','open'));on('byD',c.where('by','==',me1).where('date','in',days))}
+}
+/* who this person may give a task to */
+function taskPeople(){
+  if(isMgmt())return Object.entries(users).filter(([,u])=>ACTIVE_ROLES.includes(u.role)&&!['owner','ceo','opsmgr'].includes(u.role)).map(([id,u])=>({id,name:u.name||u.email||'',role:u.role,b:u.branch||(u.dept?deptOf(u.dept).b:'')||'office'}));
+  const b=myBranch(),down=TASK_DOWN[role]||[];return (DIR[b]||[]).filter(p=>down.includes(p.role)&&p.id!==(fbUser&&fbUser.uid)).map(p=>Object.assign({b},p));
+}
+const dueTag=x=>x.st==='done'?`<span class="tag k">✓ ${esc(L('تمت','Done'))}</span>`:x.st==='void'?`<span class="tag x">${esc(L('ملغاة','Cancelled'))}</span>`:taskLate(x)?`<span class="tag r">${esc(L('متأخرة','Late'))}</span>`:x.due===bizDate()?`<span class="tag a">${esc(L('اليوم','Today'))}</span>`:'';
+const urgTag=x=>x.urg?`<span class="tag r">${esc(L('عاجل','Urgent'))}</span>`:'';
+function taskMineCard(x){
+  return `<article class="tkc" data-raw data-id="${esc(x.id)}"><div class="chips">${urgTag(x)}${dueTag(x)}</div><h3>${esc(x.title)}</h3>
+    <div class="muted">${esc(L('من ','From '))}${esc(x.byName||'')} · ${esc(L('آخر موعد ','Finish by '))}${esc(x.due)}</div>
+    ${x.back?`<p class="txt"><b>${esc(L('رجعت لك: ','Sent back to you: '))}</b>${esc(x.back)}</p>`:''}
+    ${viewAs?'':`<input type="text" id="tn_${esc(x.id)}" data-keep="tn" maxlength="500" placeholder="${esc(L('ملاحظة (اختياري)','Note (optional)'))}" aria-label="${esc(L('ملاحظة','Note'))}"><button class="btn" type="button" data-tkdone>${esc(L('تمت ✓','Done ✓'))}</button>`}</article>`;
+}
+function taskSentCard(l){
+  const x=l[0],mine=fbUser&&x.by===fbUser.uid&&!viewAs,act=l.filter(t=>t.st!=='void'),done=act.filter(t=>t.st==='done').length,open=act.some(t=>t.st==='open');
+  return `<article class="tkc" data-raw data-id="${esc(x.g||x.id)}"><div class="chips">${open?urgTag(x):''}${act.length?`<span class="tag ${done===act.length?'k':''}">${esc(L(`تمت ${done} من ${act.length}`,`${done} of ${act.length} done`))}</span>`:dueTag(x)}</div><h3>${esc(x.title)}</h3>
+    <div class="muted">${esc(L('من ','From '))}${esc(x.byName||'')} · ${esc(x.date)} · ${esc(L('آخر موعد ','Finish by '))}${esc(x.due)}</div>
+    ${l.map(t=>`<div class="tkp" data-tk="${esc(t.id)}"><span><b>${esc(t.toName)}</b> <span class="muted">${esc(roleText({role:t.toRole,branch:t.b==='office'?'':t.b}))}</span>${t.st==='done'?`<br><span class="muted">${esc(fmtDay(t.doneAt))}${t.note?' · ':''}</span>${esc(t.note||'')}`:''}</span><span>${dueTag(t)||`<span class="tag">${esc(L('لم تتم بعد','Not done yet'))}</span>`}${mine&&t.st==='done'?` <button class="linkbtn" type="button" data-tkback>${esc(L('رجّعها','Send back'))}</button>`:''}</span></div>`).join('')}
+    ${mine&&open?`<div><button class="linkbtn" type="button" data-tkvoid>${esc(L('إلغاء المهمة','Cancel the task'))}</button></div>`:''}</article>`;
+}
+function drawTaskForm(){
+  const all=taskPeople(),mg=isMgmt(),t=bizDate();
+  $('w_due').min=t;if(!$('w_due').value||$('w_due').value<t)$('w_due').value=t;
+  $('w_brBox').hidden=!mg;
+  if(mg){const h=`<option value="">${esc(L('كل الأماكن','All places'))}</option>`+[...BRANCHES.map(b=>[b.id,brL(b.id)]),['office',L('المكتب','Office')]].filter(b=>all.some(p=>p.b===b[0])).map(b=>`<option value="${esc(b[0])}">${esc(b[1])}</option>`).join('');if($('w_br').dataset.h!==h){const v=$('w_br').value;$('w_br').innerHTML=h;$('w_br').dataset.h=h;$('w_br').value=v}}
+  const b=mg?$('w_br').value:'',l=all.filter(p=>!b||p.b===b).sort((p,q)=>ROLE_ORDER.indexOf(p.role)-ROLE_ORDER.indexOf(q.role)||String(p.name).localeCompare(String(q.name)));
+  [...wSel].forEach(id=>{if(!all.some(p=>p.id===id))wSel.delete(id)});
+  const h=l.length?l.map(p=>`<label class="check"><input type="checkbox" data-who="${esc(p.id)}"${wSel.has(p.id)?' checked':''}><span><b>${esc(p.name)}</b> <span class="muted">${esc(roleText({role:p.role,branch:mg&&p.b!=='office'?p.b:''}))}</span></span></label>`).join(''):`<p class="muted">${esc(L('لا يوجد أحد هنا','Nobody here'))}</p>`;
+  if($('w_who').dataset.h!==h){$('w_who').dataset.h=h;$('w_who').innerHTML=h}
+}
+function renderTasks(){
+  const snd=taskSender()&&!viewAs,mg=isMgmt(),mine=myTasks();
+  $('tkNew').hidden=!snd;if(snd)drawTaskForm();
+  if(mg)$('tkMine').innerHTML='';
+  else{const dn=allTasks().filter(x=>x.to===fbUser.uid&&x.st==='done');
+    keepTyping('tkMine',`<h3 class="h" data-raw>${esc(L('مطلوب منك','For you'))}</h3>`+waiting(tkReady.to,mine.map(taskMineCard).join(''),'لا توجد مهام عليك ✓ · No tasks for you')
+      +(dn.length?`<details class="more" data-raw><summary>${esc(L(`أنجزتها: ${dn.length}`,`Done: ${dn.length}`))}</summary>${dn.map(x=>`<div class="tkp"><span>${esc(x.title)}</span><span class="muted">${esc(fmtDay(x.doneAt))}</span></div>`).join('')}</details>`:''))}
+  $('tkSentBox').hidden=!taskSender();if(!taskSender())return;
+  const G=new Map();allTasks().filter(x=>mg||x.by===fbUser.uid).forEach(x=>{const k=x.g||x.id;if(!G.has(k))G.set(k,[]);G.get(k).push(x)});
+  const L1=[...G.values()],op=l=>l.some(x=>x.st==='open'),lt=l=>l.some(taskLate);
+  $('tkSentH').textContent=mg?L('كل المهام','All tasks'):L('مهام أرسلتها','Tasks you sent');
+  const T=[['open',L('مفتوحة','Open'),op],['late',L('متأخرة','Late'),lt],['done',L('انتهت','Finished'),l=>!op(l)]];
+  $('tkTabs').innerHTML=T.map(t=>`<button type="button" class="ntab" data-tkt="${t[0]}" aria-pressed="${t[0]===tkTab}">${esc(t[1])}<b>${L1.filter(t[2]).length}</b></button>`).join('');
+  keepTyping('tkSent',waiting(tkReady[mg?'open':'by'],L1.filter(T.find(t=>t[0]===tkTab)[2]).sort((a,b)=>tkTab==='done'?sortInc(a[0],b[0]):sortTask(a[0],b[0])).map(taskSentCard).join(''),'لا يوجد شيء هنا · Nothing here'));
+}
+$('tkTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tkt]');if(b){tkTab=b.dataset.tkt;renderTasks()}});
+$('w_br').addEventListener('change',drawTaskForm);
+$('w_who').addEventListener('change',e=>{const b=e.target.closest('[data-who]');if(b){if(b.checked)wSel.add(b.dataset.who);else wSel.delete(b.dataset.who)}});
+$('w_all').onclick=()=>{const l=[...$('w_who').querySelectorAll('[data-who]')],on=l.some(b=>!b.checked);l.forEach(b=>{b.checked=on;if(on)wSel.add(b.dataset.who);else wSel.delete(b.dataset.who)})};
+$('fw').addEventListener('submit',async e=>{
+  e.preventDefault();if(!fs||!fbUser||!taskSender())return;
+  const title=val('w_title'),due=$('w_due').value,ppl=taskPeople().filter(p=>wSel.has(p.id));
+  if(!title){say('wMsg','اكتب المطلوب · Write what needs to be done',1);$('w_title').focus();return}
+  if(!due||due<bizDate()){say('wMsg','اختر اليوم أو يوماً بعده · Choose today or a later day',1);return}
+  if(!ppl.length){say('wMsg','اختر شخصاً واحداً على الأقل · Choose at least one person',1);return}
+  const btn=$('wBtn'),g=fs.collection('tasks').doc().id,at=Date.now();btn.disabled=true;say('wMsg','جاري الإرسال… · Sending…');
+  const res=await Promise.all(ppl.map(p=>save(fs.collection('tasks').doc(),{g,title,due,urg:$('w_urg').checked,date:bizDate(),at,by:fbUser.uid,byName:myName(),byRole:role,to:p.id,toName:p.name,toRole:p.role,b:p.b,st:'open'}).catch(()=>'bad')));
+  const bad=ppl.filter((p,i)=>res[i]==='bad');btn.disabled=false;
+  wSel.clear();bad.forEach(p=>wSel.add(p.id));
+  if(bad.length)say('wMsg',L('لم تصل إلى: ','Not sent to: ')+bad.map(p=>p.name).join(L('، ',', ')),1);
+  else{$('w_title').value='';$('w_urg').checked=false;say('wMsg',res.includes('queued')?QUEUED:'أُرسلت المهمة ✓ · Task sent ✓')}
+  drawTaskForm();$('w_who').querySelectorAll('[data-who]').forEach(b=>b.checked=wSel.has(b.dataset.who));
+});
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-tkdone],[data-tkback],[data-tkvoid]');if(!b||!fs||viewAs)return;
+  const card=b.closest('.tkc'),id=card.dataset.id;
+  try{
+    if(b.matches('[data-tkdone]')){b.disabled=true;await fs.doc('tasks/'+id).update({st:'done',doneAt:Date.now(),note:val('tn_'+id)});note(L('تمت ✓ وصل الخبر لمن أرسلها','Done ✓ The sender can see it'),1);return}
+    if(b.matches('[data-tkback]')){const row=b.closest('[data-tk]');
+      if(!row.querySelector('input')){b.insertAdjacentHTML('beforebegin',`<input type="text" id="tb_${esc(row.dataset.tk)}" maxlength="500" placeholder="${esc(L('ماذا ينقص؟','What is missing?'))}" aria-label="${esc(L('ماذا ينقص؟','What is missing?'))}"> `);row.querySelector('input').focus();return}
+      const why=row.querySelector('input').value.trim();if(!why){row.querySelector('input').focus();return}
+      b.disabled=true;await fs.doc('tasks/'+row.dataset.tk).update({st:'open',back:why,backAt:Date.now()});note(L('رجعت له ✓','Sent back ✓'),1);return}
+    if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent=L('اضغط مرة ثانية للإلغاء','Tap again to cancel it');setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent=L('إلغاء المهمة','Cancel the task')}},4000);return}
+    b.disabled=true;for(const x of allTasks().filter(x=>(x.g||x.id)===id&&x.st==='open'&&x.by===fbUser.uid))await fs.doc('tasks/'+x.id).update({st:'void',voidAt:Date.now()});
+    note(L('أُلغيت المهمة ✓','Task cancelled ✓'),1);
+  }catch(err){b.disabled=false;note(errText(err))}
 });
 
 /* ---------- maintenance requests: reported → being repaired → repaired → the sender confirms ---------- */
@@ -1508,7 +1614,7 @@ function homeButtons(){
 function renderHome(){
   const d=bizDate(myBranch()),h=ksa(Date.now()).getUTCHours(),uid=fbUser&&fbUser.uid,nd=noteDepts(),un=unreadCount()+sharedNew();
   $('hDept').textContent=(BR_ROLES.includes(role)||STAFF_ROLES.includes(role)||role==='whead')&&myBranch()?brL(myBranch()):nd.length===1?deptL(nd[0]):L(`${nd.length} أقسام`,`${nd.length} departments`);
-  $('hMsg').innerHTML=un?`<a class="msgbar" href="#messages">${esc(L(`رسائل وأسئلة جديدة: ${un}`,un===1?'1 new message or question':`${un} new messages and questions`))}</a>`:'';
+  $('hMsg').innerHTML=(myTasks().length?`<a class="msgbar" href="#tasks">${esc(L(`مهام مطلوبة منك: ${myTasks().length}`,myTasks().length===1?'1 task for you':`${myTasks().length} tasks for you`))}</a>`:'')+(un?`<a class="msgbar" href="#messages">${esc(L(`رسائل وأسئلة جديدة: ${un}`,un===1?'1 new message or question':`${un} new messages and questions`))}</a>`:'');
   const notes=allItems().filter(x=>x.uid===uid),cash=allCash().filter(x=>x.date===d&&!x.void&&(x.uid===uid||x.cashierUid===uid)),rd=repDepts();
   const n=notes.filter(x=>(x.t==='inc'||x.t==='quick')&&x.date===d).length;
   if(cashSendDepts().length){
@@ -1621,7 +1727,7 @@ function branchReport(b,d){
     if((r.waste||[]).length)h+=`<p class="mline"><b>${esc(L('الهدر','Waste'))}:</b> <span data-raw>${esc(r.waste.map(w=>`${w.item} ${w.qty??''} ${w.unit||''}${w.value!=null?' ('+sar(w.value)+' SAR)':''}`).join(' · '))}</span></p>`;
     });
   });
-  const incRows=[...x.quick,...x.inc].sort(sortInc);
+  const incRows=[...x.quick,...x.inc].sort(sortUrg);
   h+=`<h3>${esc(L(`الملاحظات والمشاكل (${incRows.length})`,`Notes and problems (${incRows.length})`))}</h3>`;
   /* notes and purchases as short lines: easy to read on a phone and on paper */
   const ST=i=>i.t==='quick'?['wait',L('بانتظار التفاصيل','Details to come')]:i.status==='done'?['ok',L('تم الحل','Solved')]:['open',L('مفتوحة','Open')];
@@ -2990,6 +3096,7 @@ function snap(){
 function resetDrafts(){
   document.querySelectorAll(FIELD_SEL).forEach(e=>{if(e.type==='file')return;if(e.type==='checkbox'||e.type==='radio')e.checked=false;else if(e.tagName==='SELECT')e.selectedIndex=0;else if(e.type!=='date')e.value=''});
   rDraft={waste:[]};drawRows();markTiles('i_kinds');showGroups();toggleSales();
+  $('fw').reset();wSel.clear();$('tkNew').open=false;
   if(!viewAs)try{localStorage.removeItem('kq-draft')}catch(err){}
 }
 function restore(o){
@@ -3070,6 +3177,8 @@ $('fi').addEventListener('submit',async e=>{
     /* a note already sent keeps where it went, unless it turns out to be serious */
     if(lv.br){if(!ed||ed.draft)Object.assign(doc,lv);else if(!lv.lv)Object.assign(doc,{lv:'',bp:true})}
     if(ed)doc.writtenAt=Date.now();
+    /* management is told; repairs and staff notes have their own messages */
+    if(isUrgent(doc)&&k!=='equipment'&&!lv.br&&!isMgmt())doc.uPush=true;
     if(shown('i_item'))Object.assign(doc,{item:val('i_item'),order:val('i_order'),table:val('i_table'),ch:val('i_ch'),action:val('i_action'),allergy:$('i_allergy').checked});
     if(shown('i_asked'))Object.assign(doc,{asked:val('i_asked'),sent:val('i_sent')});
     if(shown('i_reason'))doc.reason=val('i_reason');
@@ -3080,7 +3189,7 @@ $('fi').addEventListener('submit',async e=>{
     if(ed&&ed.draft)await dropDraft(ed).catch(()=>{});
     $('i_to').value='';
     ['i_item','i_order','i_table','i_asked','i_sent','i_staff','i_detail','i_value','i_appr'].forEach(id=>$(id).value='');
-    ['i_ch','i_src','i_action','i_reason'].forEach(id=>$(id).value='');$('i_urg').value='med';$('i_allergy').checked=false;
+    ['i_ch','i_src','i_action','i_reason'].forEach(id=>$(id).value='');$('i_urg').value='med';$('i_allergy').checked=false;$('i_now').checked=false;
     document.querySelectorAll('input[name=i_kind]').forEach(r=>r.checked=false);markTiles('i_kinds');showGroups();
     iPick.clear();$('i_kinds').classList.remove('all');iRec.clear();if(ed&&editing===ed){editing=null;showEditing()}saveDraft();
     say('iMsg',queued?QUEUED:lost?'أُرسلت الملاحظة بدون بعض المرفقات · Note sent without some attachments':'تم إرسال الملاحظة ✓ · Note sent',!!lost);
@@ -3276,6 +3385,9 @@ const allItems=()=>isMgmt()?rows('notes').filter(x=>x.lv!=='br'):rows('notes');
 const headDepts=()=>uniq(Object.values(users).flatMap(u=>BR_ROLES.includes(u.role)&&u.branch?brDepts(u.branch):u.role==='whead'?['wh']:LEGACY_ROLES.includes(u.role)&&u.dept?[u.dept]:[]).filter(d=>!deptOf(d).sales));
 /* newest first */
 const sortInc=(a,b)=>(b.at||0)-(a.at||0);
+/* open urgent notes stay on top until they are solved */
+const urgOpen=x=>(x.t==='inc'&&x.status!=='done'&&isUrgent(x))||(x.t==='quick'&&!!x.now);
+const sortUrg=(a,b)=>(urgOpen(b)?1:0)-(urgOpen(a)?1:0)||sortInc(a,b);
 const loaded=()=>ready('notes');
 function waiting(ready,html,empty){return html||(!ready?'<div class="empty">جاري التحميل… · Loading…</div>':`<div class="empty">${empty}</div>`)}
 
@@ -3296,7 +3408,7 @@ function renderNotes(){
   const k=$('nKind').value,dp=$('nDept').value,nb=$('nBranch').value,f=$('nFrom').value,t=$('nTo').value;
   if(f)needFrom(f);
   const all=allItems().filter(x=>(x.t==='inc'?(nFilter==='all'||(nFilter==='done'?x.status==='done':x.status!=='done'))&&(!k||x.kind===k):x.t==='quick'&&nFilter!=='done'&&!k)
-    &&(!nb||deptOf(x.dept).b===nb)&&(!dp||x.dept===dp)&&(!f||x.date>=f)&&(!t||x.date<=t)).sort(sortInc);
+    &&(!nb||deptOf(x.dept).b===nb)&&(!dp||x.dept===dp)&&(!f||x.date>=f)&&(!t||x.date<=t)).sort(sortUrg);
   drawNoteTabs(all);
   {const l=(STAT&&STAT.list||[]).filter(x=>x.n>0);$('nStat').hidden=!l.length;$('nStat').innerHTML=l.length?`<b>${esc(L('ملاحظات محفوظة لم تُرسل منذ أكثر من 3 أيام','Saved notes not sent for more than 3 days'))}</b> ${l.map(x=>`<span class="nw">${esc(x.name)}: <b>${esc(x.n)}</b></span>`).join(' · ')}<small>${esc(L('العدد فقط، المحتوى عند صاحبها','Only the number; the content stays with its writer'))}</small>`:''}
   const both=all.filter(x=>(!nBrand||noteBrand(x)===nBrand)&&(!nSec||noteSec(x)===nSec));
@@ -3394,7 +3506,7 @@ let soon=0;
 function renderSoon(){if(!soon)soon=setTimeout(()=>{soon=0;render()},60)}
 function render(){
   updateBadges();
-  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,shares:renderShares,crew:renderCrew,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,viewas:renderViewAs,
+  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,shares:renderShares,crew:renderCrew,tasks:renderTasks,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,viewas:renderViewAs,
     finance:renderFinance,penalties:renderPenalties,messages:renderMessages,buys:renderBuys,drinks:renderDrinks,drink:renderDrinkForm,accrep:renderAccForm}[current]||(()=>{}))();
   PICKERS.forEach(p=>p.draw());hydratePhotos();hydrateFiles();
 }

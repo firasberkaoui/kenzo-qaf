@@ -511,6 +511,34 @@ service cloud.firestore {
       allow write: if isOwner();
     }
 
+    // Tasks: from management to staff, and from a branch manager or officer to the people below them in the same branch.
+    // One record per person. Read by whoever sent it, whoever it is for, and management.
+    match /tasks/{id} {
+      function target() { return get(/databases/$(database)/documents/users/$(request.resource.data.to)).data; }
+      function staffBelow(r) {
+        return r in ['cashier', 'captain', 'waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker', 'brsup']
+          || (role() == 'brmgr' && r == 'brhead');
+      }
+      function mayGive() {
+        return (isMgmt() && !(target().role in ['owner', 'ceo', 'opsmgr', 'pending', 'off']))
+          || (role() in ['brmgr', 'brhead'] && myBranch() != '' && target().get('branch', '') == myBranch() && staffBelow(target().role));
+      }
+      allow read: if isMgmt() || (active() && (resource.data.to == request.auth.uid || resource.data.by == request.auth.uid));
+      allow create: if active() && request.resource.data.by == request.auth.uid && request.resource.data.to is string
+        && request.resource.data.to != request.auth.uid && request.resource.data.st == 'open'
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 600
+        && request.resource.data.keys().hasOnly(['g', 'title', 'due', 'urg', 'date', 'at', 'by', 'byName', 'byRole', 'to', 'toName', 'toRole', 'b', 'st'])
+        && mayGive();
+      // Whoever it is for marks it done; its sender sends it back or cancels it. Nobody changes what was asked.
+      allow update: if active() && (
+        (resource.data.to == request.auth.uid && resource.data.st == 'open' && request.resource.data.st == 'done'
+          && onlyChanged(['st', 'doneAt', 'note']) && request.resource.data.note is string && request.resource.data.note.size() <= 500)
+        || (resource.data.by == request.auth.uid && resource.data.st == 'done' && request.resource.data.st == 'open'
+          && onlyChanged(['st', 'back', 'backAt']) && request.resource.data.back is string && request.resource.data.back.size() <= 500)
+        || (resource.data.by == request.auth.uid && resource.data.st == 'open' && request.resource.data.st == 'void' && onlyChanged(['st', 'voidAt'])));
+      allow delete: if isOwner();
+    }
+
     // Messages from the main user. Only the main user reads this folder; each person gets
     // their copy in users/{uid}/inbox, and can only mark it read here.
     match /messages/{mid} {
