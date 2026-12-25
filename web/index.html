@@ -160,6 +160,8 @@ button.fig{font:inherit;color:inherit;text-align:start;cursor:pointer;position:r
 .trend i.z{background:var(--line)}
 .tl{display:flex;justify-content:space-between;color:var(--soft);font-size:13px;margin-top:6px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.nodl{display:none!important}
+.pdfdoc .xitem{border-bottom:2px solid #999;padding-bottom:14px;margin-bottom:18px}.pdfdoc .xitem:last-child{border:0}
 .urgbar{display:block;background:var(--red);color:#fff;font-weight:800;text-decoration:none;border-radius:14px;padding:14px 16px;margin-bottom:14px}.urgbar[hidden]{display:none}
 .tkc{display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}.tkc h3{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}.tkp{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px}.tkl{display:grid;gap:2px;max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:8px 12px}.tkl label{margin:0}
 .person{display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
@@ -971,6 +973,20 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <div class="ntabs" id="mtTabs" role="group" aria-label="المرحلة · Stage" data-raw></div>
   <p class="dayline" id="mtCost" data-raw></p>
   <div id="mtList" style="margin-top:14px"></div>
+</section>
+
+<section class="view" id="v-export" hidden>
+  <form id="fe" class="sec" novalidate>
+    <h2>تنزيل التقارير <span class="en">Download reports</span></h2>
+    <div class="grid"><div><label for="x_from">من · From</label><input id="x_from" type="date"></div><div><label for="x_to">إلى · To</label><input id="x_to" type="date"></div>
+    <div><label for="x_br">الفرع · Branch</label><select id="x_br" data-raw></select></div></div>
+    <p style="margin:14px 0 6px"><b>ماذا تنزّل؟ · What to download?</b></p>
+    <div class="tkl" id="x_kinds" data-raw></div>
+    <label class="check" style="margin-top:14px"><input type="checkbox" id="x_pics" checked><span>مع الصور · With photos</span></label>
+    <p class="hint">الفترة الطويلة تنقسم إلى عدة ملفات. التسجيلات الصوتية وملفات PDF المرفقة تبقى في التطبيق. كل تنزيل ينحفظ باسمك · Long periods are split into several files. Voice notes and attached PDFs stay in the app. Every download is recorded with your name.</p>
+    <div class="send2"><button class="btn" type="submit" id="xBtn">اعرض الملفات · Show the files</button><span class="msg" id="xMsg" role="status"></span></div>
+  </form>
+  <div id="x_out" data-raw></div>
 </section>
 
 <section class="view" id="v-shares" hidden>

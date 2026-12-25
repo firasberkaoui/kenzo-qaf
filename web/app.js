@@ -182,6 +182,10 @@ const crewDept=(r,b)=>{const l=DEPTS.filter(d=>d.b===b&&d.cat!=='housing'),k=l.f
 const isCrew=()=>CREW_ROLES.includes(role);
 /* extra permissions the main user gives in Team, whatever the job */
 const can=k=>!!me&&me[k]===true&&ACTIVE_ROLES.includes(role);
+/* who may take something out of the app: management everything, the accountant the money, HR the penalties;
+   the others only when the main user ticks it in Team, and only what they can already read. Penalties: management and HR only */
+const canDown=c=>isMgmt()||(c==='staff'?role==='hr':can('dl')||(role==='accountant'&&['money','buys','stock','deps','hand','fin','drinks'].includes(c))||(role==='hr'&&c==='drinks'));
+const anyDown=()=>isMgmt()||can('dl')||['accountant','hr'].includes(role);
 const isMaintP=()=>role==='maint'||can('mnt');
 /* the branch manager and officer: notes of the branch's staff, and its maintenance requests */
 const leadBranch=()=>['brmgr','brhead'].includes(role)?brDepts(myBranch()):[];
@@ -678,6 +682,7 @@ const NAV=[
   {id:'analysis',ar:'التحليل',en:'Analysis',ok:()=>isMgmt()},
   {id:'week',ar:'الملخص الأسبوعي',en:'Weekly summary',ok:()=>isMgmt()},
   {id:'summary',ar:'ملخص الإدارة',en:'Daily summary',ok:()=>isMgmt()},
+  {id:'export',ar:'تنزيل التقارير',en:'Download reports',ok:()=>anyDown()},
   {id:'shares',ar:'سجل المشاركة والتنزيل',en:'Sharing record',ok:()=>isMgmt()},
   {id:'people',ar:'حسابات الموظفين',en:'Staff accounts',ok:()=>['ceo','opsmgr'].includes(role)},
   {id:'team',ar:'الفريق',en:'Team',ok:()=>role==='owner',b:'pend'},
@@ -729,6 +734,7 @@ function updateBadges(){
     hand:depSendDepts().length?rows('hand').filter(x=>x.st==='sent'&&forMe(x)).length:0,rev:isAcc()?reviewDays().length:0,
     chk:isAcc()?[...live('money'),...live('buys'),...live('stock'),...live('deps')].filter(x=>!x.void&&!x.chk).length:0};
   drawUrgBar();
+  for(const [i,c] of [['fClosePdf','money'],['fCsv','money'],['bPdf','buys'],['bCsv','buys'],['dCsv','drinks'],['pCsv','staff'],['tPdf','notes'],['tPrint','notes']])$(i).classList.toggle('nodl',!!viewAs||!canDown(c));
   document.querySelectorAll('[data-b]').forEach(b=>{const n=c[b.dataset.b]||0;b.hidden=!n;b.textContent=n});
   $('menuBtn').classList.toggle('dot',!!(c.unread||c.pend));
 }
@@ -1173,13 +1179,16 @@ async function saveFiles(base,items,extra){
   }
   return {files,lost,queued,big};
 }
+const FCOL={photos:'notes',voice:'notes',mfiles:'money',bfiles:'buys',sfiles:'stock',dfiles:'deps',pfiles:'staff'};
+/* an attachment follows the record it belongs to; what is still private, or came in a message, is the person's own */
+function canDownFile(p){const q=String(p||'').split('/');if(q[0]==='users'||q[0]==='messages')return true;if(q[0]==='fin')return canDown('fin');return canDown(q[2]==='tfiles'?(openRef&&openRef.c)||'notes':FCOL[q[2]]||'notes')}
 function filesHTML(files,base){
   files=files||[];if(!files.length)return '';
   const img=files.filter(f=>f.kind==='img'),rest=files.filter(f=>f.kind!=='img');
   return (img.length?`<div class="thumbs">${img.map((f,n)=>`<img data-fp="${esc(base+'/'+f.id)}" alt="صورة ${n+1} · Photo ${n+1}">`).join('')}</div>`:'')
     +(rest.length?`<div class="files">${rest.map(f=>f.kind==='audio'
       ?`<div class="voice"><audio controls preload="none" data-fp="${esc(base+'/'+f.id)}" aria-label="رسالة صوتية · Voice note"></audio>${f.secs?`<small>${fmtSecs(f.secs)}</small>`:''}</div>`
-      :`<a class="fchip" data-raw data-pdf="${esc(base+'/'+f.id)}" target="_blank" rel="noopener"><b>PDF</b><span>${esc(f.name||'file.pdf')}</span></a><a class="fdl" data-raw data-fdl data-pdf="${esc(base+'/'+f.id)}" download="${esc(f.name||'file.pdf')}" aria-label="${esc(L('تنزيل','Download'))}">⬇</a>`).join('')}</div>`:'');
+      :`<a class="fchip" data-raw data-pdf="${esc(base+'/'+f.id)}" target="_blank" rel="noopener"><b>PDF</b><span>${esc(f.name||'file.pdf')}</span></a>${!canDownFile(base+'/'+f.id)?'':`<a class="fdl" data-raw data-fdl data-pdf="${esc(base+'/'+f.id)}" download="${esc(f.name||'file.pdf')}" aria-label="${esc(L('تنزيل','Download'))}">⬇</a>`}`).join('')}</div>`:'');
 }
 function fillFile(el,p){
   const d=fileCache[p];if(typeof d!=='string'||!d)return;
@@ -1977,6 +1986,7 @@ function csvDownload(name,head,rows){
   csvText(name,'\ufeff'+[head.map(q).join(','),...rows.map(r=>r.map(q).join(','))].join('\r\n'));
 }
 function csvText(name,text){
+  if(viewAs||!anyDown())return;
   logShare('save',{c:/penalt/.test(name)?'staff':'report',title:name});
   if(window.KQ_SAVE){window.KQ_SAVE(name,text);return}
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();
@@ -2152,7 +2162,7 @@ function logShare(how,m){
     .catch(err=>{if(err&&err.code==='permission-denied')note(errText(err))});
 }
 /* an item can leave the app by whoever sent it or reads all of its kind; a penalty never */
-const canSave=x=>!viewAs&&(isMineX(x)||readsAllX(x)||canMaint(x)||(x.t==='hand'&&(isMgmt()||isAcc()||x.recvUid===(fbUser&&fbUser.uid)))||(x._c==='fin'&&(isMgmt()||isAcc()))||(itemCol(x)==='staff'&&(isMgmt()||isHR())));
+const canSave=x=>!viewAs&&canDown(itemCol(x))&&(isMineX(x)||readsAllX(x)||canMaint(x)||(x.t==='hand'&&(isMgmt()||isAcc()||x.recvUid===(fbUser&&fbUser.uid)))||(x._c==='fin'&&(isMgmt()||isAcc()))||(itemCol(x)==='staff'&&(isMgmt()||isHR())));
 const canShare=x=>canSave(x)&&itemCol(x)!=='staff';
 const itemMeta=x=>({c:itemCol(x),d:itemDept(x)||'',ref:x.id,title:[itemCol(x)==='fin'?lab(XT_ALL,x.t):itemTitle(x),itemDept(x)?deptS(itemDept(x)):x.branch?brL(x.branch):'',x.date].filter(Boolean).join(' · ')});
 async function fileText(p){
@@ -2306,40 +2316,121 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-sht]');if(
 function openLight(im){
   $('lbImg').src=im.src;const p=im.dataset.fp||`depts/${im.dataset.dept}/photos/${im.dataset.pid}`,a=$('lbSave');
   if(a.href&&a.href.startsWith('blob:'))URL.revokeObjectURL(a.href);
-  try{const s=im.src,bin=atob(s.slice(s.indexOf(',')+1)),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);a.href=URL.createObjectURL(new Blob([u8],{type:s.slice(5,s.indexOf(';'))}));a.hidden=!!viewAs}catch(err){a.hidden=true}
+  try{const s=im.src,bin=atob(s.slice(s.indexOf(',')+1)),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);a.href=URL.createObjectURL(new Blob([u8],{type:s.slice(5,s.indexOf(';'))}));a.hidden=!!viewAs||!canDownFile(p)}catch(err){a.hidden=true}
   a.download=`photo-${p.split('/').pop().slice(0,8)}.jpg`;a.dataset.p=p;$('lightbox').hidden=false;$('lbClose').focus();
 }
 /* a person's own private files are never recorded */
 function logFile(p){if(!p||p.startsWith('users/'))return;const q=p.split('/'),x=current==='item'&&openRef?findItem(openRef):null;
   logShare('photo',x?itemMeta(x):{c:q[2]==='pfiles'?'staff':'file',d:q[0]==='depts'?q[1]:'',title:[L('مرفق','Attachment'),q[0]==='depts'?deptS(q[1]):''].filter(Boolean).join(' · ')})}
 document.addEventListener('click',e=>{const a=e.target.closest('#lbSave,[data-fdl]');if(a&&a.getAttribute('href'))logFile(a.dataset.p||a.dataset.pdf)});
-async function makePDF(html,name,btn,meta){
-  meta=Object.assign({c:'report',title:name.replace(/\.pdf$/,'')},meta);
-  if(pdfBusy)return;pdfBusy=true;const old=btn&&btn.textContent;if(btn){btn.disabled=true;btn.textContent=L('جاري تجهيز الملف…','Making the file…')}
-  const host=document.createElement('div');
+/* draws one piece of paper onto the pages of a PDF. Long ones are drawn page by page: a phone cannot hold one very tall picture */
+async function drawPaper(pdf,host,state){
+  document.body.appendChild(host);
   try{
-    await Promise.all(PDF_LIBS.map(loadScript));
-    host.className='pdfdoc';host.dir=LANG==='en'?'ltr':'rtl';host.lang=LANG==='en'?'en':'ar';host.innerHTML=html;
-    if(meta.strip)host.querySelectorAll('.pensec').forEach(n=>n.remove());
-    const pens=!!host.querySelector('.pensec');document.body.appendChild(host);
     await Promise.all([...host.querySelectorAll('img')].map(i=>i.decode?i.decode().catch(()=>{}):0));
     await new Promise(r=>setTimeout(r,60));
     /* cut pages between rows and blocks, never through them */
     const W=794,PH=Math.floor(W*842/595.28),top=host.getBoundingClientRect().top,cuts=[];
     host.querySelectorAll('tr,.blk,h2,h3,h4,p,li,.row,img').forEach(el=>{if(el.parentElement.closest('.wkc'))return;const r=el.getBoundingClientRect();cuts.push(Math.round(r.bottom-top))});
-    cuts.push(host.scrollHeight);cuts.sort((a,b)=>a-b);
+    /* the empty margin at the end is not worth a page of its own */
+    const H=cuts.length?Math.min(host.scrollHeight,Math.max(...cuts)+16):host.scrollHeight;
+    cuts.push(H);cuts.sort((a,b)=>a-b);
+    /* a record starts on a new page rather than being cut, unless it is long and there is still much room */
+    const recs=[...host.querySelectorAll('.xitem')].map(el=>{const r=el.getBoundingClientRect(),z=el.lastElementChild;return [Math.round(r.top-top),Math.round((z?z.getBoundingClientRect().bottom:r.bottom)-top)]});
     const forced=[...host.querySelectorAll('.pbreak')].map(el=>Math.round(el.getBoundingClientRect().top-top)).filter(v=>v>0);
-    const pages=[];let y=0;while(y<host.scrollHeight-2){const f=forced.find(v=>v>y+4&&v<=y+PH-24);let c=f||cuts.filter(v=>v>y&&v<=y+PH-24).pop();if(!f&&(!c||c-y<PH*0.4))c=Math.min(y+PH-24,host.scrollHeight);pages.push([y,c]);y=c}
-    const canvas=await window.html2canvas(host,{scale:2,backgroundColor:'#ffffff',logging:false,windowWidth:W,width:W});
-    const {jsPDF}=window.jspdf,pdf=new jsPDF({unit:'pt',format:'a4',compress:true}),pw=pdf.internal.pageSize.getWidth(),k=canvas.width/W,sc=pw/W;
-    pages.forEach(([a,b],i)=>{const c=document.createElement('canvas');c.width=canvas.width;c.height=Math.max(1,Math.round((b-a)*k));
-      const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(canvas,0,Math.round(a*k),canvas.width,c.height,0,0,canvas.width,c.height);
-      if(i)pdf.addPage();pdf.addImage(c.toDataURL('image/jpeg',0.9),'JPEG',0,18,pw,(b-a)*sc);
-      pdf.setFontSize(8);pdf.setTextColor(140);pdf.text(`${i+1} / ${pages.length}`,pw/2,pdf.internal.pageSize.getHeight()-12,{align:'center'})});
-    offerFile(pdf.output('blob'),name,Object.assign({},meta,pens?{noshare:true,again:()=>makePDF(html,name.replace(/\.pdf$/,'-share.pdf'),null,Object.assign({},meta,{strip:true,share:true,title:meta.title}))}:{}));
-  }catch(err){note(L('تعذّر تجهيز ملف PDF. تأكد من الإنترنت وحاول مرة أخرى','Couldn\'t make the PDF. Check the internet and try again'))}
-  finally{host.remove();pdfBusy=false;if(btn){btn.disabled=false;btn.textContent=old}}
+    const pages=[];let y=0;while(y<H-2){const lim=y+PH-24,rc=recs.find(q=>q[0]>y+40&&q[0]<lim&&q[1]>lim&&(q[1]-q[0]<PH-24||q[0]-y>PH*0.5)),f=forced.find(v=>v>y+4&&v<=lim)||(rc&&rc[0]);let c=f||cuts.filter(v=>v>y&&v<=y+PH-24).pop();if(!f&&(!c||c-y<PH*0.4))c=Math.min(y+PH-24,H);pages.push([y,c]);y=c}
+    const O={scale:2,backgroundColor:'#ffffff',logging:false,windowWidth:W,width:W},whole=H*2<=9000?await window.html2canvas(host,O):null,pw=pdf.internal.pageSize.getWidth(),sc=pw/W;
+    for(const [a,b] of pages){
+      let c;
+      if(whole){const k=whole.width/W;c=document.createElement('canvas');c.width=whole.width;c.height=Math.max(1,Math.round((b-a)*k));
+        const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(whole,0,Math.round(a*k),whole.width,c.height,0,0,whole.width,c.height)}
+      else c=await window.html2canvas(host,Object.assign({},O,{y:a,height:b-a}));
+      if(state.n++)pdf.addPage();pdf.addImage(c.toDataURL('image/jpeg',0.9),'JPEG',0,18,pw,(b-a)*sc);c.width=c.height=0;
+    }
+  }finally{host.remove()}
 }
+function paperHost(html){const h=document.createElement('div');h.className='pdfdoc';h.dir=LANG==='en'?'ltr':'rtl';h.lang=LANG==='en'?'en':'ar';h.innerHTML=html;return h}
+const newPDF=()=>new window.jspdf.jsPDF({unit:'pt',format:'a4',compress:true});
+function pageNumbers(pdf,n){for(let i=1;i<=n;i++){pdf.setPage(i);pdf.setFontSize(8);pdf.setTextColor(140);pdf.text(`${i} / ${n}`,pdf.internal.pageSize.getWidth()/2,pdf.internal.pageSize.getHeight()-12,{align:'center'})}}
+const PDF_BAD=['تعذّر تجهيز ملف PDF. تأكد من الإنترنت وحاول مرة أخرى','Couldn\'t make the PDF. Check the internet and try again'];
+async function makePDF(html,name,btn,meta){
+  meta=Object.assign({c:'report',title:name.replace(/\.pdf$/,'')},meta);
+  if(pdfBusy||viewAs||!anyDown())return;pdfBusy=true;const old=btn&&btn.textContent;if(btn){btn.disabled=true;btn.textContent=L('جاري تجهيز الملف…','Making the file…')}
+  try{
+    await Promise.all(PDF_LIBS.map(loadScript));
+    const host=paperHost(html);if(meta.strip)host.querySelectorAll('.pensec').forEach(n=>n.remove());
+    const pens=!!host.querySelector('.pensec'),pdf=newPDF(),st={n:0};
+    await drawPaper(pdf,host,st);pageNumbers(pdf,st.n);
+    offerFile(pdf.output('blob'),name,Object.assign({},meta,pens?{noshare:true,again:()=>makePDF(html,name.replace(/\.pdf$/,'-share.pdf'),null,Object.assign({},meta,{strip:true,share:true,title:meta.title}))}:{}));
+  }catch(err){note(L(...PDF_BAD))}
+  finally{pdfBusy=false;if(btn){btn.disabled=false;btn.textContent=old}}
+}
+
+/* ---------- download reports: the chosen kinds and dates, with their photos, in files of a size a phone can handle ---------- */
+const EX_KINDS=[['note','الملاحظات والمشاكل','Notes and problems','notes',x=>x.t==='inc'||x.t==='quick'],['rep','تقارير نهاية اليوم','End-of-day reports','notes',x=>x.t==='rep'],['money','التقفيلات','Closings','money'],['buys','الفواتير','Bills','buys'],
+  ['stock','الإرجاع والهدر وانتهاء الصلاحية','Returns, waste, expiry','stock'],['deps','الإيداعات','Deposits','deps'],['hand','تسليم الكاش','Cash handovers','hand'],['fin','تقارير المحاسب','Accountant reports','fin'],['staff','الجزاءات والقرارات','Penalties and decisions','staff']];
+const EX_MAX=92,EX_ITEMS=40,EX_PICS=30;
+let exPlan=null;
+const exKinds=()=>EX_KINDS.filter(k=>canDown(k[3])&&colSubs(k[3]).length);
+const picsOf=x=>(x.photos||[]).length+(x.files||[]).filter(f=>f.kind==='img').length;
+const exBranch=x=>x.branch||deptOf(itemDept(x)).b;
+function renderExport(){
+  const t=bizDate();if(!$('x_to').value){$('x_to').value=t;$('x_from').value=addDays(t,-6)}$('x_to').max=$('x_from').max=t;
+  const h=exKinds().map(k=>`<label class="check"><input type="checkbox" data-xk="${k[0]}"><span>${esc(L(k[1],k[2]))}</span></label>`).join('');
+  if($('x_kinds').dataset.h!==h){$('x_kinds').dataset.h=h;$('x_kinds').innerHTML=h;exPlan=null}
+  const b=opts(BR,'',L('كل الفروع','All branches'));if($('x_br').dataset.h!==b){const v=$('x_br').value;$('x_br').dataset.h=b;$('x_br').innerHTML=b;$('x_br').value=v}
+  drawExport();
+}
+function drawExport(){
+  const p=exPlan;if(!p){$('x_out').innerHTML='';return}
+  /* branch staff are shown closings and bills for 15 days: say so, or the file would look complete */
+  const cut=!isMgmt()&&role!=='accountant'&&p.from<addDays(bizDate(),-14)&&p.ks.some(k=>k[3]==='money'||(k[3]==='buys'&&role!=='procurement'));
+  $('x_out').innerHTML=(cut?`<p class="dayline">${esc(L('التقفيلات والفواتير: آخر 15 يوماً فقط.','Closings and bills: the last 15 days only.'))}</p>`:'')+(p.parts.length?`<h3 class="h">${esc(L(`${p.n} سجل في ${p.parts.length} ملف`,`${p.n} records in ${p.parts.length} file${p.parts.length===1?'':'s'}`))}</h3>`+p.parts.map((l,i)=>`<div class="tkc"><div><b>${esc(L(`ملف ${i+1} من ${p.parts.length}`,`File ${i+1} of ${p.parts.length}`))}</b> ${p.done.has(i)?`<span class="tag k">✓ ${esc(L('جهز','Made'))}</span>`:''}<div class="muted">${esc(l[0].date)} → ${esc(l[l.length-1].date)} · ${esc(L(`${l.length} سجل`,`${l.length} records`))}${p.pics?` · ${esc(L(`${sum(l,picsOf)} صورة`,`${sum(l,picsOf)} photos`))}`:''}</div></div><button class="btn${p.done.has(i)?' ghost':''}" type="button" data-xp="${i}"${pdfBusy?' disabled':''}>⬇ ${esc(L('جهّز الملف','Make the file'))}</button></div>`).join('')
+    :`<div class="empty">${esc(L('لا يوجد شيء في هذه الأيام','Nothing on these days'))}</div>`);
+}
+/* changing a choice makes the old list wrong */
+$('v-export').addEventListener('change',()=>{exPlan=null;$('x_out').innerHTML='';say('xMsg','')});
+$('fe').addEventListener('submit',async e=>{
+  e.preventDefault();const from=$('x_from').value,to=$('x_to').value,ks=exKinds().filter(k=>$('x_kinds').querySelector(`[data-xk="${k[0]}"]`).checked),br=$('x_br').value,pics=$('x_pics').checked;
+  if(!from||!to||from>to){say('xMsg','اختر فترة صحيحة · Choose a valid period',1);return}
+  if(daysBetween(from,to)>EX_MAX){say('xMsg',`أكثر مدة ${EX_MAX} يوماً في المرة · At most ${EX_MAX} days at a time`,1);return}
+  if(!ks.length){say('xMsg','اختر ماذا تنزّل · Choose what to download',1);return}
+  const btn=$('xBtn'),who=dataKey;btn.disabled=true;say('xMsg','جاري جمع التقارير… · Collecting the reports…');
+  try{
+    needFrom(from);const cols=uniq(ks.map(k=>k[3]));
+    for(let i=0;i<120&&(olderBusy()||!cols.every(ready));i++)await new Promise(r=>setTimeout(r,250));
+    if(who!==dataKey)return;
+    /* never an incomplete file that looks complete */
+    if(olderBusy()||!cols.every(ready)||cols.some(c=>from<liveFrom()&&(oldFrom[c]||'9')>from)){say('xMsg','لم تصل كل التقارير. تأكد من الإنترنت وحاول مرة ثانية · Not all reports arrived. Check the internet and try again',1);return}
+    const l=[],got=new Set();
+    ks.forEach(k=>rows(k[3]).forEach(x=>{const id=k[3]+x._dept+x.id;if(!got.has(id)&&(!k[4]||k[4](x))&&!x.void&&x.date>=from&&x.date<=to&&(!br||exBranch(x)===br)){got.add(id);l.push(x)}}));
+    l.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.at||0)-(b.at||0));
+    const parts=[];let cur=[],n=0;
+    l.forEach(x=>{const p=pics?picsOf(x):0;if(cur.length&&(cur.length>=EX_ITEMS||n+p>EX_PICS)){parts.push(cur);cur=[];n=0}cur.push(x);n+=p});if(cur.length)parts.push(cur);
+    exPlan={parts,n:l.length,from,to,br,pics,ks,done:new Set()};say('xMsg','');drawExport();
+  }finally{btn.disabled=false}
+});
+$('x_out').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-xp]');if(!b||pdfBusy||!exPlan||viewAs||!anyDown())return;
+  const p=exPlan,i=+b.dataset.xp,l=p.parts[i],who=dataKey,before=new Set(Object.keys(fileCache)),place=p.br?brL(p.br):L('كل الفروع','All branches'),kinds=p.ks.map(k=>L(k[1],k[2])).join(L('، ',', '));
+  const gone=()=>who!==dataKey||p!==exPlan||current!=='export';
+  pdfBusy=true;document.querySelectorAll('[data-xp]').forEach(x=>x.disabled=true);
+  try{
+    await Promise.all(PDF_LIBS.map(loadScript));const pdf=newPDF(),st={n:0};
+    await drawPaper(pdf,paperHost(pH(L('تنزيل التقارير','Report download'),place+' · '+p.from+' → '+p.to)+`<p class="blk">${esc(kinds)}</p><p class="blk">${esc(L(`ملف ${i+1} من ${p.parts.length}`,`File ${i+1} of ${p.parts.length}`))} · ${esc(L('نزّله ','Downloaded by '))}${esc(myName())} · ${esc(fmtDay(Date.now()))}</p>`
+      +pTable([L('اليوم','Date'),L('النوع','Type'),L('المكان','Place'),L('سجّلها','By')],l.map(x=>[esc(x.date),esc(itemMeta(x).title.split(' · ')[0]),esc(itemDept(x)?deptS(itemDept(x)):x.branch?brL(x.branch):''),esc(x.byName||'')]))),st);
+    for(let n=0;n<l.length;n+=4){
+      if(gone())return;b.textContent=`${Math.round(n/l.length*100)}%`;
+      let h='';for(const x of l.slice(n,n+4))h+=`<div class="xitem">${await itemPaper(p.pics?x:Object.assign({},x,{photos:[],files:[],voice:[]}))}</div>`;
+      await drawPaper(pdf,paperHost(h),st);
+    }
+    if(gone())return;pageNumbers(pdf,st.n);p.done.add(i);
+    const only=p.ks.length===1&&p.ks[0][3]==='staff';
+    offerFile(pdf.output('blob'),pdfName(only?'penalties':'reports',p.br||'all',l[0].date,l[l.length-1].date,p.parts.length>1?`${i+1}of${p.parts.length}`:''),{noshare:true,c:only?'staff':'report',title:[kinds,place,p.from+' → '+p.to,p.parts.length>1?`${i+1}/${p.parts.length}`:''].filter(Boolean).join(' · ')});
+  }catch(err){note(L(...PDF_BAD))}
+  finally{Object.keys(fileCache).forEach(k=>{if(!before.has(k))delete fileCache[k]});pdfBusy=false;if(current==='export')drawExport()}
+});
+
 /* the file is ready: one more tap saves or shares it (phones only allow that straight after a tap) */
 addEventListener('hashchange',()=>{const b=$('fileReady');if(b)b.hidden=true});
 function offerFile(blob,name,m){
@@ -2382,7 +2473,7 @@ function closingHTML(c){
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-cpdf]');if(!b)return;const [d,id]=b.dataset.cpdf.split('|');
   const c=rows('money').find(x=>x.id===id&&itemDept(x)===d);if(c)makePDF(closingHTML(c),pdfName('closing',deptOf(d).b,c.date,c.shift),b,Object.assign(itemMeta(c),canShare(c)?{text:shareText(c)}:{noshare:true}))});
-const closingBtn=c=>c&&c.id&&!c.void?`<button class="btn ghost small" type="button" data-cpdf="${esc(itemDept(c))}|${esc(c.id)}">PDF</button>`:'';
+const closingBtn=c=>c&&c.id&&!c.void&&canDown('money')?`<button class="btn ghost small" type="button" data-cpdf="${esc(itemDept(c))}|${esc(c.id)}">PDF</button>`:'';
 
 /* ---------- the week: one branch or all, downloadable ---------- */
 function weekRange(to){return [addDays(to,-6),to]}
@@ -3485,7 +3576,7 @@ function renderTeam(){renderLogoBox();renderHours();
 const savedAt={};
 /* permissions given person by person, and the jobs they can be given to */
 const PERMS=[['dep','صلاحية الإيداع في البنك','Can deposit cash in the bank',()=>[...SEE_ROLES,...CREW_ROLES]],['cls','صلاحية إرسال تقفيل اليوم','Can send the day closing',()=>['captain','waiter','runner','hbarista','barista','worker']],
-  ['mnt','مسؤول صيانة أيضاً','Also a maintenance officer',()=>[...SEE_ROLES,...CREW_ROLES]],['pen','صلاحية إرسال الجزاءات','Can send penalties',()=>PEN_ROLES],['up','ملاحظاته تصل الإدارة أيضاً','Notes also go to management',()=>CREW_ROLES]];
+  ['mnt','مسؤول صيانة أيضاً','Also a maintenance officer',()=>[...SEE_ROLES,...CREW_ROLES]],['pen','صلاحية إرسال الجزاءات','Can send penalties',()=>PEN_ROLES],['up','ملاحظاته تصل الإدارة أيضاً','Notes also go to management',()=>CREW_ROLES],['dl','تنزيل ومشاركة ما يراه من الملاحظات والتقارير','Can download and share the notes and reports they see',()=>[...SEE_ROLES,...CREW_ROLES,'maint']]];
 function renderTeamRows(){
   const ids=Object.keys(users).sort((a,b)=>((users[a].role==='pending')?0:1)-((users[b].role==='pending')?0:1)||String(users[a].name||'').localeCompare(String(users[b].name||'')));
   $('pList').innerHTML=ids.length?ids.map(id=>{
@@ -3506,7 +3597,7 @@ let soon=0;
 function renderSoon(){if(!soon)soon=setTimeout(()=>{soon=0;render()},60)}
 function render(){
   updateBadges();
-  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,shares:renderShares,crew:renderCrew,tasks:renderTasks,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,viewas:renderViewAs,
+  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,shares:renderShares,crew:renderCrew,tasks:renderTasks,export:renderExport,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,viewas:renderViewAs,
     finance:renderFinance,penalties:renderPenalties,messages:renderMessages,buys:renderBuys,drinks:renderDrinks,drink:renderDrinkForm,accrep:renderAccForm}[current]||(()=>{}))();
   PICKERS.forEach(p=>p.draw());hydratePhotos();hydrateFiles();
 }
