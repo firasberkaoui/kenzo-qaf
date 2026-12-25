@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='27',box=document.getElementById('v-loading');
+  const V='28',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -143,6 +143,7 @@ const WASTED=['wasted','void','damaged','broken'];
 const ERR=new Set(['wrong','serve','mod','missing','quality','foreign']);
 const G={
   gc:KINDS.map(k=>k[0]).filter(k=>!['complaint','staff','train'].includes(k)),
+  mt:['equipment'],
   order:['serve','damaged','wrong','mod','missing','quality','foreign','late','wasted','comp','void','complaint'],
   ask:['wrong','mod','missing'],
   comp:['comp'],
@@ -767,6 +768,7 @@ const NAV=[
   {id:'crew',ar:'ملاحظات الموظفين',en:'Staff notes',ok:()=>isMgmt()||leadBranch().length>0,b:'crew'},
   {id:'tasks',ar:'المهام',en:'Tasks',ok:()=>ACTIVE_ROLES.includes(role),b:'tk'},
   {id:'maint',ar:'طلبات الصيانة',en:'Maintenance requests',ok:()=>isMgmt()||isMaintP()||leadBranch().length>0,b:'mt'},
+  {id:'devices',ar:'الأجهزة',en:'Devices',ok:()=>devPage()},
   {id:'search',hide:true,ar:'بحث',en:'Search',ok:()=>ACTIVE_ROLES.includes(role)},
   {id:'star',ar:'المهم ★',en:'Important ★',ok:()=>readsNotes()||['accountant','procurement','hr'].includes(role)},
   {id:'finance',ar:'المالية',en:'Finance',ok:()=>isAcc()||readsMoney(),b:'chk'},
@@ -804,6 +806,7 @@ function allowedView(v){
   if(v==='pending')return role==='pending'||role==='off';
   if(v==='config')return role==='config';
   if(v==='item')return !!openRef&&ACTIVE_ROLES.includes(role);
+  if(v==='device')return !!openDev&&devPage();
   if(v==='drill')return !!drill&&ACTIVE_ROLES.includes(role);
   return NAV.some(n=>n.id===v&&n.ok());
 }
@@ -813,7 +816,7 @@ function buildNav(v){
   $('nav').innerHTML=out.map(n=>{if(n.g)return `<div class="ng">${n.g[0]} · ${n.g[1]}</div>`;const l=navLab(n);
     return `<a class="ni" href="#${n.id}"${n.id===v?' aria-current="page"':''}><span class="nl">${esc(l[0])} · ${esc(l[1])}</span><span class="navn">${NEW_IN[n.id]?`<b class="badge new" data-nw="${n.id}" hidden></b>`:''}${n.b?`<b class="badge" data-b="${n.b}" hidden></b>`:''}</span></a>`}).join('');
   const cur=NAV.find(n=>n.id===v),cl=cur&&navLab(cur);
-  $('pageTitle').textContent=cl?cl[0]+' · '+cl[1]:v==='item'||v==='drill'?'التفاصيل · Details':'';
+  $('pageTitle').textContent=cl?cl[0]+' · '+cl[1]:v==='item'||v==='drill'?'التفاصيل · Details':v==='device'?'بطاقة الجهاز · Device card':'';
   document.body.classList.toggle('nonav',!out.some(n=>n.id));
   if(!out.some(n=>n.id))setMenu(false);
   drawWho();updateBadges();
@@ -925,7 +928,7 @@ const lastDays=(n,to)=>{const a=[];for(let i=0;i<=n;i++)a.push(addDays(to||bizDa
 const ownAll={};
 const colPath=(c,d)=>c==='fin'?'fin':`depts/${d}/${c}`;
 const docOf=(c,d)=>x=>({id:x.id,_c:c,_dept:d==='_'?'':d,...x.data()});
-function resetData(){LIVE={};OLD={};RDY={};oldFrom={};oldBusyN=0;msgs=[];msgReady=false;ownInbox=[];inReady=false;DRAFTS=[];draftsReady=false;DIR={};mtOn=false;STAT=null;TASKS={};tkReady={};SHARES=[];shOn=shReady=false}
+function resetData(){DEVL={};DEVRDY={};devOn=false;for(const k in DEVC)delete DEVC[k];LIVE={};OLD={};RDY={};oldFrom={};oldBusyN=0;msgs=[];msgReady=false;ownInbox=[];inReady=false;DRAFTS=[];draftsReady=false;DIR={};mtOn=false;STAT=null;TASKS={};tkReady={};SHARES=[];shOn=shReady=false}
 function startLive(){
   const from=liveFrom(),days=lastDays(LIVE_DAYS);
   COLS.forEach(c=>{LIVE[c]={};OLD[c]={};RDY[c]={};colSubs(c).forEach(([k,d,m])=>{
@@ -1205,14 +1208,16 @@ function maintHTML(x){
   if(!isMt(x))return '';
   const log=x.mlog||[],late=stageOf(x)==='parts'&&x.mdue&&x.mdue<bizDate();
   let h=`<div class="sec" data-raw><h3>${esc(L('متابعة الصيانة','Maintenance follow-up'))}</h3><div class="top">${stageTag(x)}${late?`<span class="tag r">${esc(L('تأخرت القطعة','The part is late'))}</span>`:''}</div>
+    ${x.dev&&devPage()?`<button class="irow" type="button" data-devopen="${esc(x.dev)}"><b class="t">🔧 ${esc(x.devName||L('جهاز','Device'))}</b><span class="v" dir="ltr">${esc(x.dev)}</span><small>${esc(L('افتح بطاقة الجهاز','Open the device card'))}</small></button>`:''}
     ${x.mcost!=null||x.mbill?`<p class="txt">${esc(L('التكلفة','Cost'))}: <b>${x.mcost!=null?riyal(x.mcost):'—'}</b>${x.mbill?` · ${esc(L('فاتورة رقم','Bill no.'))} <b>${esc(x.mbill)}</b>`:''}</p>`:''}
-    ${log.length?`<div class="talk">${log.map(m=>`<div class="tk"><span class="tkh">${esc(lab(STAGES,m.st))} · ${esc(m.byName||'')} · ${esc(fmtDay(m.at))}</span>${m.text?`<span class="tkb">${esc(m.text)}</span>`:''}${filesHTML(m.files,`depts/${itemDept(x)}/tfiles`)}</div>`).join('')}</div>`:`<p class="muted">${esc(L('لم يبدأ أحد بعد','Nobody has started yet'))}</p>`}</div>`;
+    ${log.length?`<div class="talk">${log.map(m=>`<div class="tk"><span class="tkh">${esc(lab(STAGES,m.st))} · ${esc(m.byName||'')} · ${esc(fmtDay(m.at))}</span>${m.text?`<span class="tkb">${esc(m.text)}</span>`:''}${m.part?`<span class="tkb">${esc(L('رقم القطعة','Part number'))}: <bdi>${esc(m.part)}</bdi></span>`:''}${filesHTML(m.files,`depts/${itemDept(x)}/tfiles`)}</div>`).join('')}</div>`:`<p class="muted">${esc(L('لم يبدأ أحد بعد','Nobody has started yet'))}</p>`}</div>`;
   if(canMaint(x)){
     const cur=stageOf(x);
     h+=`<div class="sec" data-raw><h3>${esc(L('حدّث الصيانة','Update the repair'))}</h3><div class="mtst" role="radiogroup" aria-label="${esc(L('المرحلة','Stage'))}">${STAGES.slice(1,4).map(s=>`<label class="check"><input type="radio" name="mt_st" id="mt_${s[0]}" value="${s[0]}"${s[0]===cur?' checked':''}><span>${esc(L(s[0]==='fixed'?'تم الإصلاح':s[1],s[0]==='fixed'?'Repaired':s[2]))}</span></label>`).join('')}</div>
       <div id="mt_dueBox"${cur==='parts'?'':' hidden'}><label for="mt_due">${esc(L('متى تصل القطعة؟','When does the part arrive?'))}</label><input id="mt_due" type="date" min="${bizDate()}" value="${esc(x.mdue||'')}"><p class="hint">${esc(L('يتوقف التذكير اليومي حتى هذا اليوم.','The daily reminder pauses until this day.'))}</p></div>
       <label for="mt_text">${esc(L('ماذا عملت؟','What was done?'))}</label><textarea id="mt_text" rows="2"></textarea>${dictRow('mt_text')}
-      <div class="grid sm" style="margin-top:10px"><div><label for="mt_cost">${esc(L('مجموع التكلفة (ريال، اختياري)','Total cost (SAR, optional)'))}</label><input id="mt_cost" type="number" inputmode="decimal" min="0" step="0.01" value="${x.mcost??''}"></div><div><label for="mt_bill">${esc(L('رقم الفاتورة (اختياري)','Bill number (optional)'))}</label><input id="mt_bill" autocomplete="off" value="${esc(x.mbill||'')}"></div></div>
+      <div style="margin-top:10px"><label for="mt_dev">${esc(L('رقم الجهاز (اختياري)','Device number (optional)'))}</label>${devInput('mt_dev',x.dev)}</div>
+      <div class="grid sm" style="margin-top:10px"><div><label for="mt_part">${esc(L('رقم القطعة (اختياري)','Part number (optional)'))}</label><input id="mt_part" autocomplete="off" dir="ltr" maxlength="60"></div><div><label for="mt_cost">${esc(L('مجموع التكلفة (ريال، اختياري)','Total cost (SAR, optional)'))}</label><input id="mt_cost" type="number" inputmode="decimal" min="0" step="0.01" value="${x.mcost??''}"></div><div><label for="mt_bill">${esc(L('رقم الفاتورة (اختياري)','Bill number (optional)'))}</label><input id="mt_bill" autocomplete="off" value="${esc(x.mbill||'')}"></div></div>
       <p class="hint">${esc(L('التكلفة هنا للمتابعة فقط ولا تُضاف للمشتريات، حتى لا تُحسب مرتين.','The cost here is only for follow-up. It is not added to purchases, so it is never counted twice.'))}</p>${attHTML('tMt')}
       <button class="btn" type="button" data-itdo="mt">${esc(L('حفظ التحديث','Save the update'))}</button>${itMsgHTML('mt')}</div>`;
   }
@@ -1232,9 +1237,211 @@ function renderMaint(){
   keepTyping('mtList',waiting(ready('notes'),l.map(x=>{const days=Math.floor((Date.now()-x.at)/864e5);return itemRow(x,stageTag(x)+(x.status!=='done'&&days>0?` <span class="tag">${esc(L(`منذ ${days} يوم`,days===1?'1 day':`${days} days`))}</span>`:'')+(x.urg==='high'?` <span class="tag r">${esc(lab(URG,'high'))}</span>`:''))}).join(''),'لا توجد طلبات هنا ✓ · No requests here'));
 }
 $('mtTabs').addEventListener('click',e=>{const b=e.target.closest('[data-mtt]');if(b){mtTab=b.dataset.mtt;renderMaint()}});
-/* opens the note form on the maintenance choice */
-document.addEventListener('click',e=>{const b=e.target.closest('[data-newmt]');if(!b)return;e.preventDefault();location.hash='#incident';
-  setTimeout(()=>{const q=document.querySelector('input[name=i_kind][value=equipment]');if(q&&!editing){q.checked=true;kStep='';markTiles('i_kinds');showGroups();$('i_detail').focus()}},80)});
+/* opens the note form on the maintenance choice, for one device when it is known */
+function newMaint(no){location.hash='#incident';
+  setTimeout(()=>{const q=document.querySelector('input[name=i_kind][value=equipment]');if(q&&!editing){q.checked=true;kStep='';markTiles('i_kinds');showGroups();if(no){$('i_dev').value=no;devShow('i_dev')}$('i_detail').focus()}},80)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-newmt]');if(b){e.preventDefault();newMaint()}});
+
+/* ---------- devices: each one has a number that never changes and a QR sticker with only that number on it.
+   A repair request carries the number ("dev"), so the card counts its repairs by itself ---------- */
+let DEVL={},DEVRDY={},devOn=false,openDev='',dvTab='all',dvEdit='';
+const DEVC={};
+const devPage=()=>isMgmt()||isMaintP()||leadBranch().length>0;
+/* only the main user and the maintenance officer add devices or change them */
+const canDev=d=>!viewAs&&(role==='owner'||(role==='maint'&&(!d||maintDepts().includes(d))));
+const allDevs=()=>{const m=new Map();Object.values(DEVL).forEach(l=>l.forEach(x=>m.set(x.no,x)));return [...m.values()]};
+const devDepts=()=>(role==='maint'?maintDepts():ALL_DEPTS).filter(d=>!deptOf(d).off);
+function subDevs(){
+  if(devOn||!fs||!fbUser||!devPage())return;devOn=true;
+  const all=isMgmt()||(isMaintP()&&!(role==='maint'&&myBranches().length)),c=fs.collection('devices');
+  (all?[['*',c]]:myBranches().map(b=>[b,c.where('b','==',b)])).forEach(([k,q])=>{DEVRDY[k]=false;dataSubs.push(q.onSnapshot(META,s=>{DEVL[k]=s.docs.map(d=>d.data());DEVL[k].forEach(x=>{DEVC[x.no]=x});if(!s.metadata.fromCache)DEVRDY[k]=true;renderSoon()},fail))});
+}
+const devsReady=()=>devOn&&Object.values(DEVRDY).every(Boolean);
+const latinD=t=>String(t||'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
+const devNoOf=n=>'T-'+String(n).padStart(3,'0');
+/* "12", "t12", "T-012" and Arabic digits are all the same device */
+function devNo(t){const m=/^\s*(?:t\s*[-–_ ]?\s*)?(\d{1,5})\s*$/i.exec(latinD(t));return m&&+m[1]>0?devNoOf(+m[1]):''}
+/* the device, null when there is none with this number, undefined when it could not be checked (no internet) */
+async function getDev(no){if(DEVC[no])return DEVC[no];try{const s=await fs.doc('devices/'+no).get();if(!s.exists)return s.metadata&&s.metadata.fromCache?undefined:null;return DEVC[no]=s.data()}catch(err){return undefined}}
+const devPlace=x=>deptL(x.d);
+/* the number in a form: checked against the branch the request is for */
+async function devCheck(id,dept){
+  const t=val(id);if(!t)return {no:'',name:''};
+  const no=devNo(t);if(!no)return {bad:L('رقم الجهاز غير صحيح. مثال: T-012','That is not a device number. Example: T-012')};
+  const x=await getDev(no);
+  if(x===null)return {bad:L(`لا يوجد جهاز برقم ${no}`,`There is no device ${no}`)};
+  if(x===undefined)return {no,name:'',unsure:true};
+  if(deptOf(x.d).b!==deptOf(dept).b)return {bad:L(`${x.name} (${no}) في ${devPlace(x)}، وليس في هذا الفرع`,`${x.name} (${no}) is in ${devPlace(x)}, not in this branch`)};
+  return {no,name:x.name,x};
+}
+const devOpenReq=no=>rows('notes').filter(x=>isMt(x)&&x.dev===no&&x.status!=='done');
+async function devShow(id){
+  const p=$(id+'_n');if(!p)return;const t=val(id);if(!t){p.textContent='';return}
+  const no=devNo(t);
+  if(id==='i_dev'&&no&&!editing){const x=await getDev(no);if(val(id)!==t)return;if(x&&noteDepts().includes(x.d)&&$('i_dept').value!==x.d){$('i_dept').value=x.d;drawKinds(x.d);freshDate('i_date')}}
+  const r=await devCheck(id,id==='i_dev'?$('i_dept').value:openRef&&openRef.d);if(!$(id)||val(id)!==t)return;const q=$(id+'_n');if(!q)return;
+  const op=r.no&&id==='i_dev'?devOpenReq(r.no)[0]:null;
+  q.style.color=r.bad?'var(--redt)':'';
+  q.textContent=r.bad||(r.unsure?L('لا يوجد إنترنت، سنرسل الرقم كما كتبته','No internet: the number is sent as you wrote it'):'✓ '+r.name+' · '+devPlace(r.x)+(op?L(' — له طلب مفتوح من '+op.date,' — it already has an open request from '+op.date):''));
+}
+let dvT=0;
+document.addEventListener('input',e=>{if(['i_dev','mt_dev'].includes(e.target.id)){const id=e.target.id;if(id==='i_dev'&&$('iMsg').dataset.tone==='bad')say('iMsg','');clearTimeout(dvT);dvT=setTimeout(()=>devShow(id),450)}});
+const devInput=(id,v)=>`<div class="devin"><input id="${id}" autocomplete="off" dir="ltr" placeholder="T-012" value="${esc(v||'')}"><button class="btn ghost" type="button" data-scan="${id}">📷 ${esc(L('امسح الملصق','Scan the sticker'))}</button></div><p class="dayline" id="${id}_n" role="status"></p>`;
+
+/* what a device has been through, from its repair requests */
+function devStats(){
+  const m={},now=Date.now();
+  rows('notes').forEach(x=>{if(!isMt(x)||!x.dev)return;const s=m[x.dev]=m[x.dev]||{l:[],n:0,open:0,cost:0,last:0,n90:0,n365:0};
+    s.l.push(x);const f=(x.mlog||[]).filter(g=>g.st==='fixed').pop(),t=stageOf(x)==='fixed'||stageOf(x)==='done'?(f&&f.at)||x.doneAt||0:0;
+    if(stageOf(x)==='done'||stageOf(x)==='fixed')s.n++;if(x.status!=='done')s.open++;s.cost+=num(x.mcost)||0;s.last=Math.max(s.last,t);
+    const age=now-(x.at||0);if(age<90*864e5)s.n90++;if(age<365*864e5)s.n365++});
+  return no=>m[no]||{l:[],n:0,open:0,cost:0,last:0,n90:0,n365:0};
+}
+const DEV_HOT=3,devHot=s=>s.n90>=DEV_HOT;
+const devTimes=n=>!n?L('بدون تصليح','No repairs yet'):L(n===1?'تصليح واحد':n===2?'تصليحان':n>2&&n<11?n+' تصليحات':n+' تصليح',n===1?'1 repair':n+' repairs');
+const devTags=(x,s)=>(x.off?`<span class="tag x">${esc(L('خارج الخدمة','Out of service'))}</span> `:'')+(s.open?`<span class="tag a">${esc(L('عليه طلب مفتوح','Open request'))}</span> `:'')+(devHot(s)&&!x.off?`<span class="tag r">${esc(L('يتعطل كثيراً','Breaks down often'))}</span>`:'');
+const devView=st=>{
+  const b=$('dv_b').value,q=norm(latinD($('dv_q').value)),no=devNo(q);
+  const one=no&&allDevs().some(x=>x.no===no);
+  return allDevs().filter(x=>(!b||x.b===b)&&(!q||x.no===no||!one&&norm([x.no,x.name,x.maker,x.serial].join(' ')).includes(q))
+    &&(dvTab==='off'?x.off===true:x.off!==true&&(dvTab==='all'||(dvTab==='open'?st(x.no).open>0:devHot(st(x.no))))));
+};
+function renderDevs(){
+  subMaint();subDevs();
+  const st=devStats(),l0=allDevs(),on=l0.filter(x=>x.off!==true),bs=BR.filter(b=>l0.some(x=>x.b===b[0])),bh=opts(bs,'',L('كل الفروع','All branches')),sb=$('dv_b');
+  if(sb.dataset.h!==bh){const v=sb.value;sb.dataset.h=bh;sb.innerHTML=bh;sb.value=bs.some(b=>b[0]===v)?v:''}$('dv_bBox').hidden=bs.length<2;
+  $('dvNew').hidden=!canDev();devHead();
+  const ds=devDepts(),dh=opts(DEPT_O.filter(d=>ds.includes(d[0])),'',CHOOSE);if($('dv_d').dataset.h!==dh){const v=$('dv_d').value;$('dv_d').dataset.h=dh;$('dv_d').innerHTML=dh;$('dv_d').value=ds.includes(v)?v:ds.length===1?ds[0]:''}
+  $('dvTabs').innerHTML=[['all',L('كل الأجهزة','All devices'),on.length],['open',L('عليها طلب مفتوح','Open request'),on.filter(x=>st(x.no).open).length],['hot',L('تتعطل كثيراً','Break down often'),on.filter(x=>devHot(st(x.no))).length],['off',L('خارج الخدمة','Out of service'),l0.length-on.length]]
+    .map(t=>`<button type="button" class="ntab" data-dvt="${t[0]}" aria-pressed="${t[0]===dvTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
+  const l=devView(st).sort((a,b)=>dvTab==='hot'?st(b.no).n90-st(a.no).n90||a.no.localeCompare(b.no,'en',{numeric:true}):a.no.localeCompare(b.no,'en',{numeric:true}));
+  $('dvPrint').hidden=viewAs||!(isMgmt()||canDev())||!l.length||dvTab==='off';$('dvPrint').textContent=L(`⬇ ملصقات QR (${l.length})`,`⬇ QR stickers (${l.length})`);
+  $('dvList').innerHTML=waiting(devsReady(),l.map(x=>{const s=st(x.no),tg=devTags(x,s);return `<button class="irow" type="button" data-raw data-devopen="${esc(x.no)}"><b class="t">${esc(x.name)}</b><span class="v" dir="ltr">${esc(x.no)}</span><small>${esc(devPlace(x))} · ${esc(devTimes(s.n))}${s.cost?' · '+esc(L('التكلفة','Cost'))+' '+riyal(s.cost):''}</small>${tg?`<small>${tg}</small>`:''}</button>`}).join(''),l0.length?'لا توجد أجهزة هنا · No devices here':'لم تُضف أجهزة بعد · No devices added yet');
+}
+function renderDev(){
+  subMaint();subDevs();
+  const x=allDevs().find(d=>d.no===openDev),box=$('dvCard'),back=`<div class="itbar"><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a></div>`;
+  if(!x){box.innerHTML=back+`<div class="empty">${esc(devsReady()?L('هذا الجهاز ليس في فروعك','This device is not in your branches'):L('جاري التحميل…','Loading…'))}</div>`;return}
+  const s=devStats()(x.no),F=(a,e,v)=>v?`<div><span>${esc(L(a,e))}</span>${v}</div>`:'',N=(v,a,e,t)=>`<div class="fig ${t||''}"><b>${v}</b><span>${esc(L(a,e))}</span></div>`;
+  box.innerHTML=back+`<div class="sec"><div class="nct"><h3>${esc(x.name)}</h3><b class="devno" dir="ltr">${esc(x.no)}</b></div><div class="top">${devTags(x,s)}</div>
+    <div class="kv">${F('المكان','Place',esc(devPlace(x)))}${F('الشركة والموديل','Make and model',esc(x.maker||''))}${F('الرقم التسلسلي','Serial number',x.serial?`<bdi>${esc(x.serial)}</bdi>`:'')}</div></div>
+    ${devHot(s)&&!x.off?`<div class="oldday"><b>${esc(L(`تعطّل ${s.n90} مرات في آخر 90 يوماً`,`${s.n90} breakdowns in the last 90 days`))}</b><span>${esc(L('فكّر في تغييره، أو اطلب فحصاً كاملاً بدل تصليح جديد.','Think about replacing it, or ask for a full check instead of one more repair.'))}</span></div>`:''}
+    <div class="figs">${N(s.n,'مرات التصليح','Repairs')}${N(s.n365,'أعطال آخر سنة','Breakdowns in the last year',devHot(s)?'bad':'')}${N(sar(s.cost),'مجموع التكلفة (ريال)','Total cost (SAR)')}${N(s.last?`<span class="dvdt">${esc(ksaDay(s.last))}</span>`:'—','آخر تصليح','Last repair')}</div>
+    <div class="chips devb">${!viewAs&&!x.off&&noteDepts().some(d=>deptOf(d).b===x.b)?`<button class="btn" type="button" data-devask>🔧 ${esc(L('طلب صيانة لهذا الجهاز','Ask for a repair'))}</button>`:''}${!viewAs&&(isMgmt()||canDev())?`<button class="btn ghost" type="button" data-devst>⬇ ${esc(L('ملصق QR','QR sticker'))}</button>`:''}
+    ${canDev(x.d)?`<button class="btn ghost" type="button" data-devedit>${esc(L('تعديل','Edit'))}</button><button class="btn ghost" type="button" data-devoff>${esc(x.off?L('رجّعه للخدمة','Back in service'):L('خارج الخدمة','Out of service'))}</button>`:''}</div>
+    <h3 class="h">${esc(L('طلبات صيانته','Its repair requests'))} (${s.l.length})</h3>${s.l.length?s.l.map(i=>itemRow(i,(i.status==='done'?'':stageTag(i))+(i.mcost!=null?` <span class="tag">${riyal(i.mcost)}</span>`:''))).join(''):`<div class="empty">${esc(!isMgmt()||ready('notes')?L('لا توجد طلبات لهذا الجهاز','No requests for this device'):L('جاري التحميل…','Loading…'))}</div>`}`;
+}
+$('dvTabs').addEventListener('click',e=>{const b=e.target.closest('[data-dvt]');if(b){dvTab=b.dataset.dvt;renderDevs()}});
+$('dv_q').addEventListener('input',()=>renderDevs());$('dv_b').addEventListener('change',()=>renderDevs());
+function devForm(x){
+  dvEdit=x?x.no:'';$('dv_name').value=x?x.name:'';$('dv_maker').value=x?x.maker||'':'';$('dv_serial').value=x?x.serial||'':'';if(x)$('dv_d').value=x.d;
+  devHead();
+}
+function devHead(){$('dvH').textContent=dvEdit?L('تعديل ','Edit ')+dvEdit:L('جهاز جديد','New device');$('dvSave').textContent=dvEdit?L('حفظ','Save'):L('أضف الجهاز','Add the device');$('dvCancel').hidden=!dvEdit}
+$('dvCancel').onclick=()=>{devForm(null);$('dvNew').open=false;say('dvMsg','')};
+/* numbers run on without a gap and are never used twice: the first free one after the last this person can see */
+async function devNext(){
+  const has=async n=>(await fs.doc('devices/'+devNoOf(n)).get()).exists;
+  let lo=Math.max(0,...allDevs().map(x=>+x.no.slice(2))),step=1;while(await has(lo+step)){lo+=step;step*=2}
+  let hi=lo+step;while(hi-lo>1){const m=(lo+hi)>>1;if(await has(m))lo=m;else hi=m}return hi;
+}
+$('fdv').addEventListener('submit',async e=>{
+  e.preventDefault();if(!fs||!fbUser||!canDev())return;
+  const name=val('dv_name').slice(0,80),d=$('dv_d').value,maker=val('dv_maker').slice(0,80),serial=val('dv_serial').slice(0,60);
+  if(!name){say('dvMsg','اكتب اسم الجهاز · Write the device\'s name',1);$('dv_name').focus();return}
+  if(!canDev(d)||!d){say('dvMsg','اختر المكان · Choose the place',1);return}
+  const btn=$('dvSave'),b=deptOf(d).b,now=Date.now();btn.disabled=true;say('dvMsg','جاري الحفظ… · Saving…');
+  try{
+    if(dvEdit){const no=dvEdit;await fs.doc('devices/'+no).update({name,d,b,maker,serial,upAt:now,upBy:myName()});devForm(null);$('dvNew').open=false;say('dvMsg','');note(L('تم الحفظ ✓','Saved ✓'),1);return}
+    let n=await devNext(),no='';
+    for(let i=0;i<20&&!no;i++,n++){const id=devNoOf(n),ref=fs.doc('devices/'+id);
+      await fs.runTransaction(async t=>{if((await t.get(ref)).exists)return;t.set(ref,{no:id,name,d,b,maker,serial,off:false,uid:fbUser.uid,byName:myName(),at:now});no=id})}
+    if(!no)throw new Error('number');
+    devForm(null);say('dvMsg',`أُضيف برقم ${no} ✓ · Added as ${no}`);$('dv_name').focus();
+  }catch(err){say('dvMsg',errText(err),1)}finally{btn.disabled=false}
+});
+document.addEventListener('click',async e=>{
+  const o=e.target.closest('[data-devopen]');if(o){openDev=o.dataset.devopen;if(location.hash==='#device')route();else location.hash='#device';return}
+  const b=e.target.closest('[data-devask],[data-devst],[data-devedit],[data-devoff]');if(!b)return;
+  const x=allDevs().find(d=>d.no===openDev);if(!x)return;
+  if(b.matches('[data-devask]'))newMaint(x.no);
+  else if(b.matches('[data-devst]'))devStickers([x],b);
+  else if(b.matches('[data-devedit]')){location.hash='#devices';setTimeout(()=>{devForm(x);$('dvNew').open=true;say('dvMsg','');$('dv_name').focus();scrollTo({top:0})},80)}
+  else{b.disabled=true;try{await fs.doc('devices/'+x.no).update({off:!x.off,upAt:Date.now(),upBy:myName()})}catch(err){b.disabled=false;note(errText(err))}}
+});
+$('dvPrint').onclick=e=>devStickers(devView(devStats()).sort((a,b)=>a.no.localeCompare(b.no,'en',{numeric:true})),e.currentTarget);
+
+/* ---------- the QR code: the smallest size (21 squares), with the strongest correction, so a scratched or greasy sticker still reads ---------- */
+function qrMatrix(text){
+  const A='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:',bits=[],put=(v,n)=>{for(let i=n-1;i>=0;i--)bits.push(v>>i&1)};
+  put(2,4);put(text.length,9);for(let i=0;i<text.length;i+=2)i+1<text.length?put(A.indexOf(text[i])*45+A.indexOf(text[i+1]),11):put(A.indexOf(text[i]),6);
+  if(bits.length>72)throw new Error('qr');put(0,Math.min(4,72-bits.length));while(bits.length%8)bits.push(0);
+  const w=[];for(let i=0;i<bits.length;i+=8)w.push(parseInt(bits.slice(i,i+8).join(''),2));for(let p=0;w.length<9;p++)w.push(p%2?17:236);
+  const ex=[],lg=[];for(let i=0,v=1;i<255;i++){ex[i]=v;lg[v]=i;v<<=1;if(v&256)v^=285}
+  const mul=(a,b)=>a&&b?ex[(lg[a]+lg[b])%255]:0;let g=[1];for(let i=0;i<17;i++){const n=[...g,0];g.forEach((c,k)=>{n[k+1]^=mul(c,ex[i])});g=n}
+  const r=[...w,...Array(17).fill(0)];for(let i=0;i<9;i++){const c=r[i];if(c)g.forEach((v,k)=>{r[i+k]^=mul(v,c)})}
+  const data=[...w,...r.slice(9)].flatMap(v=>[7,6,5,4,3,2,1,0].map(i=>v>>i&1));
+  const make=m=>{
+    const N=21,M=Array.from({length:N},()=>Array(N).fill(null));
+    [[0,0],[0,14],[14,0]].forEach(([y,x])=>{for(let i=-1;i<8;i++)for(let j=-1;j<8;j++){const a=y+i,b=x+j;if(a<0||b<0||a>=N||b>=N)continue;const k=Math.max(Math.abs(i-3),Math.abs(j-3));M[a][b]=k!==2&&k<4?1:0}});
+    for(let i=8;i<13;i++)M[6][i]=M[i][6]=i%2?0:1;M[13][8]=1;
+    let f=(2<<3|m)<<10;for(let i=14;i>=10;i--)if(f>>i&1)f^=0x537<<(i-10);f=((2<<3|m)<<10|f)^0x5412;const F=i=>f>>i&1;
+    for(let i=0;i<6;i++)M[i][8]=F(i);M[7][8]=F(6);M[8][8]=F(7);M[8][7]=F(8);for(let i=9;i<15;i++)M[8][14-i]=F(i);
+    for(let i=0;i<8;i++)M[8][20-i]=F(i);for(let i=8;i<15;i++)M[6+i][8]=F(i);
+    const K=[(y,x)=>(y+x)%2,y=>y%2,(y,x)=>x%3,(y,x)=>(y+x)%3,(y,x)=>((y>>1)+Math.floor(x/3))%2,(y,x)=>y*x%2+y*x%3,(y,x)=>(y*x%2+y*x%3)%2,(y,x)=>((y+x)%2+y*x%3)%2][m];
+    let i=0;for(let x=20,up=true;x>0;x-=2,up=!up){if(x===6)x=5;for(let t=0;t<N;t++){const y=up?20-t:t;for(const c of [x,x-1])if(M[y][c]===null)M[y][c]=(data[i++]||0)^(K(y,c)?0:1)}}
+    /* the pattern with the fewest long runs and solid blocks is the easiest to read */
+    let p=0;const run=l=>{let c=1;for(let k=1;k<=N;k++){if(l[k]===l[k-1])c++;else{if(c>4)p+=c-2;c=1}}const t=l.join('');for(let k=0;k<N-6;k++)if(t.substr(k,7)==='1011101'&&(/^0*$/.test(t.slice(Math.max(0,k-4),k))||/^0*$/.test(t.slice(k+7,k+11))))p+=40};
+    for(let k=0;k<N;k++){run(M[k]);run(M.map(z=>z[k]))}for(let y=0;y<20;y++)for(let x=0;x<20;x++)if(M[y][x]===M[y][x+1]&&M[y][x]===M[y+1][x]&&M[y][x]===M[y+1][x+1])p+=3;
+    p+=10*Math.floor(Math.abs(M.flat().reduce((t,v)=>t+v,0)/(N*N)*100-50)/5);
+    return [p,M]};
+  return [0,1,2,3,4,5,6,7].map(make).sort((a,b)=>a[0]-b[0])[0][1];
+}
+function qrPNG(text){const M=qrMatrix(text),z=8,n=(21+8)*z,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,n,n);g.fillStyle='#000';M.forEach((r,y)=>r.forEach((v,x)=>{if(v)g.fillRect((x+4)*z,(y+4)*z,z,z)}));return c.toDataURL('image/png')}
+function devStickers(l,btn){
+  if(!l.length)return;const R=[];for(let i=0;i<l.length;i+=3)R.push(l.slice(i,i+3));
+  makePDF(R.map(r=>`<div class="blk stkr">${r.map(x=>`<div class="stk"><img src="${qrPNG(x.no)}" width="116" height="116" alt=""><div><b dir="ltr">${esc(x.no)}</b><span>${esc(x.name)}</span><small>${esc(devPlace(x))}</small></div></div>`).join('')}</div>`).join(''),
+    pdfName('qr-stickers',l.length===1?l[0].no:l[0].no+'_'+l[l.length-1].no),btn,{sticker:true,title:L('ملصقات الأجهزة','Device stickers')+' '+(l.length===1?l[0].no:l[0].no+' → '+l[l.length-1].no)});
+}
+
+/* ---------- reading a sticker: live camera, or one photo when the browser gives no camera ---------- */
+const QR_LIB='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+let scS=null,scT=0,scTo='',scDet;
+async function qrRead(src,w,h){
+  if(scDet===undefined){scDet=null;try{if(window.BarcodeDetector&&(await BarcodeDetector.getSupportedFormats()).includes('qr_code'))scDet=new BarcodeDetector({formats:['qr_code']})}catch(err){}}
+  const k=Math.min(1,900/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(src,0,0,c.width,c.height);
+  if(scDet)try{const r=await scDet.detect(c);if(r.length)return r[0].rawValue}catch(err){scDet=null}
+  if(!window.jsQR)await loadScript(QR_LIB);
+  const d=g.getImageData(0,0,c.width,c.height),r=window.jsQR(d.data,c.width,c.height);return r?r.data:'';
+}
+function scSay(t){$('scMsg').textContent=t}
+function scStop(){clearTimeout(scT);scT=0;if(scS)scS.getTracks().forEach(t=>t.stop());scS=null;$('scV').srcObject=null;$('scanBox').hidden=true}
+function scGot(t){
+  const no=/^T-\d{3,5}$/.test(t)?t:'';if(!no){scSay(L('هذا ليس ملصق جهاز من التطبيق','This is not a device sticker from the app'));return false}
+  const to=scTo;scStop();try{navigator.vibrate&&navigator.vibrate(60)}catch(err){}
+  if(to==='page'){openScanned(no);return true}
+  const i=$(to);if(i){i.value=no;i.dispatchEvent(new Event('input',{bubbles:true}));devShow(to)}return true;
+}
+async function openScanned(no){
+  if(!allDevs().some(x=>x.no===no)){const x=await getDev(no);note(x===null?L(`لا يوجد جهاز برقم ${no}`,`There is no device ${no}`):L(`الجهاز ${no} ليس في فروعك`,`Device ${no} is not in your branches`));return}
+  openDev=no;location.hash='#device';
+}
+async function scan(to){
+  scTo=to;$('scanBox').hidden=false;$('scV').hidden=true;scSay(L('جاري فتح الكاميرا…','Opening the camera…'));$('scX').focus();
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+    if($('scanBox').hidden){s.getTracks().forEach(t=>t.stop());return}
+    scS=s;const v=$('scV');v.srcObject=s;v.hidden=false;await v.play();scSay(L('وجّه الكاميرا على الملصق','Point the camera at the sticker'));
+    const tick=async()=>{if(!scS||scS!==s)return;if(v.videoWidth)try{const t=await qrRead(v,v.videoWidth,v.videoHeight);if(scS!==s)return;if(t&&scGot(t))return}catch(err){scSay(L('تعذّر قراءة الملصق. تأكد من الإنترنت أو اكتب الرقم','The sticker could not be read. Check the internet, or type the number'))}scT=setTimeout(tick,250)};tick();
+  }catch(err){if(!$('scanBox').hidden)scSay(L('الكاميرا غير متاحة هنا. صوّر الملصق من الزر، أو أغلق واكتب الرقم','The camera is not available here. Take a photo with the button, or close and type the number'))}
+}
+$('scX').onclick=scStop;
+$('sc_f').addEventListener('change',async()=>{const f=$('sc_f').files[0];$('sc_f').value='';if(!f)return;scSay(L('جاري القراءة…','Reading…'));
+  try{const im=await loadImg(f),t=await qrRead(im,im.naturalWidth,im.naturalHeight);if(!t)scSay(L('لم أجد الملصق في الصورة. قرّب أكثر، أو اكتب الرقم','No sticker found in the photo. Get closer, or type the number'));else scGot(t)}
+  catch(err){scSay(L('تعذّر قراءة الملصق. تأكد من الإنترنت أو اكتب الرقم','The sticker could not be read. Check the internet, or type the number'))}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-scan]');if(b)scan(b.dataset.scan)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('scanBox').hidden)scStop()});
+addEventListener('hashchange',()=>{if(!$('scanBox').hidden)scStop()});document.addEventListener('visibilitychange',()=>{if(document.hidden&&scS)scStop()});
 
 const allMoney=()=>rows('money');
 const allCash=()=>rows('money').filter(x=>x.t==='cash');
@@ -2337,9 +2544,9 @@ async function itemPaper(x,out){
       P('التصنيف','Category',lab(KG,kgOf(x.kind)));if(isCompl(x))P('الضيف اشتكى','The guest complained',L('نعم','Yes'));
       P('الحالة','Status',x.status==='done'?L('تم الحل','Solved'):isMt(x)?lab(STAGES,stageOf(x)):L('مفتوحة','Open'));P('الأهمية','Urgency',lab(URG,x.urg||'med'));if(x.allergy)P('حساسية','Allergy',L('نعم','Yes'));
       P('الطبق','Plate',x.item);P('رقم الطلب','Order',x.order);P('الطاولة','Table',x.table);P('طلب الضيف','Guest asked',x.asked);P('ما خرج','What was sent',x.sent);if(x.action)P('الإجراء','Action',lab(ACTIONS,x.action));if(num(x.value))P('الخسارة (ريال)','Lost (SAR)',sar(x.value));
-      if(!out)P('الموظف المعني','Staff involved',x.staff);if(x.mcost!=null)P('تكلفة الصيانة (ريال)','Repair cost (SAR)',sar(x.mcost));P('فاتورة الصيانة','Repair bill',x.mbill);
+      if(!out)P('الموظف المعني','Staff involved',x.staff);if(x.dev)P('الجهاز','Device',[x.devName,x.dev].filter(Boolean).join(' · '));if(x.mcost!=null)P('تكلفة الصيانة (ريال)','Repair cost (SAR)',sar(x.mcost));P('فاتورة الصيانة','Repair bill',x.mbill);
       B('ماذا حدث','What happened',x.detail);B('ما تم عمله','What was done',x.solution);B('السبب','Root cause',x.cause);B('لمنع تكراره','To stop it happening again',x.prevent);
-      if((x.mlog||[]).length)after+=`<h4>${esc(L('متابعة الصيانة','Maintenance follow-up'))}</h4>`+pTable([L('الوقت','Time'),L('المرحلة','Stage'),L('التفاصيل','Details')],x.mlog.map(m=>[esc(fmtDay(m.at)),esc(lab(STAGES,m.st)),esc(m.text||'')]));
+      if((x.mlog||[]).length)after+=`<h4>${esc(L('متابعة الصيانة','Maintenance follow-up'))}</h4>`+pTable([L('الوقت','Time'),L('المرحلة','Stage'),L('التفاصيل','Details')],x.mlog.map(m=>[esc(fmtDay(m.at)),esc(lab(STAGES,m.st)),esc([m.text,m.part?L('رقم القطعة: ','Part number: ')+m.part:''].filter(Boolean).join(' · '))]));
     }else if(x.t==='quick')B('الملاحظة','Note',x.memo);
     else{const o=x.ops||{};OPS.forEach(k=>{if(o[k[0]]!=null&&o[k[0]]!=='')P(k[1],k[2],o[k[0]])});if(x.none)P('المشاكل','Problems',L('بدون مشاكل','None'));
       if((x.waste||[]).length)after+=`<h4>${esc(L('الهدر','Waste'))}</h4>`+pTable([L('الصنف','Item'),L('الكمية','Qty'),L('السبب','Reason'),L('القيمة','Value')],x.waste.map(w=>[esc(w.item),esc([w.qty,w.unit].filter(v=>v!=null).join(' ')),esc(lab(WASTE_R,w.reason)),w.value!=null?riyal(w.value):'—']));
@@ -2510,7 +2717,7 @@ function pageNumbers(pdf,n){for(let i=1;i<=n;i++){pdf.setPage(i);pdf.setFontSize
 const PDF_BAD=['تعذّر تجهيز ملف PDF. تأكد من الإنترنت وحاول مرة أخرى','Couldn\'t make the PDF. Check the internet and try again'];
 async function makePDF(html,name,btn,meta){
   meta=Object.assign({c:'report',title:name.replace(/\.pdf$/,'')},meta);
-  if(pdfBusy||viewAs||!anyDown())return;pdfBusy=true;const old=btn&&btn.textContent;if(btn){btn.disabled=true;btn.textContent=L('جاري تجهيز الملف…','Making the file…')}
+  if(pdfBusy||viewAs||!(anyDown()||(meta.sticker&&canDev())))return;pdfBusy=true;const old=btn&&btn.textContent;if(btn){btn.disabled=true;btn.textContent=L('جاري تجهيز الملف…','Making the file…')}
   try{
     await Promise.all(PDF_LIBS.map(loadScript));
     const host=paperHost(html);if(meta.strip)host.querySelectorAll('.pensec').forEach(n=>n.remove());
@@ -2808,7 +3015,7 @@ function renderItem(){
 const snapLines=x=>{
   const o=[];const P=(a,e,v)=>{if(v!=null&&v!=='')o.push([L(a,e),String(v)])};
   isCashMove(x)?P('الفرع','Branch',whereS(x)):P('القسم','Department',deptL(itemDept(x)));P('التاريخ','Date',x.date+' '+fmtTime(x.at));
-  if(x.t==='inc'){P('النوع','Type',lab(KINDS,x.kind));P('الطبق','Plate',x.item);P('الطاولة','Table',x.table);P('الموظف','Staff',x.staff);P('الخسارة (ريال)','Lost (SAR)',x.value!=null?sar(x.value):'')}
+  if(x.t==='inc'){P('النوع','Type',lab(KINDS,x.kind));if(x.dev)P('الجهاز','Device',[x.devName,x.dev].filter(Boolean).join(' · '));P('الطبق','Plate',x.item);P('الطاولة','Table',x.table);P('الموظف','Staff',x.staff);P('الخسارة (ريال)','Lost (SAR)',x.value!=null?sar(x.value):'')}
   if(x.t==='cash'){P('الوردية','Shift',lab(SHIFTS,x.shift));P('الفعلي','Actual',sar(cashSales(x)));P('فودكس','Foodics',sar(num(x.foodics)));P('الفرق','Difference',num(x.diff)!=null?sgn(x.diff):'')}
   if(['ret','waste','exp'].includes(x.t)){P('المورد','Supplier',x.shop);P('الصنف','Item',[x.item,x.qty].filter(Boolean).join(' × '));P('القيمة','Value',sar(num(x.amount)))}
   if(x.t==='dep'){P('المستلم','Received',sar(num(x.recv)));P('المودع','Deposited',sar(num(x.amount)));P('الفرق','Difference',sgn(num(x.diff)||0));P('البنك','Bank',x.bank)}
@@ -2846,9 +3053,10 @@ async function itemDo(kind){
       if(!canMaint(x))return;if(!st)return msg(L('اختر المرحلة','Choose the stage'),1);
       if(st==='parts'&&!due)return msg(L('حدد متى تصل القطعة','Say when the part arrives'),1);
       if(st==='fixed'&&!a)return msg(L('اكتب ما تم إصلاحه','Write what was repaired'),1);
-      const files=await up();
-      await ref.update({mst:st,mdue:st==='parts'?due:'',mcost:cost,mbill:txt('mt_bill'),mAt:now,mlog:[...(x.mlog||[]),Object.assign({st,text:a,files},me1)]});
-      $('mt_text').value='';msg(st==='fixed'?L('تم الحفظ ✓ ننتظر تأكيد المرسل','Saved ✓ Waiting for the sender to confirm'):L('تم حفظ التحديث ✓','Update saved ✓'))}
+      const dn=txt('mt_dev')===(x.dev||'')?null:await devCheck('mt_dev',r.d);if(dn&&dn.bad)return msg(dn.bad,1);
+      const files=await up(),part=txt('mt_part').slice(0,60);
+      await ref.update({...(dn?{dev:dn.no,devName:dn.name}:{}),mst:st,mdue:st==='parts'?due:'',mcost:cost,mbill:txt('mt_bill'),mAt:now,mlog:[...(x.mlog||[]),Object.assign({st,text:a,files},part?{part}:{},me1)]});
+      $('mt_text').value='';if($('mt_part'))$('mt_part').value='';msg(st==='fixed'?L('تم الحفظ ✓ ننتظر تأكيد المرسل','Saved ✓ Waiting for the sender to confirm'):L('تم حفظ التحديث ✓','Update saved ✓'))}
     else if(kind==='chk'){if(!canReview(x))return;await ref.update({chk:!x.chk,chkAt:x.chk?null:now,chkBy:x.chk?'':myName(),chkNote:''})}
     else if(kind==='up'){if(!isLead(x)||x.lv!=='br')return;await ref.update({lv:'',upBy:myName(),upAt:now});note(L('وصلت الإدارة ✓','Management has it ✓'),1)}
     else if(kind==='star')await ref.update({star:!x.star,starAt:now,starBy:x.star?'':myName()});
@@ -3202,7 +3410,7 @@ function rowState(x){
 function itemRow(x,extra){
   const c=x._c||itemCol(x),open=c!=='drinks',T=open?'button':'div',d=itemDept(x)||'',txt=rowText(x);
   return `<${T} class="irow" data-raw${open?` type="button" data-open="${esc(c)}|${esc(d)}|${esc(x.id)}"`:''}><b class="t">${x.chk?'✅ ':''}${esc(rowTitle(x))}</b><span class="v">${rowVal(x)}</span>
-    <small>${esc(c==='fin'?brL(x.branch):whereS(x))} · ${esc(x.date||'')} ${esc(fmtTime(x.at))}${x.byName?' · '+esc(x.byName):''}</small>${txt?`<span class="e">${esc(txt.slice(0,160))}</span>`:''}${extra||rowState(x)?`<small>${extra||''} ${isMt(x)&&x.status!=='done'&&extra&&current==='maint'?'':rowState(x)}</small>`:''}</${T}>`;
+    <small>${esc(c==='fin'?brL(x.branch):whereS(x))} · ${esc(x.date||'')} ${esc(fmtTime(x.at))}${x.byName?' · '+esc(x.byName):''}</small>${txt?`<span class="e">${esc(txt.slice(0,160))}</span>`:''}${extra||rowState(x)?`<small>${extra||''} ${isMt(x)&&x.status!=='done'&&extra&&['maint','device'].includes(current)?'':rowState(x)}</small>`:''}</${T}>`;
 }
 
 /* ---------- lists to check: waiting first, checked and cancelled apart ---------- */
@@ -3275,7 +3483,7 @@ function hay(x){
   if(hayCache.has(x))return hayCache.get(x);
   const r=ROLE_L[x.byRole||(users[x.uid]&&users[x.uid].role)]||[],dd=deptOf(x.dept||x._dept),t=x._c==='drinks'?(x.k==='meal'?'وجبة meal':'مشروب drink'):x._c==='fin'?two(XT_ALL,x.t):{inc:'ملاحظة مشكلة note problem '+two(KINDS,x.kind),quick:'ملاحظة سريعة quick note',rep:'تقرير نهاية اليوم report',cash:'تقفيل closing '+two(SHIFTS,x.shift),buy:'فاتورة مشتريات bill purchase '+two(BUY_FOR,x.for)+' '+two(PAID,x.paid),dep:'إيداع deposit',pen:'جزاء penalty '+two(PEN,x.type),hr:'قرار decision '+two(PEN,x.type)}[x.t]||two(STOCK_T,x.t);
   const br=BRANCHES.find(b=>b.id===(x.branch||dd.b));
-  const h=fold([t,dd.ar,dd.en,br&&br.ar+' '+br.en,x.date,ksaDay(x.at||0),x.byName,...r,x.cashier,x.item,x.detail,x.memo,x.staff,x.order,x.table,x.asked,x.sent,x.solution,x.cause,x.notes,x.low,x.train,x.note,x.opnotes,x.what,x.shop,x.emp,x.drink,x.bank,x.from,x.title,x.amount,x.value,x.foodics,x.total,x.recv,x.price,
+  const h=fold([t,dd.ar,dd.en,br&&br.ar+' '+br.en,x.date,ksaDay(x.at||0),x.byName,...r,x.cashier,x.item,x.dev,x.devName,x.detail,x.memo,x.staff,x.order,x.table,x.asked,x.sent,x.solution,x.cause,x.notes,x.low,x.train,x.note,x.opnotes,x.what,x.shop,x.emp,x.drink,x.bank,x.from,x.title,x.amount,x.value,x.foodics,x.total,x.recv,x.price,
     ...(x.items||[]).map(i=>i.n),...(x.waste||[]).map(w=>w.item),...Object.values(x.ops||{}),...(x.talk||[]).map(m=>m.text),...(x.adds||[]).map(m=>m.text)].filter(v=>v!=null&&v!=='').join(' '));
   hayCache.set(x,h);return h;
 }
@@ -3496,6 +3704,7 @@ $('fi').addEventListener('submit',async e=>{
   const btn=$('iBtn');btn.disabled=true;say('iMsg','جاري الإرسال… · Sending…');
   try{
     /* who may open the attachments besides management: maintenance (its requests) and the person chosen */
+    const dv=k==='equipment'?await devCheck('i_dev',dept):null;if(dv&&dv.bad){say('iMsg',dv.bad,1);$('i_dev').focus();return}
     const share=toVal('i_to'),lv=staffNote(k,!!$('i_allergy').closest('[data-g]')&&!$('i_allergy').closest('[data-g]').hidden&&$('i_allergy').checked),ex=Object.assign({},k==='equipment'?{m:true}:{},lv.br?{b:true}:{},share.to?{to:share.to}:{}),pb=`depts/${dept}/photos`;
     let before=ed?ed.files:[],vBefore=ed?ed.voice:[];
     if(ed&&ed.draft)before=await copyFiles(ed.files,draftBase(),pb,ex);
@@ -3508,6 +3717,7 @@ $('fi').addEventListener('submit',async e=>{
     const shown=id=>{const g=$(id).closest('[data-g]');return !g||!g.hidden};
     const doc={t:'inc',date:$('i_date').value||(ed?ed.date:bizDate()),at:ed?ed.at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,kind:k,gc:shown('i_gc')&&$('i_gc').checked,
       src:val('i_src'),staff:val('i_staff'),detail:val('i_detail'),urg:shown('i_allergy')&&$('i_allergy').checked?'high':$('i_urg').value,status:'open',photos:ed?ed.photos:[],files:[...before,...fr.files],voice:[...vBefore,...vids]};
+    if(dv&&dv.no)Object.assign(doc,{dev:dv.no,devName:dv.name});
     Object.assign(doc,share);
     /* a note already sent keeps where it went, unless it turns out to be serious */
     if(lv.br){if(!ed||ed.draft)Object.assign(doc,lv);else if(!lv.lv)Object.assign(doc,{lv:'',bp:true})}
@@ -3523,7 +3733,7 @@ $('fi').addEventListener('submit',async e=>{
     if(await save(sent?fs.doc(`depts/${dept}/notes/${ed.id}`):fs.collection(`depts/${dept}/notes`).doc(),doc,sent?{mergeFields:Object.keys(doc)}:undefined)==='queued')queued=true;
     if(ed&&ed.draft)await dropDraft(ed).catch(()=>{});
     $('i_to').value='';
-    ['i_item','i_order','i_table','i_asked','i_sent','i_staff','i_detail','i_value','i_appr'].forEach(id=>$(id).value='');
+    ['i_item','i_order','i_table','i_asked','i_sent','i_staff','i_detail','i_value','i_appr','i_dev'].forEach(id=>$(id).value='');$('i_dev_n').textContent='';
     ['i_ch','i_src','i_action','i_reason'].forEach(id=>$(id).value='');$('i_urg').value='med';$('i_allergy').checked=false;$('i_gc').checked=false;$('i_now').checked=false;kStep='';
     document.querySelectorAll('input[name=i_kind]').forEach(r=>r.checked=false);markTiles('i_kinds');showGroups();
     iPick.clear();iRec.clear();if(ed&&editing===ed){editing=null;showEditing()}saveDraft();
@@ -3579,6 +3789,7 @@ function incCard(i,mode){
     i.src&&['الخطأ من · Caused by',lab(SOURCES,i.src)],i.action&&['الإجراء · Action',lab(ACTIONS,i.action)],
     i.reason&&['لماذا مجاني · Why free',lab(COMP_R,i.reason)],i.appr&&['اعتمده · Approved by',i.appr],i.value!=null&&['الخسارة · Lost (SAR)',sar(i.value)],i.staff&&['الموظف · Staff',i.staff]
   ].filter(Boolean);
+  if(i.dev)info.unshift(['الجهاز · Device',[i.devName,i.dev].filter(Boolean).join(' · ')]);
   const dept=i._dept||i.dept,mine=!!fbUser&&i.uid===fbUser.uid,R=(ar,en,v)=>v?`<div class="kv1"><span class="lbl">${ar} · ${en}</span><p class="txt">${esc(v)}</p></div>`:'';
   let foot='';
   if(i.reply)foot+=`<div class="reply"><b>${esc(L('رد '+(i.replyBy||'الإدارة'),'Reply from '+(i.replyBy||'management')))}:</b> <span data-raw>${esc(i.reply)}</span></div>`;
@@ -3881,7 +4092,7 @@ let soon=0;
 function renderSoon(){if(!soon)soon=setTimeout(()=>{soon=0;render()},60)}
 function render(){
   updateBadges();
-  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,shares:renderShares,crew:renderCrew,tasks:renderTasks,export:renderExport,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,places:renderBranches,viewas:renderViewAs,
+  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,devices:renderDevs,device:renderDev,shares:renderShares,crew:renderCrew,tasks:renderTasks,export:renderExport,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,places:renderBranches,viewas:renderViewAs,
     finance:renderFinance,penalties:renderPenalties,messages:renderMessages,buys:renderBuys,drinks:renderDrinks,drink:renderDrinkForm,accrep:renderAccForm}[current]||(()=>{}))();
   drawStarIn();
   PICKERS.forEach(p=>p.draw());hydratePhotos();hydrateFiles();
@@ -3902,7 +4113,7 @@ function route(){
   if(v==='search'&&moved&&!$('s_q').value)setTimeout(()=>$('s_q').focus(),50);
   $('findBtn').hidden=!allowedView('search')||v==='search';drawSelects();
   /* the quick-note button floats over pages you read; forms have their own send button at the bottom */
-  $('fab').hidden=!noteDepts().length||['quick','incident','auth','pending','config','cash','report','buy','pen','drink','accrep','team','places','item','messages','stock','dep','hand','review','search','viewas','shares','week','people'].includes(v)||!!viewAs;
+  $('fab').hidden=!noteDepts().length||['quick','incident','auth','pending','config','cash','report','buy','pen','drink','accrep','team','places','item','messages','stock','dep','hand','review','search','viewas','shares','week','people','devices','device'].includes(v)||!!viewAs;
   if(v==='pending'){
     $('pWho').textContent=[me&&me.name,fbUser&&fbUser.email].filter(Boolean).join(' · ');
     const off=role==='off';
@@ -4140,7 +4351,7 @@ else{
     editing=null;showEditing();PICKERS.forEach(p=>p.clear());qRec.clear();iRec.clear();
     mRec.clear();
     /* nothing private stays in the page for the next person on the same phone */
-    if(!u||u.uid!==draftUid){openRef=null;['qMine','hQuick','shIn','mList','msgList','itBody'].forEach(i=>{$(i).innerHTML=''});for(const k in fileCache)if(k.includes('/dfiles/'))delete fileCache[k]}
+    if(!u||u.uid!==draftUid){openRef=null;openDev='';['qMine','hQuick','shIn','mList','msgList','itBody','dvList','dvCard'].forEach(i=>{$(i).innerHTML=''});for(const k in fileCache)if(k.includes('/dfiles/'))delete fileCache[k]}
     if(u&&draftUid&&draftUid!==u.uid&&!viewWant())resetDrafts();
     if(u)draftUid=u.uid;
     if(!u){if(location.hash)history.replaceState(null,'',location.pathname+location.search);setRole('signedout');return}

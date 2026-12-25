@@ -458,7 +458,7 @@ async function main() {
       }
       // maintenance requests: new ones, every step, and a reminder each 24 hours until the sender confirms
       for (const m of (await col.where('kind', '==', 'equipment').where('status', '==', 'open').get()).docs) {
-        const v = m.data(), st = v.mst || 'new', what = `${d.ar}: ${String(v.detail || v.item || '').slice(0, 100)}`, by = users.filter(u => u.id === v.uid && live(u)), up = {};
+        const v = m.data(), st = v.mst || 'new', what = `${d.ar}: ${v.dev ? [v.devName, v.dev].filter(Boolean).join(' ') + ' - ' : ''}${String(v.detail || v.item || '').slice(0, 100)}`, by = users.filter(u => u.id === v.uid && live(u)), up = {};
         if (!v.mPushed) {
           up.mPushed = true;
           if (now - (v.writtenAt || v.at) < 48 * H) {

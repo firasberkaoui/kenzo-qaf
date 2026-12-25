@@ -189,6 +189,10 @@ button.fig{font:inherit;color:inherit;text-align:start;cursor:pointer;position:r
 #lightbox img{max-width:100%;max-height:85vh;border-radius:12px}
 #lbSave{position:absolute;bottom:calc(18px + env(safe-area-inset-bottom));inset-inline:0;margin:auto;width:max-content}.fdl{display:inline-grid;place-items:center;min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:12px;text-decoration:none;color:inherit;font-size:18px}.fdl:not([href]){opacity:.35}
 #lightbox button{position:absolute;top:calc(14px + env(safe-area-inset-top));inset-inline-end:14px}
+#scanBox{position:fixed;inset:0;z-index:55;background:#07100e;color:#f3efe6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center}#scanBox[hidden]{display:none}#scanBox video{width:min(100%,420px);max-height:60vh;object-fit:cover;border-radius:18px;border:3px solid #8ec083}#scanBox video[hidden]{display:none}#scMsg{font-size:19px;font-weight:700;margin:0;max-width:30ch}#scanBox .btn{width:min(100%,420px)}#scanBox .btn.ghost{color:#f3efe6;border-color:#8ec083}
+.devin{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.devin>input,.devin>.lens{flex:1 1 150px;min-width:0}.devin>.btn{flex:0 1 auto}.lens{position:relative;display:block}.lens svg{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);color:var(--soft);pointer-events:none}.lens input{padding-inline-start:42px}
+.devno{font:800 24px/1.2 system-ui,sans-serif;flex:none}.devb{margin:14px 0}.dvnew>summary{cursor:pointer;font-weight:800;font-size:18px;min-height:32px}.dvnew>form{margin-top:14px}#dvPrint{margin-top:12px}#v-device .fig b{font-size:26px}#v-device .fig b .dvdt{display:inline;font-size:21px;margin:0;white-space:nowrap}#v-device .nct+.top{margin:8px 0}#v-device .kv{margin-top:8px}#itBody .top+.irow{margin-top:10px}
+.pdfdoc .stkr{display:flex;gap:12px;padding-bottom:12px}.pdfdoc .stk{flex:0 0 calc((100% - 24px)/3);box-sizing:border-box;border:1px dashed #999;border-radius:8px;padding:8px;display:flex;gap:8px;align-items:center;min-height:134px}.pdfdoc .stk img{flex:none;width:116px;height:116px}.pdfdoc .stk div{min-width:0;display:grid;gap:3px}.pdfdoc .stk b{font-size:20px;white-space:nowrap}.pdfdoc .stk span{font-size:13px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}.pdfdoc .stk small{font-size:11px;color:#444;line-height:1.3}
 .vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .bigbtn.quick{background:#f0b44c;color:#1d1500}
 .bigbtn.quick span{color:#3d2c00}
@@ -484,7 +488,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <div class="card2" id="installBox" hidden></div>
 <div class="card2" id="pushBox" hidden></div>
 
-<section class="view" id="v-loading" data-v="27">
+<section class="view" id="v-loading" data-v="28">
   <div class="sec"><h2>جاري التحميل… <span class="en">Loading…</span></h2></div>
 </section>
 
@@ -573,6 +577,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <button type="button" class="btn ghost small" id="i_kchange" hidden>تغيير النوع · Change type</button>
     </div>
     <div class="sec" id="i_body" hidden>
+      <div data-g="mt" style="margin-bottom:14px"><label for="i_dev">رقم الجهاز (اختياري) · Device number (optional)</label><div class="devin"><input id="i_dev" autocomplete="off" dir="ltr" placeholder="T-012"><button class="btn ghost" type="button" data-scan="i_dev">📷 امسح الملصق · Scan the sticker</button></div><p class="dayline" id="i_dev_n" role="status" data-raw></p></div>
       <div><label for="i_detail">اشرح ما حدث · Describe what happened</label><textarea id="i_detail" data-dictate></textarea></div>
       <div data-g="order" style="margin-top:12px"><label for="i_item">الطبق أو الصنف (اختياري) · Plate or item (optional)</label><input id="i_item" list="menuList" autocomplete="off" placeholder="اكتب أو اختر من المنيو · Type or pick from the menu"><span class="hint" id="i_price"></span></div>
       <div data-g="value" style="margin-top:12px"><label for="i_value">قيمة الخسارة (ريال، اختياري) · Value lost (SAR, optional)</label><input id="i_value" type="number" inputmode="decimal" min="0" step="0.01"></div>
@@ -999,6 +1004,26 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <div id="mtList" style="margin-top:14px"></div>
 </section>
 
+<section class="view" id="v-devices" hidden>
+  <details class="sec dvnew" id="dvNew" hidden><summary>＋ أضف جهازاً · Add a device</summary>
+    <form id="fdv" novalidate>
+      <h3 id="dvH" data-raw></h3>
+      <div class="grid"><div><label for="dv_name">اسم الجهاز · Device name</label><input id="dv_name" maxlength="80" autocomplete="off" placeholder="مثال: ثلاجة السلمون · e.g. Salmon fridge"></div>
+      <div><label for="dv_d">المكان · Place</label><select id="dv_d" data-raw></select></div>
+      <div><label for="dv_maker">الشركة والموديل (اختياري) · Make and model (optional)</label><input id="dv_maker" maxlength="80" autocomplete="off"></div>
+      <div><label for="dv_serial">الرقم التسلسلي (اختياري) · Serial number (optional)</label><input id="dv_serial" maxlength="60" autocomplete="off" dir="ltr"></div></div>
+      <p class="hint">التطبيق يعطي الجهاز رقمه، ولا يتغير حتى لو انتقل لفرع ثاني · The app gives the device its number. It never changes, even if the device moves to another branch.</p>
+      <div class="send2"><button class="btn" type="submit" id="dvSave" data-raw></button><button class="btn ghost" type="button" id="dvCancel" hidden>إلغاء · Cancel</button><span class="msg" id="dvMsg" role="status"></span></div>
+    </form>
+  </details>
+  <div class="devin"><span class="lens"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.500 15.500 21 21"/></svg><input id="dv_q" type="search" autocomplete="off" aria-label="اسم الجهاز أو رقمه · Device name or number" placeholder="اسم أو رقم · Name or number"></span><button class="btn" type="button" data-scan="page">📷 امسح الملصق · Scan the sticker</button></div>
+  <div id="dv_bBox" style="margin:10px 0"><select id="dv_b" data-raw aria-label="الفرع · Branch"></select></div>
+  <div class="ntabs two" id="dvTabs" role="group" aria-label="الأجهزة · Devices" data-raw></div>
+  <button class="btn ghost" type="button" id="dvPrint" data-raw hidden></button>
+  <div id="dvList" style="margin-top:14px"></div>
+</section>
+<section class="view" id="v-device" hidden><div id="dvCard" data-raw></div></section>
+
 <section class="view" id="v-export" hidden>
   <form id="fe" class="sec" novalidate>
     <h2>تنزيل التقارير <span class="en">Download reports</span></h2>
@@ -1323,6 +1348,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 
 <div id="fileReady" hidden></div>
 <a id="fab" href="#quick" aria-label="ملاحظة سريعة · Quick note" hidden><b>+</b></a>
+<div id="scanBox" role="dialog" aria-modal="true" aria-labelledby="scMsg" hidden><video id="scV" playsinline muted hidden></video><p id="scMsg" role="status" data-raw></p><input class="vh" type="file" id="sc_f" accept="image/*" capture="environment"><label class="btn" for="sc_f">📷 صوّر الملصق · Take a photo of it</label><button class="btn ghost" type="button" id="scX">إغلاق · Close</button></div>
 <div id="lightbox" hidden><button class="btn small" type="button" id="lbClose">إغلاق · Close</button><a class="btn small" id="lbSave" hidden>⬇ تنزيل · Download</a><img id="lbImg" alt="صورة · Photo"></div>
 
 <script src="vendor/firebase-app-compat.js"></script>
@@ -1330,6 +1356,6 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <script src="vendor/firebase-firestore-compat.js"></script>
 <script src="vendor/firebase-messaging-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="app.js?v=27"></script>
+<script src="app.js?v=28"></script>
 </body>
 </html>

@@ -275,7 +275,8 @@ service cloud.firestore {
       allow create: if ((sendsTo(dept) && (!crew() || (request.resource.data.t in ['inc', 'quick'] && request.resource.data.br == true))) || (officeRole() && request.resource.data.t in ['inc', 'quick']))
         && mine() && request.resource.data.dept == dept
         && request.resource.data.get('to', []) is list && request.resource.data.get('to', []).size() <= 3
-        && !request.resource.data.keys().hasAny(['mlog', 'mst', 'seen']) && request.resource.data.get('chk', false) == false;
+        && !request.resource.data.keys().hasAny(['mlog', 'mst', 'seen']) && request.resource.data.get('chk', false) == false
+        && request.resource.data.get('dev', '').matches('(T-[0-9]{3,5})?') && request.resource.data.get('devName', '').size() <= 80;
       // Whoever sent it writes up a quick note, sends their own end-of-day report again, marks a note solved,
       // adds notes and answers questions. A sent note cannot be rewritten, and nobody replaces a colleague's report.
       allow update: if isOwner()
@@ -294,7 +295,7 @@ service cloud.firestore {
         || (leadItem(dept, resource.data) && (talkAdd() || seenAdd()
             || (resource.data.get('lv', '') == 'br' && request.resource.data.lv == '' && onlyChanged(['lv', 'upBy', 'upAt']))))
         // Maintenance and management move a request along; its sender sends it back when it is not solved.
-        || ((maintFor(dept) || isMgmt()) && repairStep(['mst', 'mdue', 'mcost', 'mbill', 'mAt', 'mlog'])
+        || ((maintFor(dept) || isMgmt()) && repairStep(['mst', 'mdue', 'mcost', 'mbill', 'mAt', 'mlog', 'dev', 'devName'])
             && request.resource.data.mst in ['doing', 'parts', 'fixed'])
         || (author() && resource.data.get('mst', '') == 'fixed' && repairStep(['mst', 'mAt', 'mlog']) && request.resource.data.mst == 'doing')
         || ((isMgmt() || (active() && request.auth.uid in resource.data.get('to', []))) && seenAdd());
@@ -536,6 +537,28 @@ service cloud.firestore {
     match /config/{id} {
       allow read: if signedIn();
       allow write: if isOwner();
+    }
+
+    // Devices (ovens, fridges, machines): each has a number that is on its QR sticker. Name, place and serial number only;
+    // what it cost and how often it broke is in its repair requests, read by whoever reads those.
+    match /devices/{no} {
+      function keeps(b) { return isOwner() || (role() == 'maint' && (profile().get('branches', []).size() == 0 || inBranch(b))); }
+      function text(k, n) { return request.resource.data[k] is string && request.resource.data[k].size() <= n; }
+      function fine() {
+        return text('name', 80) && request.resource.data.name.size() > 0 && text('maker', 80) && text('serial', 60)
+          && request.resource.data.off is bool && request.resource.data.b != '' && branchOf(request.resource.data.d) == request.resource.data.b;
+      }
+      // One device, by the number on its sticker: anyone working here, so they can ask for a repair. The list: management,
+      // maintenance, and the branch manager and officer for their branches.
+      allow get: if active();
+      allow list: if isMgmt() || (isMaint() && (role() != 'maint' || profile().get('branches', []).size() == 0 || inBranch(resource.data.b)))
+        || (role() in ['brmgr', 'brhead'] && inBranch(resource.data.b));
+      allow create: if keeps(request.resource.data.b) && mine() && no.matches('T-[0-9]{3,5}') && request.resource.data.no == no && fine()
+        && request.resource.data.keys().hasOnly(['no', 'name', 'd', 'b', 'maker', 'serial', 'off', 'uid', 'byName', 'at']);
+      allow update: if keeps(resource.data.b) && keeps(request.resource.data.b) && fine()
+        && onlyChanged(['name', 'd', 'b', 'maker', 'serial', 'off', 'upAt', 'upBy']);
+      // Never deleted, only put out of service, so a number on a sticker is never given to another device.
+      allow delete: if false;
     }
 
     // Tasks: from management to staff, and from a branch manager or officer to the people below them in the same branch.
