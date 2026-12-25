@@ -12,11 +12,14 @@ rules_version = '2';
 // Roles (set by the main user in the Team tab):
 //   ceo, opsmgr               management
 //   brmgr, brhead, brsup      branch manager, officer, supervisor: send for every department of their branch (users/<uid>.branch)
+//   headchef, execchef        head chef of a branch's kitchen; executive chef over the kitchens (users/<uid>.depts): notes, waste, repairs, no money
 //   cashier, captain          the sales department of their branch (users/<uid>.dept): closings (cashier) and notes
 //   waiter, runner, hbarista, barista, chef, worker   one department (users/<uid>.dept): notes for the branch manager and officer, own meals
 //   accountant, procurement, whead (warehouse officer), hr
-//   execchef, headchef, supervisor, head   roles of the earlier version, kept until the main user picks a new one
+//   supervisor, head          roles of the earlier version, kept until the main user picks a new one
 //   pending, off              no access
+// Someone can work in more than one branch: "branches" (every branch), "depts" (every department they work in), "brands".
+// "seeN" and "seeF" are departments whose notes, or whose closings and bills, a chef reads. The main user's app writes all of these.
 // Bank deposits: whoever the main user allows in Team (users/<uid>.dep); the accountant and management read them.
 
 service cloud.firestore {
@@ -49,37 +52,38 @@ service cloud.firestore {
       return added(d) ? places().m.get(d, '') : {'kt-k': 'taif', 'kt-s': 'taif', 'kt-a': 'taif', 'km-k': 'makkah', 'km-s': 'makkah', 'km-a': 'makkah',
               'kj-k': 'jeddah', 'kj-s': 'jeddah', 'kj-a': 'jeddah', 'qaf': 'qaf', 'qaf-a': 'qaf', 'qaf-w': 'qaf', 'ck': 'ck', 'wh': 'wh'}.get(d, '');
     }
-    function kitchen(d) { return d in ['kt-k', 'km-k', 'kj-k', 'ck']; }
     function salesDept(d) { return d in ['kt-s', 'km-s', 'kj-s', 'qaf'] || (added(d) && d in places().sales); }
     function myBranch() { return profile().get('branch', ''); }
     function myDept() { return profile().get('dept', ''); }
-    function branchRole(d) { return role() in ['brmgr', 'brhead', 'brsup'] && myBranch() != '' && myBranch() == branchOf(d); }
+    // The branches and departments someone works in: the main one, and any others the main user added in Team.
+    function inBranch(b) { return b != '' && (myBranch() == b || b in profile().get('branches', [])); }
+    function hasDept(d) { return d != '' && (myDept() == d || d in profile().get('depts', [])); }
+    function branchRole(d) { return role() in ['brmgr', 'brhead', 'brsup'] && inBranch(branchOf(d)); }
 
     // Waiters, runners, baristas, chefs and workers: notes and their own meals, nothing else unless allowed in Team.
     function crew() { return role() in ['waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker']; }
     // The branch manager and officer: notes of the branch's staff ("br") and its maintenance requests.
-    function leads(d) { return role() in ['brmgr', 'brhead'] && myBranch() != '' && myBranch() == branchOf(d); }
+    function leads(d) { return role() in ['brmgr', 'brhead'] && inBranch(branchOf(d)); }
     function leadItem(d, x) { return leads(d) && (x.get('br', false) == true || x.get('kind', '') == 'equipment'); }
 
     // Where a person sends notes and end-of-day reports.
     function sendsTo(d) {
       return isMgmt() || branchRole(d)
-        || ((role() in ['cashier', 'captain'] || crew()) && myDept() == d)
+        || ((role() in ['cashier', 'captain', 'headchef', 'execchef'] || crew()) && hasDept(d))
         // the warehouse officer: the warehouse chosen in Team
-        || (role() == 'whead' && d == (myDept() == '' ? 'wh' : myDept()) && d != 'ck' && stockDept(d))
-        || (role() in ['head', 'headchef', 'supervisor'] && myDept() == d)
-        || (role() == 'execchef' && kitchen(d));
+        || (role() == 'whead' && (myDept() == '' ? d == 'wh' : hasDept(d)) && d != 'ck' && stockDept(d))
+        || (role() in ['head', 'supervisor'] && myDept() == d);
     }
     // Day closings: the cashier, the branch manager, officer and supervisor.
     function closesFor(d) {
-      return salesDept(d) && (isOwner() || branchRole(d) || (role() == 'cashier' && myDept() == d)
+      return salesDept(d) && (isOwner() || branchRole(d) || (role() == 'cashier' && hasDept(d))
         // an order captain, waiter or barista only when the main user allows it in Team (users/<uid>.cls)
-        || ((role() == 'captain' || crew()) && myDept() == d && profile().get('cls', false) == true)
+        || ((role() == 'captain' || crew()) && hasDept(d) && profile().get('cls', false) == true)
         || (role() in ['head', 'supervisor'] && myDept() == d));
     }
     function buysFor(d) { return isOwner() || isProcurement() || (sendsTo(d) && !crew() && !(role() in ['ceo', 'opsmgr', 'captain'])); }
-    // Penalties: HR and the main user, and managers the main user allows in Team (users/<uid>.pen).
-    function penFor(d) { return isOwner() || isHR() || (sendsTo(d) && !crew() && !(role() in ['cashier', 'captain']) && profile().get('pen', false) == true); }
+    // Penalties: HR, the main user, the CEO, the operations manager and branch managers; others when allowed in Team (users/<uid>.pen).
+    function penFor(d) { return isOwner() || isHR() || (role() in ['ceo', 'opsmgr', 'brmgr'] && sendsTo(d)) || (sendsTo(d) && !crew() && !(role() in ['cashier', 'captain']) && profile().get('pen', false) == true); }
     // Staff meals and drinks: the branch manager, officer and supervisor log anyone's; the others only their own.
     function drinksTeam(d) { return branchRole(d) || (role() in ['head', 'supervisor'] && myDept() == d); }
     // The accountant, HR, procurement and maintenance write notes about any department, and read only what they wrote.
@@ -87,6 +91,8 @@ service cloud.firestore {
     function officeRole() { return role() in ['accountant', 'hr', 'procurement', 'maint']; }
     // The maintenance officer, or anyone given that job as well in Team (users/<uid>.mnt).
     function isMaint() { return role() == 'maint' || (hasProfile() && !(role() in ['pending', 'off']) && profile().get('mnt', false) == true); }
+    // A maintenance officer can be given some branches only; without any, every branch.
+    function maintFor(d) { return isMaint() && (role() != 'maint' || profile().get('branches', []).size() == 0 || inBranch(branchOf(d))); }
     // Returns to the supplier, waste and expiry: the warehouse and the main kitchen.
     function stockDept(d) { return d in ['ck', 'wh', 'qaf-w'] || (added(d) && d in places().stock); }
     // Takes cash to the bank.
@@ -95,9 +101,14 @@ service cloud.firestore {
     function sees(d) {
       return hasProfile() && !(role() in ['pending', 'off']) && profile().get('see', []) is list && d in profile().get('see', []);
     }
+    // A chef's kitchens and what the main user opened to them: notes ("seeN") apart from closings and bills ("seeF").
+    function listed(k, d) { return hasProfile() && !(role() in ['pending', 'off']) && d in profile().get(k, []); }
+    function seesNotes(d) { return sees(d) || listed('seeN', d); }
+    function seesMoney(d) { return sees(d) || listed('seeF', d); }
+    function chefOf(d) { return role() in ['headchef', 'execchef'] && hasDept(d); }
     // Reads every item of this kind in this department (so may ask its sender, forward it and star it).
     function readsAll(c, d) {
-      return isMgmt() || (sees(d) && c in ['notes', 'money', 'buys', 'stock'])
+      return isMgmt() || (c == 'notes' && seesNotes(d)) || (c in ['money', 'buys', 'stock'] && seesMoney(d)) || (c == 'stock' && chefOf(d))
         || (isAccountant() && c in ['money', 'buys', 'stock', 'deps']) || (isProcurement() && c in ['buys', 'stock']) || (isHR() && c == 'staff');
     }
     // Someone whose access is on. A person who is turned off loses everything, also what they sent themselves.
@@ -227,7 +238,7 @@ service cloud.firestore {
 
     // Names and jobs only (no email or phone), to choose who else sees a note: your own branch and the office.
     match /dir/{b} {
-      allow read: if isMgmt() || (active() && (b == 'office' || myBranch() == b));
+      allow read: if isMgmt() || (active() && (b == 'office' || inBranch(b)));
       allow write: if isOwner();
     }
     // How many saved notes people have not sent for more than 3 days: the number, never the content. Written by the scheduled job.
@@ -251,14 +262,14 @@ service cloud.firestore {
         && (request.resource.data.how in ['save', 'photo'] || request.resource.data.c in ['report', 'fin', 'hand']
           || (request.resource.data.c != 'staff' && request.resource.data.c != 'file'
               && (readsAll(request.resource.data.c, request.resource.data.d) || taken() == request.auth.uid
-                || (isMaint() && request.resource.data.c == 'notes'))));
+                || (maintFor(request.resource.data.d) && request.resource.data.c == 'notes'))));
       allow update, delete: if false;
     }
     // Notes, quick notes and end-of-day reports, one folder per department.
     match /depts/{dept}/notes/{id} {
       // The sender may choose one more person to show it to ("to").
-      allow read: if isMgmt() || sees(dept) || own()
-        || (isMaint() && resource.data.kind == 'equipment')
+      allow read: if isMgmt() || seesNotes(dept) || own()
+        || (maintFor(dept) && resource.data.kind == 'equipment')
         || (leads(dept) && resource.data.br == true) || (leads(dept) && resource.data.kind == 'equipment')
         || (active() && request.auth.uid in resource.data.to);
       allow create: if ((sendsTo(dept) && (!crew() || (request.resource.data.t in ['inc', 'quick'] && request.resource.data.br == true))) || (officeRole() && request.resource.data.t in ['inc', 'quick']))
@@ -277,13 +288,13 @@ service cloud.firestore {
         || (author() && (addNote() || talkAdd()))
         // Management marks a note or a report as reviewed, never their own.
         || (isMgmt() && !author() && resource.data.t in ['inc', 'rep'] && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
-        || ((isMgmt() || sees(dept)) && (talkAdd() || starSet() || onlyChanged(['reply', 'replyAt', 'replyBy'])))
+        || ((isMgmt() || seesNotes(dept)) && (talkAdd() || starSet() || onlyChanged(['reply', 'replyAt', 'replyBy'])))
         || (forwardedTo('notes', id) && talkAdd())
         // The branch manager and officer ask about a staff note, or send it up to management.
         || (leadItem(dept, resource.data) && (talkAdd() || seenAdd()
             || (resource.data.get('lv', '') == 'br' && request.resource.data.lv == '' && onlyChanged(['lv', 'upBy', 'upAt']))))
         // Maintenance and management move a request along; its sender sends it back when it is not solved.
-        || ((isMaint() || isMgmt()) && repairStep(['mst', 'mdue', 'mcost', 'mbill', 'mAt', 'mlog'])
+        || ((maintFor(dept) || isMgmt()) && repairStep(['mst', 'mdue', 'mcost', 'mbill', 'mAt', 'mlog'])
             && request.resource.data.mst in ['doing', 'parts', 'fixed'])
         || (author() && resource.data.get('mst', '') == 'fixed' && repairStep(['mst', 'mAt', 'mlog']) && request.resource.data.mst == 'doing')
         || ((isMgmt() || (active() && request.auth.uid in resource.data.get('to', []))) && seenAdd());
@@ -294,15 +305,15 @@ service cloud.firestore {
     // Photos and voice notes attached to notes (stored small, inside the database).
     match /depts/{dept}/photos/{id} {
       // "m": attached to a maintenance request; "to": the person the sender chose.
-      allow read: if isMgmt() || sees(dept) || own()
-        || (isMaint() && resource.data.get('m', false) == true)
+      allow read: if isMgmt() || seesNotes(dept) || own()
+        || (maintFor(dept) && resource.data.get('m', false) == true)
         || (leads(dept) && (resource.data.get('b', false) == true || resource.data.get('m', false) == true)) || (active() && request.auth.uid in resource.data.get('to', []));
       allow create: if (sendsTo(dept) || closesFor(dept) || officeRole()) && mine() && smallFile();
       allow delete: if isOwner();
     }
     match /depts/{dept}/voice/{id} {
-      allow read: if isMgmt() || sees(dept) || own()
-        || (isMaint() && resource.data.get('m', false) == true)
+      allow read: if isMgmt() || seesNotes(dept) || own()
+        || (maintFor(dept) && resource.data.get('m', false) == true)
         || (leads(dept) && (resource.data.get('b', false) == true || resource.data.get('m', false) == true)) || (active() && request.auth.uid in resource.data.get('to', []));
       allow create: if (sendsTo(dept) || officeRole()) && mine() && smallFile();
       allow delete: if isOwner();
@@ -313,7 +324,7 @@ service cloud.firestore {
     match /depts/{dept}/money/{id} {
       // Branch staff allowed to read reports: 15 days. Whoever sent it, and the cashier it was sent for: 3 days
       // (a branch manager 15), and again for 3 days when management asks about it.
-      allow read: if isMgmt() || isAccountant() || (sees(dept) && resource.data.h15 == false)
+      allow read: if isMgmt() || isAccountant() || (seesMoney(dept) && resource.data.h15 == false)
         || (own() && (resource.data.h3 == false || (role() == 'brmgr' && resource.data.h15 == false)
             || resource.data.talkAt > request.time.toMillis() - 259200000))
         || (active() && resource.data.cashierUid == request.auth.uid && resource.data.h3 == false);
@@ -338,7 +349,7 @@ service cloud.firestore {
     }
     // Photos and PDFs attached to closings (Foodics reports, card machine slips).
     match /depts/{dept}/mfiles/{id} {
-      allow read: if isMgmt() || isAccountant() || (sees(dept) && newerThan(15.5))
+      allow read: if isMgmt() || isAccountant() || (seesMoney(dept) && newerThan(15.5))
         || (own() && (newerThan(3.5) || (role() == 'brmgr' && newerThan(15.5))));
       allow create: if closesFor(dept) && mine() && smallFile();
       allow delete: if isOwner();
@@ -346,7 +357,7 @@ service cloud.firestore {
 
     // Purchases and bills. The accountant (or management) checks them, never their own.
     match /depts/{dept}/buys/{id} {
-      allow read: if isMgmt() || isAccountant() || isProcurement() || own() || (sees(dept) && resource.data.h15 == false);
+      allow read: if isMgmt() || isAccountant() || isProcurement() || own() || (seesMoney(dept) && resource.data.h15 == false);
       allow create: if buysFor(dept) && mine() && request.resource.data.dept == dept
         && request.resource.data.t == 'buy' && request.resource.data.get('chk', false) == false && request.resource.data.get('h15', false) == false;
       allow update: if isOwner()
@@ -358,7 +369,7 @@ service cloud.firestore {
       allow delete: if isOwner();
     }
     match /depts/{dept}/bfiles/{id} {
-      allow read: if isMgmt() || isAccountant() || isProcurement() || own() || (sees(dept) && newerThan(15.5));
+      allow read: if isMgmt() || isAccountant() || isProcurement() || own() || (seesMoney(dept) && newerThan(15.5));
       allow create: if buysFor(dept) && mine() && smallFile();
       allow delete: if isOwner();
     }
@@ -415,8 +426,10 @@ service cloud.firestore {
       // Kenzo and Qaf are separate: only management, the accountant, HR, procurement and the main warehouse work for both.
       function isQaf(b) { return b == 'qaf' || (b.matches('x[a-z0-9]+') && b in places().get('qafB', [])); }
       function branchOfUser(u) { return u.get('branch', '') != '' ? u.branch : branchOf(u.get('dept', '')); }
+      // "brands" is kept by the main user's app for someone who works in branches of both.
       function sameBrand(u) {
-        return u.role in ['owner', 'ceo', 'opsmgr', 'accountant', 'hr', 'procurement']
+        return (isQaf(branchOf(dept)) ? 'QAF' : 'KENZO') in u.get('brands', [])
+          || u.role in ['owner', 'ceo', 'opsmgr', 'accountant', 'hr', 'procurement']
           || (u.role == 'whead' && branchOfUser(u) in ['', 'wh'])
           || (branchOfUser(u) != '' && isQaf(branchOfUser(u)) == isQaf(branchOf(dept)));
       }
@@ -459,7 +472,7 @@ service cloud.firestore {
     match /depts/{dept}/tfiles/{id} {
       function itemOf(d, c, i) { return get(/databases/$(database)/documents/depts/$(d)/$(c)/$(i)).data; }
       function itemBy(d, c, i) { return itemOf(d, c, i).uid == request.auth.uid; }
-      function repairOf(d, c, i) { return c == 'notes' && ((isMaint() && itemOf(d, c, i).get('kind', '') == 'equipment') || leadItem(d, itemOf(d, c, i))); }
+      function repairOf(d, c, i) { return c == 'notes' && ((maintFor(d) && itemOf(d, c, i).get('kind', '') == 'equipment') || leadItem(d, itemOf(d, c, i))); }
       allow read: if own() || (active() && (readsAll(resource.data.c, dept) || itemBy(dept, resource.data.c, resource.data.ref)
         || repairOf(dept, resource.data.c, resource.data.ref)));
       allow create: if active() && mine() && smallFile()
@@ -493,7 +506,7 @@ service cloud.firestore {
     match /depts/{dept}/drinks/{id} {
       allow read: if isMgmt() || isAccountant() || isHR() || drinksTeam(dept) || (active() && resource.data.empUid == request.auth.uid);
       allow create: if mine() && request.resource.data.dept == dept && (isOwner() || drinksTeam(dept)
-        || ((crew() || role() in ['cashier', 'captain']) && myDept() == dept && request.resource.data.empUid == request.auth.uid
+        || ((crew() || role() in ['cashier', 'captain', 'headchef', 'execchef']) && hasDept(dept) && request.resource.data.empUid == request.auth.uid
             && request.resource.data.emp == profile().get('name', '') && request.resource.data.date in [ksaDay(0), ksaDay(1)]));
       allow delete: if isOwner() || author();
     }
@@ -530,12 +543,13 @@ service cloud.firestore {
     match /tasks/{id} {
       function target() { return get(/databases/$(database)/documents/users/$(request.resource.data.to)).data; }
       function staffBelow(r) {
-        return r in ['cashier', 'captain', 'waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker', 'brsup']
+        return r in ['cashier', 'captain', 'waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker', 'headchef', 'brsup']
           || (role() == 'brmgr' && r == 'brhead');
       }
       function mayGive() {
         return (isMgmt() && !(target().role in ['owner', 'ceo', 'opsmgr', 'pending', 'off']))
-          || (role() in ['brmgr', 'brhead'] && myBranch() != '' && target().get('branch', '') == myBranch() && staffBelow(target().role));
+          || (role() in ['brmgr', 'brhead'] && staffBelow(target().role)
+              && (inBranch(target().get('branch', '')) || (myBranch() != '' && target().get('branches', []).hasAny([myBranch()].concat(profile().get('branches', []))))));
       }
       allow read: if isMgmt() || (active() && (resource.data.to == request.auth.uid || resource.data.by == request.auth.uid));
       allow create: if active() && request.resource.data.by == request.auth.uid && request.resource.data.to is string

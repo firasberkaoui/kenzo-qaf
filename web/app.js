@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='26',box=document.getElementById('v-loading');
+  const V='27',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -161,16 +161,19 @@ const OPS=[['wait','قائمة الانتظار','Waiting list'],['waitmin','م�
 const OPS_ID={wait:'r_wait',waitmin:'r_waitmin',peak:'r_peak',cancel:'r_cancel',ret:'r_return',errors:'r_errors',delays:'r_delays',compl:'r_compl',praise:'r_praise',l86:'r_86',maint:'r_maint',acc:'r_acc',lost:'r_lost'};
 const OPS_NUM=new Set(['wait','waitmin','cancel','ret','errors','delays','compl','praise']);
 const ROLES=[['pending','بانتظار الموافقة','Waiting'],['ceo','المدير التنفيذي','CEO'],['opsmgr','مدير التشغيل','Operations manager'],
-  ['brmgr','مدير الفرع','Branch manager'],['brhead','مسؤول الفرع','Branch officer'],['brsup','مشرف الفرع','Branch supervisor'],
+  ['brmgr','مدير الفرع','Branch manager'],['brhead','مسؤول الفرع','Branch officer'],['brsup','مشرف الفرع','Branch supervisor'],['headchef','هيد شيف','Head chef'],['execchef','الشيف العمومي','Executive chef'],
   ['cashier','كاشير','Cashier'],['captain','كابتن أوردر','Order captain'],['waiter','ويتر','Waiter'],['runner','رانر','Runner'],['hbarista','هيد باريستا','Head barista'],['barista','باريستا','Barista'],['chef','شيف','Chef'],['worker','عامل','Worker'],['accountant','المحاسب','Accountant'],
   ['whead','مسؤول المستودع','Warehouse officer'],['procurement','مسؤول المشتريات','Procurement officer'],['maint','مسؤول الصيانة','Maintenance officer'],['hr','الموارد البشرية','HR'],['off','موقوف','Access off']];
 /* roles tied to a branch; cashiers and order captains work in its sales department */
 const BR_ROLES=['brmgr','brhead','brsup'],CREW_ROLES=['waiter','runner','hbarista','barista','chef','worker'],STAFF_ROLES=['cashier','captain',...CREW_ROLES];
 /* jobs that belong to one branch */
-const needBr=r=>BR_ROLES.includes(r)||STAFF_ROLES.includes(r)||r==='whead';
+const CHEFS=['headchef','execchef'];
+const needBr=r=>BR_ROLES.includes(r)||STAFF_ROLES.includes(r)||['whead','headchef'].includes(r);
+/* jobs that can be limited to some branches; without any, all of them */
+const optBr=r=>['maint','execchef'].includes(r);
 /* roles of the earlier version, tied to one department: they keep working until the main user picks a new role */
-const LEGACY_ROLES=['execchef','headchef','supervisor','head'];
-const ACTIVE_ROLES=['owner','ceo','opsmgr',...BR_ROLES,...STAFF_ROLES,'accountant','whead','procurement','maint','hr',...LEGACY_ROLES];
+const LEGACY_ROLES=['supervisor','head'];
+const ACTIVE_ROLES=['owner','ceo','opsmgr',...BR_ROLES,...CHEFS,...STAFF_ROLES,'accountant','whead','procurement','maint','hr',...LEGACY_ROLES];
 const UNITS=['kg','g','portions','pcs','L'];
 const CHOOSE='— اختر · Choose —';
 
@@ -218,6 +221,9 @@ let editing=null;
 const isMgmt=()=>role==='owner'||role==='ceo'||role==='opsmgr';
 const myDept=()=>me&&me.dept||'';
 const myBranch=()=>role==='whead'?(me&&me.branch)||'wh':(me&&me.branch)||(myDept()?deptOf(myDept()).b:'');
+/* the main branch first, then any others the main user added */
+const myBranches=()=>me?userBranches(Object.assign({},me,{role})):[];
+const myDepts=()=>uniq([myDept(),...((me&&me.depts)||[])]).filter(d=>ALL_DEPTS.includes(d));
 /* ---------- who sends and who reads what (the database rules say the same) ----------
    Notes and reports are private: the person who sent them, the CEO, the operations manager and the main user.
    The accountant also reads closings and bills, HR penalties, procurement bills. Anyone else only with the
@@ -231,6 +237,24 @@ const salesDeptsOf=b=>DEPTS.filter(d=>d.b===b&&d.sales&&!(d.off&&!(BRANCHES.find
 /* the department someone works in: a chef in the branch's kitchen, the others where the guests are */
 const crewDept=(r,b)=>{const l=DEPTS.filter(d=>d.b===b&&d.cat!=='housing'&&!d.off),k=l.find(d=>d.cat==='kitchen'),s=l.find(d=>d.sales);return ((r==='chef'?k||s:s||l[0])||{}).id||''};
 const isCrew=()=>CREW_ROLES.includes(role);
+const kitchensOf=b=>DEPTS.filter(d=>d.b===b&&d.cat==='kitchen'&&!d.off).map(d=>d.id);
+const brandIs=b=>(BRANCHES.find(x=>x.id===b)||{}).brand||'';
+/* every branch of a person. For maintenance and the executive chef an empty list means all */
+function userBranches(u){const l=(u.branches||[]).filter(b=>BRANCHES.some(x=>x.id===b));
+  return optBr(u.role)?l:uniq([u.branch||(u.dept?deptOf(u.dept).b:'')||(u.role==='whead'?'wh':''),...l]).filter(Boolean)}
+/* what follows from the job and the branches: the departments someone works in, and what a chef reads.
+   Written in the person's record by the main user's app, because the database rules read it there */
+function derive(u){
+  const bs=userBranches(u),r=u.role,open=b=>!(BRANCHES.find(x=>x.id===b)||{}).off;
+  let depts=CREW_ROLES.includes(r)?bs.map(b=>crewDept(r,b)):STAFF_ROLES.includes(r)?bs.map(b=>salesDeptsOf(b)[0]):r==='whead'?bs.map(whOf):[];
+  const area=r==='execchef'?(bs.length?bs:BRANCHES.filter(b=>b.brand!=='QAF'&&open(b.id)).map(b=>b.id)):bs;
+  if(CHEFS.includes(r))depts=area.flatMap(kitchensOf);
+  depts=uniq(depts.filter(Boolean));
+  const all=area.flatMap(brDepts),brands=uniq(bs.map(brandIs).filter(Boolean));
+  return {dept:STAFF_ROLES.includes(r)||r==='whead'||r==='headchef'?depts[0]||'':'',depts:CHEFS.includes(r)||depts.length>1?depts:[],
+    branches:optBr(r)||bs.length>1?bs:[],brands:brands.length>1?brands:[],
+    seeN:CHEFS.includes(r)?uniq([...depts,...(r==='execchef'&&u.xn===true?all:[])]):[],seeF:r==='execchef'&&u.xf===true?all:[]};
+}
 /* extra permissions the main user gives in Team, whatever the job */
 const can=k=>!!me&&me[k]===true&&ACTIVE_ROLES.includes(role);
 /* who may take something out of the app: management everything, the accountant the money, HR the penalties;
@@ -238,32 +262,36 @@ const can=k=>!!me&&me[k]===true&&ACTIVE_ROLES.includes(role);
 const canDown=c=>isMgmt()||(c==='staff'?role==='hr':can('dl')||(role==='accountant'&&['money','buys','stock','deps','hand','fin','drinks'].includes(c))||(role==='hr'&&c==='drinks'));
 const anyDown=()=>isMgmt()||can('dl')||['accountant','hr'].includes(role);
 const isMaintP=()=>role==='maint'||can('mnt');
+const maintDepts=()=>role==='maint'&&myBranches().length?myBranches().flatMap(brDepts):ALL_DEPTS;
 /* the branch manager and officer: notes of the branch's staff, and its maintenance requests */
-const leadBranch=()=>['brmgr','brhead'].includes(role)?brDepts(myBranch()):[];
+const leadBranch=()=>['brmgr','brhead'].includes(role)?myBranches().flatMap(brDepts):[];
 /* where this person writes notes */
 function sendDepts(){
   if(isMgmt())return ALL_DEPTS;
-  if(BR_ROLES.includes(role))return brDepts(myBranch());
-  if(CREW_ROLES.includes(role))return myDept()?[myDept()]:[];
-  if(STAFF_ROLES.includes(role))return myDept()&&deptOf(myDept()).sales?[myDept()]:salesDeptsOf(myBranch()).slice(0,1);
-  if(role==='whead')return [myDept()||'wh'];
-  if(role==='execchef')return DEPTS.filter(d=>d.cat==='kitchen').map(d=>d.id);
-  if(['head','headchef','supervisor'].includes(role)&&myDept())return [myDept()];
+  if(BR_ROLES.includes(role))return myBranches().flatMap(brDepts);
+  if(CREW_ROLES.includes(role)||CHEFS.includes(role))return myDepts();
+  if(STAFF_ROLES.includes(role)){const l=myDepts().filter(d=>deptOf(d).sales);return l.length?l:salesDeptsOf(myBranch()).slice(0,1)}
+  if(role==='whead')return myDepts().length?myDepts():['wh'];
+  if(['head','supervisor'].includes(role)&&myDept())return [myDept()];
   return [];
 }
 /* the accountant, HR, procurement and maintenance write notes about any department, and read only their own (maintenance also the maintenance requests) */
 const OFFICE_ROLES=['accountant','hr','procurement','maint'];
-const leadDepts=sendDepts,noteDepts=()=>OFFICE_ROLES.includes(role)?ALL_DEPTS:sendDepts();
+const leadDepts=sendDepts,noteDepts=()=>role==='maint'?maintDepts():OFFICE_ROLES.includes(role)?ALL_DEPTS:sendDepts();
 const extraSee=()=>isMgmt()||!me||!Array.isArray(me.see)?[]:me.see.filter(d=>ALL_DEPTS.includes(d));
+/* a chef reads notes apart from closings and bills */
+const listSee=k=>isMgmt()||!me||!Array.isArray(me[k])?[]:me[k].filter(d=>ALL_DEPTS.includes(d));
+const noteSee=()=>uniq([...extraSee(),...listSee('seeN')]),moneySee=()=>uniq([...extraSee(),...listSee('seeF')]);
+const readsNotes=()=>isMgmt()||noteSee().length>0,readsMoney=()=>isMgmt()||moneySee().some(d=>deptOf(d).sales);
 const DRINK_DEPTS=DEPTS.filter(d=>d.cat!=='housing').map(d=>d.id);
-const cashSendDepts=()=>role==='owner'?SALES_DEPTS:BR_ROLES.includes(role)?salesDeptsOf(myBranch()):role==='cashier'||((role==='captain'||isCrew())&&can('cls'))?sendDepts().filter(d=>deptOf(d).sales):['head','supervisor'].includes(role)&&deptOf(myDept()).sales?[myDept()]:[];
+const cashSendDepts=()=>role==='owner'?SALES_DEPTS:BR_ROLES.includes(role)?myBranches().flatMap(salesDeptsOf):role==='cashier'||((role==='captain'||isCrew())&&can('cls'))?sendDepts().filter(d=>deptOf(d).sales):['head','supervisor'].includes(role)&&deptOf(myDept()).sales?[myDept()]:[];
 const buySendDepts=()=>role==='procurement'||role==='owner'?ALL_DEPTS:isCrew()||['ceo','opsmgr','accountant','hr','captain'].includes(role)?[]:sendDepts();
-/* penalties: HR and the main user, and whoever is allowed in Team */
-const PEN_ROLES=['ceo','opsmgr',...BR_ROLES,'whead',...LEGACY_ROLES];
-const penSendDepts=()=>role==='hr'||role==='owner'?ALL_DEPTS:can('pen')&&PEN_ROLES.includes(role)?sendDepts():[];
+/* penalties: HR, the main user, the CEO, the operations manager and branch managers; the others when allowed in Team */
+const PEN_AUTO=['ceo','opsmgr','brmgr'],PEN_ROLES=['brhead','brsup','whead',...CHEFS,...LEGACY_ROLES];
+const penSendDepts=()=>role==='hr'||role==='owner'?ALL_DEPTS:PEN_AUTO.includes(role)?sendDepts():can('pen')&&PEN_ROLES.includes(role)?sendDepts():[];
 /* staff log their own; the branch manager, officer and supervisor log anyone's */
 const drinkTeam=()=>role==='owner'||BR_ROLES.includes(role)||['head','supervisor'].includes(role);
-const drinkSendDepts=()=>drinkTeam()||STAFF_ROLES.includes(role)?DRINK_DEPTS.filter(d=>sendDepts().includes(d)):[];
+const drinkSendDepts=()=>drinkTeam()||STAFF_ROLES.includes(role)||CHEFS.includes(role)?DRINK_DEPTS.filter(d=>sendDepts().includes(d)):[];
 /* the warehouse and the main kitchen: purchases, returns to the supplier, waste and expiry; no sales */
 /* a branch without sales (a warehouse, the main kitchen) is followed by its bills, returns and waste */
 const isStock=b=>BRANCHES.some(x=>x.id===b)&&!DEPTS.some(d=>d.b===b&&d.sales);
@@ -275,15 +303,15 @@ const depSendDepts=()=>role==='owner'||(me&&me.dep===true&&ACTIVE_ROLES.includes
 /* cash handed over: whoever sends closings gives it, whoever may deposit receives it */
 const handSendDepts=()=>cashSendDepts();
 /* end-of-day reports: departments without a cashier (sales departments send the closing) */
-const repDepts=()=>openDepts(isCrew()||['ceo','opsmgr','cashier','captain'].includes(role)?[]:sendDepts().filter(d=>!deptOf(d).sales));
+const repDepts=()=>openDepts(isCrew()||['ceo','opsmgr','cashier','captain','execchef'].includes(role)?[]:sendDepts().filter(d=>!deptOf(d).sales));
 /* departments where this person reads everything of a kind */
 function fullDepts(c){
-  const see=extraSee();
-  if(c==='notes')return isMgmt()?ALL_DEPTS:see;
+  const see=moneySee();
+  if(c==='notes')return isMgmt()?ALL_DEPTS:noteSee();
   if(c==='money')return isMgmt()||role==='accountant'?SALES_DEPTS:see.filter(d=>deptOf(d).sales);
   if(c==='buys')return isMgmt()||['accountant','procurement'].includes(role)?ALL_DEPTS:see;
   if(c==='staff')return isMgmt()||role==='hr'?ALL_DEPTS:[];
-  if(c==='stock')return isMgmt()||['accountant','procurement'].includes(role)?STOCK_DEPTS:see.filter(d=>STOCK_DEPTS.includes(d));
+  if(c==='stock')return isMgmt()||['accountant','procurement'].includes(role)?STOCK_DEPTS:STOCK_DEPTS.filter(d=>see.includes(d)||(CHEFS.includes(role)&&myDepts().includes(d)));
   if(c==='deps')return isMgmt()||role==='accountant'?SALES_DEPTS:[];
   if(c==='hand')return isMgmt()||role==='accountant'?SALES_DEPTS:[];
   if(c==='drinks')return isMgmt()||['accountant','hr'].includes(role)?DRINK_DEPTS:drinkTeam()?DRINK_DEPTS.filter(d=>sendDepts().includes(d)):[];
@@ -354,7 +382,8 @@ async function startViewAs(){
   const w=viewWant();if(!w)return false;
   let u=null;
   if(w.uid){try{const s=await DB.doc('users/'+w.uid).get();if(s.exists)u=s.data()}catch(err){}}
-  else if(w.role&&ACTIVE_ROLES.includes(w.role)&&w.role!=='owner')u={name:ROLE_L[w.role]?L(...ROLE_L[w.role]):w.role,role:w.role,branch:w.branch||'',dept:CREW_ROLES.includes(w.role)?crewDept(w.role,w.branch):STAFF_ROLES.includes(w.role)?salesDeptsOf(w.branch)[0]||'':w.role==='whead'?whOf(w.branch||'wh'):'',see:[],dep:false};
+  else if(w.role&&ACTIVE_ROLES.includes(w.role)&&w.role!=='owner')u={name:ROLE_L[w.role]?L(...ROLE_L[w.role]):w.role,role:w.role,branch:w.branch||'',dept:'',see:[],dep:false};
+  if(u&&!w.uid)Object.assign(u,derive(u));
   if(!u||u.role==='owner'||!ACTIVE_ROLES.includes(u.role)){try{sessionStorage.removeItem(VIEW_KEY)}catch(err){}note('لا يمكن مشاهدة هذا الحساب · This account cannot be viewed');return false}
   if(userUnsub){userUnsub();userUnsub=null}
   fs=readOnlyDb(DB);viewAs={uid:w.uid||'',real:fbUser};
@@ -364,7 +393,7 @@ async function startViewAs(){
   $('viewBar').hidden=false;drawViewBar();
   return true;
 }
-function drawViewBar(){if(!viewAs)return;$('viewHow').textContent=L('للمشاهدة فقط، الإرسال متوقف','Viewing only, sending is off');$('viewWho').textContent=L('تشاهد التطبيق مثل: ','Viewing the app as: ')+myName()+(ROLE_L[me.role]&&L(...ROLE_L[me.role])!==myName()?' — '+L(...ROLE_L[me.role]):'')+(myBranch()&&!['whead'].includes(me.role)?' · '+brL(myBranch()):'')}
+function drawViewBar(){if(!viewAs)return;$('viewHow').textContent=L('للمشاهدة فقط، الإرسال متوقف','Viewing only, sending is off');$('viewWho').textContent=L('تشاهد التطبيق مثل: ','Viewing the app as: ')+myName()+(ROLE_L[me.role]&&L(...ROLE_L[me.role])!==myName()?' — '+L(...ROLE_L[me.role]):'')+(myBranches().length&&!['whead'].includes(me.role)?' · '+myBranches().map(brL).join(L('، ',', ')):'')}
 /* forms are stopped before they do anything */
 document.addEventListener('submit',e=>{if(!viewAs)return;e.preventDefault();e.stopImmediatePropagation();note(PREVIEW_MSG);scrollTo({top:0})},true);
 
@@ -673,7 +702,7 @@ const DRINK_NAMES=['لاتيه · Latte','أمريكانو · Americano','كاب
 const ROLE_L={owner:['المستخدم الرئيسي','Main user'],ceo:['المدير التنفيذي','CEO'],opsmgr:['مدير التشغيل','Operations manager'],brmgr:['مدير الفرع','Branch manager'],
   brhead:['مسؤول الفرع','Branch officer'],brsup:['مشرف الفرع','Branch supervisor'],cashier:['كاشير','Cashier'],captain:['كابتن أوردر','Order captain'],waiter:['ويتر','Waiter'],runner:['رانر','Runner'],hbarista:['هيد باريستا','Head barista'],barista:['باريستا','Barista'],chef:['شيف','Chef'],worker:['عامل','Worker'],
   accountant:['المحاسب','Accountant'],whead:['مسؤول المستودع','Warehouse officer'],procurement:['مسؤول المشتريات','Procurement officer'],hr:['الموارد البشرية','HR'],
-  execchef:['الشيف التنفيذي (قديم)','Executive chef (old)'],headchef:['رئيس الطهاة (قديم)','Head chef (old)'],supervisor:['المشرف (قديم)','Supervisor (old)'],head:['رئيس قسم (قديم)','Head of department (old)'],
+  execchef:['الشيف العمومي','Executive chef'],headchef:['هيد شيف','Head chef'],supervisor:['المشرف (قديم)','Supervisor (old)'],head:['رئيس قسم (قديم)','Head of department (old)'],
   pending:['بانتظار الموافقة','Waiting'],off:['موقوف','Access off']};
 const isAcc=()=>role==='accountant',isHR=()=>role==='hr';
 const fmtDay=ms=>ms?ksaDay(ms)+' '+fmtTime(ms):'';
@@ -733,14 +762,14 @@ $('langSeg').addEventListener('click',e=>{const b=e.target.closest('[data-lang]'
 const noteWriter=()=>noteDepts().length>0;
 const NAV=[
   {id:'home',ar:'الرئيسية',en:'Home',ok:()=>!isMgmt()&&sendDepts().length>0},
-  {id:'today',ar:'التقرير اليومي',en:'Daily report',ok:()=>isMgmt()||extraSee().length>0},
-  {id:'notes',ar:'الملاحظات والمشاكل',en:'Notes and problems',ok:()=>isMgmt()||extraSee().length>0},
+  {id:'today',ar:'التقرير اليومي',en:'Daily report',ok:()=>readsNotes()||readsMoney()},
+  {id:'notes',ar:'الملاحظات والمشاكل',en:'Notes and problems',ok:readsNotes},
   {id:'crew',ar:'ملاحظات الموظفين',en:'Staff notes',ok:()=>isMgmt()||leadBranch().length>0,b:'crew'},
   {id:'tasks',ar:'المهام',en:'Tasks',ok:()=>ACTIVE_ROLES.includes(role),b:'tk'},
   {id:'maint',ar:'طلبات الصيانة',en:'Maintenance requests',ok:()=>isMgmt()||isMaintP()||leadBranch().length>0,b:'mt'},
   {id:'search',hide:true,ar:'بحث',en:'Search',ok:()=>ACTIVE_ROLES.includes(role)},
-  {id:'star',ar:'المهم ★',en:'Important ★',ok:()=>isMgmt()||extraSee().length>0||['accountant','procurement','hr'].includes(role)},
-  {id:'finance',ar:'المالية',en:'Finance',ok:()=>isMgmt()||isAcc()||extraSee().some(d=>deptOf(d).sales),b:'chk'},
+  {id:'star',ar:'المهم ★',en:'Important ★',ok:()=>readsNotes()||['accountant','procurement','hr'].includes(role)},
+  {id:'finance',ar:'المالية',en:'Finance',ok:()=>isAcc()||readsMoney(),b:'chk'},
   {id:'buys',ar:'المشتريات والفواتير',en:'Purchases and bills',ok:()=>fullDepts('buys').length>0},
   {id:'drinks',ar:'مشروبات ووجبات الموظفين',en:'Staff drinks and meals',ok:()=>drinkDepts().length>0},
   {id:'penalties',ar:'الجزاءات والقرارات',en:'Penalties and decisions',ok:()=>isMgmt()||isHR()},
@@ -791,7 +820,7 @@ function buildNav(v){
 }
 function drawWho(){
   const r=ROLE_L[role],show=fbUser&&r&&!['pending','off'].includes(role);
-  const where=(BR_ROLES.includes(role)||STAFF_ROLES.includes(role))&&myBranch()?' — '+brL(myBranch()):LEGACY_ROLES.includes(role)&&myDept()?' — '+deptL(myDept()):'';
+  const where=(needBr(role)||optBr(role))&&role!=='whead'&&myBranches().length?' — '+myBranches().map(brL).join(L('، ',', ')):LEGACY_ROLES.includes(role)&&myDept()?' — '+deptL(myDept()):'';
   $('who').innerHTML=fbUser?`<b>${esc(myName())}</b>${show?esc(L(r[0],r[1])+where):''}`:'';
 }
 function updateBadges(){
@@ -873,14 +902,14 @@ function colSubs(c){
   const out=[...full.map(d=>[(lim?'h15:':'')+d,d,lim?'h15':'all']),...ownDepts(c).map(d=>c==='money'&&lim?['ow:'+d,d,role==='brmgr'?'o15':'o3']:['me:'+d,d,'me'])];
   if(c==='buys'&&lim)buySendDepts().filter(d=>full.includes(d)).forEach(d=>out.push(['me:'+d,d,'me']));
   /* a closing someone else sent in my name */
-  if(c==='money'&&lim&&salesDeptsOf(myBranch()).length)salesDeptsOf(myBranch()).forEach(d=>out.push(['cu:'+d,d,'cu']));
+  if(c==='money'&&lim&&myBranches().length)myBranches().flatMap(salesDeptsOf).forEach(d=>out.push(['cu:'+d,d,'cu']));
   /* my own meals and drinks, whoever logged them */
   if(c==='drinks'&&!full.length)drinkSendDepts().forEach(d=>out.push(['de:'+d,d,'de']));
   /* cash handed to me by name; and older handovers without a name */
   if(c==='hand'&&!isMgmt()&&role!=='accountant'&&depSendDepts().length)SALES_DEPTS.forEach(d=>out.push(['h1:'+d,d,'h1'],['h2:'+d,d,'h2'],['h0:'+d,d,'h0']));
   /* notes: maintenance reads every maintenance request; a sender keeps their open requests however old; and what someone chose to show them */
   if(c==='notes'&&!isMgmt()){
-    if(isMaintP())ALL_DEPTS.forEach(d=>out.push(['mt:'+d,d,'mt']));
+    if(isMaintP())maintDepts().forEach(d=>out.push(['mt:'+d,d,'mt']));
     else leadBranch().forEach(d=>out.push(['mt:'+d,d,'mt']));
     leadBranch().forEach(d=>out.push(['br:'+d,d,'br']));
     if(!isMaintP())noteDepts().forEach(d=>out.push(['mo:'+d,d,'mo']));
@@ -889,7 +918,7 @@ function colSubs(c){
   return out;
 }
 /* people of a branch are shown notes of their branch; office roles of any department */
-const toDepts=()=>OFFICE_ROLES.includes(role)||role==='whead'?ALL_DEPTS:brDepts(myBranch());
+const toDepts=()=>OFFICE_ROLES.includes(role)||['whead','execchef'].includes(role)?ALL_DEPTS:myBranches().flatMap(brDepts);
 const colDepts=c=>uniq(colSubs(c).map(x=>x[1]));
 const lastDays=(n,to)=>{const a=[];for(let i=0;i<=n;i++)a.push(addDays(to||bizDate(),-i));return a};
 /* only what I sent: two equality filters need no extra index in Firebase; if one is asked for anyway, read all I sent */
@@ -951,13 +980,13 @@ function subOldSent(){OLDSENT=[];if(cashSendDepts().length&&!isMgmt())dataSubs.p
 function subDrafts(){dataSubs.push(fs.collection(`users/${fbUser.uid}/drafts`).onSnapshot(META,s=>{DRAFTS=s.docs.map(x=>({id:x.id,...x.data()})).sort(sortInc);if(!s.metadata.fromCache)draftsReady=true;renderSoon()},fail))}
 /* names and jobs of colleagues a note can be shown to: the same branch, and the office */
 let DEPB={};
-function subDir(){DEPB={};if(isMgmt())return;const l=OFFICE_ROLES.includes(role)||role==='whead'?['office']:uniq(['office',myBranch()]).filter(Boolean);l.forEach(b=>dataSubs.push(fs.doc('dir/'+b).onSnapshot(s=>{DIR[b]=s.exists?s.data().list||[]:[];DEPB[b]=s.exists?s.data().dep||[]:[];DEPL=uniq(Object.values(DEPB).flat());drawTo()},()=>{})))}
-const DIR_OFFICE=['procurement','maint','whead'];
+function subDir(){DEPB={};if(isMgmt())return;const l=OFFICE_ROLES.includes(role)||['whead','execchef'].includes(role)?['office']:uniq(['office',...myBranches()]);l.forEach(b=>dataSubs.push(fs.doc('dir/'+b).onSnapshot(s=>{DIR[b]=s.exists?s.data().list||[]:[];DEPB[b]=s.exists?s.data().dep||[]:[];{const m=new Map();Object.values(DEPB).flat().forEach(p=>m.set(p.id,p));DEPL=[...m.values()]}drawTo()},()=>{})))}
+const DIR_OFFICE=['procurement','maint','whead','execchef'];
 function dirLists(us){
   const out={office:[]};BRANCHES.forEach(b=>{if(b.id!=='wh')out[b.id]=[]});
   Object.entries(us).sort((a,b)=>a[0]<b[0]?-1:1).forEach(([id,u])=>{const p={id,name:u.name||'',role:u.role};
     if(DIR_OFFICE.includes(u.role))out.office.push(p);
-    else if([...BR_ROLES,...STAFF_ROLES,...LEGACY_ROLES].includes(u.role)){const b=u.branch||(u.dept?deptOf(u.dept).b:'');if(out[b])out[b].push(p)}});
+    else if([...BR_ROLES,'headchef',...STAFF_ROLES,...LEGACY_ROLES].includes(u.role))userBranches(u).forEach(b=>{if(out[b])out[b].push(p)})});
   return out;
 }
 /* the main user's app keeps these lists right when the team changes (the scheduled job does too) */
@@ -988,7 +1017,7 @@ function seenHTML(x){
   if(!isMgmt()||itemCol(x)!=='notes')return '';
   const s=x.seen||{},nm=u=>(s[u]&&s[u].name)||(x.toNames||[])[(x.to||[]).indexOf(u)]||(users[u]&&users[u].name)||'—';
   /* it reached: whoever the writer chose, the branch's manager and officer for a staff note, and management unless it is still with the branch */
-  const got=Object.entries(users).filter(([,u])=>(x.lv!=='br'&&['owner','ceo','opsmgr'].includes(u.role))||(x.br===true&&['brmgr','brhead'].includes(u.role)&&u.branch===deptOf(itemDept(x)).b)).map(([id])=>id);
+  const got=Object.entries(users).filter(([,u])=>(x.lv!=='br'&&['owner','ceo','opsmgr'].includes(u.role))||(x.br===true&&['brmgr','brhead'].includes(u.role)&&userBranches(u).includes(deptOf(itemDept(x)).b))).map(([id])=>id);
   const l=uniq([...(x.to||[]),...Object.keys(s),...got]).filter(u=>u!==x.uid).sort((a,b)=>((s[a]||{}).at||9e15)-((s[b]||{}).at||9e15));if(!l.length)return '';
   return `<ul class="sec seenl" data-raw>${l.map(u=>{const v=s[u];return `<li><span class="rcv${v?' rd':''}" role="img" aria-label="${esc(v?L('فتحها','Opened'):L('وصلته','Received'))}"><span class="sr">${v?'✓✓':'✓'}</span><svg viewBox="0 0 26 16" width="26" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.500l4.500 4.500L15.500 3"/>${v?'<path d="M11 11.500l1.500 1.500L21.500 3"/>':''}</svg></span><b>${esc(nm(u))}</b>${v?`<span class="muted">${esc(fmtDay(v.at))}</span>`:''}</li>`}).join('')}</ul>`;
 }
@@ -1075,7 +1104,7 @@ document.addEventListener('click',async e=>{
    One record per person, so each has their own state: open, done, void (cancelled). "g" ties the people of one task together. */
 let TASKS={},tkReady={},tkTab='open';
 const wSel=new Set();
-const TASK_DOWN={brmgr:['brhead','brsup','cashier','captain',...CREW_ROLES],brhead:['brsup','cashier','captain',...CREW_ROLES]};
+const TASK_DOWN={brmgr:['brhead','brsup','headchef','cashier','captain',...CREW_ROLES],brhead:['brsup','headchef','cashier','captain',...CREW_ROLES]};
 const taskSender=()=>isMgmt()||!!TASK_DOWN[role];
 const allTasks=()=>{const m=new Map();Object.values(TASKS).forEach(l=>l.forEach(x=>m.set(x.id,x)));return [...m.values()].sort(sortInc)};
 const taskLate=x=>x.st==='open'&&!!x.due&&x.due<bizDate();
@@ -1091,7 +1120,7 @@ function subTasks(){
 /* who this person may give a task to */
 function taskPeople(){
   if(isMgmt())return Object.entries(users).filter(([,u])=>ACTIVE_ROLES.includes(u.role)&&!['owner','ceo','opsmgr'].includes(u.role)).map(([id,u])=>({id,name:u.name||u.email||'',role:u.role,b:u.branch||(u.dept?deptOf(u.dept).b:'')||'office'}));
-  const b=myBranch(),down=TASK_DOWN[role]||[];return (DIR[b]||[]).filter(p=>down.includes(p.role)&&p.id!==(fbUser&&fbUser.uid)).map(p=>Object.assign({b},p));
+  const down=TASK_DOWN[role]||[],got=new Set();return myBranches().flatMap(b=>(DIR[b]||[]).filter(p=>down.includes(p.role)&&p.id!==(fbUser&&fbUser.uid)&&!got.has(p.id)&&got.add(p.id)).map(p=>Object.assign({b},p)));
 }
 const dueTag=x=>x.st==='done'?`<span class="tag k">✓ ${esc(L('تمت','Done'))}</span>`:x.st==='void'?`<span class="tag x">${esc(L('ملغاة','Cancelled'))}</span>`:taskLate(x)?`<span class="tag r">${esc(L('متأخرة','Late'))}</span>`:x.due===bizDate()?`<span class="tag a">${esc(L('اليوم','Today'))}</span>`:'';
 const urgTag=x=>x.urg?`<span class="tag r">${esc(L('عاجل','Urgent'))}</span>`:'';
@@ -1170,7 +1199,7 @@ document.addEventListener('click',async e=>{
 const STAGES=[['new','جديدة','New'],['doing','قيد الإصلاح','Being repaired'],['parts','بانتظار قطعة','Waiting for a part'],['fixed','تم الإصلاح، بانتظار تأكيد المرسل','Repaired, waiting for the sender to confirm'],['done','انحلت','Solved']];
 const isMt=x=>x.t==='inc'&&x.kind==='equipment';
 const stageOf=x=>x.status==='done'?'done':x.mst||'new';
-const canMaint=x=>isMt(x)&&x.status!=='done'&&(isMgmt()||isMaintP());
+const canMaint=x=>isMt(x)&&x.status!=='done'&&(isMgmt()||(isMaintP()&&maintDepts().includes(itemDept(x))));
 const stageTag=x=>{const s=stageOf(x);return `<span class="tag ${s==='done'||s==='fixed'?'ok':s==='new'?'n':'a'}">${esc(lab(STAGES,s))}${s==='parts'&&x.mdue?` · <span dir="ltr">${esc(x.mdue)}</span>`:''}</span>`};
 function maintHTML(x){
   if(!isMt(x))return '';
@@ -1352,15 +1381,17 @@ const canLate=()=>role==='brmgr'||role==='owner';
 ['c_dept','c_date'].forEach(i=>$(i).addEventListener('change',drawCashier));
 /* cash goes only to a registered person who may deposit it */
 let DEPL=[];
-const depPeople=us=>Object.entries(us).filter(([,u])=>u.dep===true&&ACTIVE_ROLES.includes(u.role)).sort((a,b)=>a[0]<b[0]?-1:1).map(([id,u])=>({id,name:u.name||'',role:u.role,b:u.branch||(u.dept?deptOf(u.dept).b:'')||''}));
+const depPeople=us=>Object.entries(us).filter(([,u])=>u.dep===true&&ACTIVE_ROLES.includes(u.role)).sort((a,b)=>a[0]<b[0]?-1:1).map(([id,u])=>({id,name:u.name||'',role:u.role,b:u.branch||(u.dept?deptOf(u.dept).b:'')||'',...((u.brands||[]).length?{br:u.brands}:{})}));
 /* Kenzo and Qaf are separate: cash goes to someone of the same brand, or to the people who work for both */
 const BOTH_BRANDS=['owner','ceo','opsmgr','accountant','hr','procurement'];
 /* the main warehouse serves every branch; a warehouse officer of one branch belongs to its brand */
 const bothBrands=p=>BOTH_BRANDS.includes(p.role)||(p.role==='whead'&&['','wh'].includes(p.b||''));
 const brandOf=b=>(BRANCHES.find(x=>x.id===b)||{}).brand||'';
-const receiversOf=b=>(isMgmt()?depPeople(users):DEPL).filter(p=>bothBrands(p)||(!!p.b&&brandOf(p.b)===brandOf(b)));
+/* someone the main user gave branches of both brands to works for both */
+const ofBrand=(p,b)=>(p.br||[]).includes(brandOf(b))||(!!p.b&&brandOf(p.b)===brandOf(b));
+const receiversOf=b=>(isMgmt()?depPeople(users):DEPL).filter(p=>bothBrands(p)||ofBrand(p,b));
 /* what each branch's record holds: its own brand's names only, so neither brand reads the other's */
-const depFor=(b,dep)=>b==='office'?dep.filter(bothBrands):dep.filter(p=>!bothBrands(p)&&!!p.b&&brandOf(p.b)===brandOf(b));
+const depFor=(b,dep)=>b==='office'?dep.filter(bothBrands):dep.filter(p=>!bothBrands(p)&&ofBrand(p,b));
 function drawDepTo(){
   const b=deptOf($('h_dept').value).b,l=receiversOf(b).filter(p=>!fbUser||p.id!==fbUser.uid).sort((x,y)=>(x.b===b?0:1)-(y.b===b?0:1)||String(x.name).localeCompare(String(y.name))),el=$('h_to'),v=el.value;
   const h=`<option value="">${esc(CHOOSE)}</option>`+l.map(p=>`<option value="${esc(p.id)}">${esc([p.name,ROLE_L[p.role]?L(...ROLE_L[p.role]):'',p.b?brL(p.b):''].filter(Boolean).join(' — '))}</option>`).join('');
@@ -1739,7 +1770,7 @@ function homeButtons(){
 }
 function renderHome(){
   const d=bizDate(myBranch()),h=ksa(Date.now()).getUTCHours(),uid=fbUser&&fbUser.uid,nd=noteDepts(),un=unreadCount()+sharedNew();
-  $('hDept').textContent=(BR_ROLES.includes(role)||STAFF_ROLES.includes(role)||role==='whead')&&myBranch()?brL(myBranch()):nd.length===1?deptL(nd[0]):L(`${nd.length} أقسام`,`${nd.length} departments`);
+  $('hDept').textContent=needBr(role)&&myBranches().length?myBranches().map(brL).join(L('، ',', ')):nd.length===1?deptL(nd[0]):L(`${nd.length} أقسام`,`${nd.length} departments`);
   $('hMsg').innerHTML=(myTasks().length?`<a class="msgbar" href="#tasks">${esc(L(`مهام مطلوبة منك: ${myTasks().length}`,myTasks().length===1?'1 task for you':`${myTasks().length} tasks for you`))}</a>`:'')+(un?`<a class="msgbar" href="#messages">${esc(L(`رسائل وأسئلة جديدة: ${un}`,un===1?'1 new message or question':`${un} new messages and questions`))}</a>`:'');
   const notes=allItems().filter(x=>x.uid===uid),cash=allCash().filter(x=>x.date===d&&!x.void&&(x.uid===uid||x.cashierUid===uid)),rd=repDepts();
   const n=notes.filter(x=>(x.t==='inc'||x.t==='quick')&&x.date===d).length;
@@ -1794,7 +1825,9 @@ $('mineDept').addEventListener('change',()=>{renderMine();hydratePhotos();hydrat
 
 /* ---------- the daily report: one branch at a time, laid out like the paper form ---------- */
 let tBranch='';
-const branchScope=()=>isMgmt()?BRANCHES.filter(b=>!b.off).map(b=>b.id):uniq(extraSee().map(d=>deptOf(d).b));
+const branchScope=()=>isMgmt()?BRANCHES.filter(b=>!b.off).map(b=>b.id):uniq([...noteSee(),...moneySee()].map(d=>deptOf(d).b));
+/* a chef's daily report has the kitchen, not the sales */
+const seesSales=b=>isMgmt()||moneySee().some(d=>deptOf(d).b===b),seesNoteD=d=>isMgmt()||noteSee().includes(d);
 function branchData(b,d){
   const inB=x=>deptOf(x.dept).b===b&&x.date===d,notes=allItems().filter(inB);
   return {notes,inc:notes.filter(x=>x.t==='inc'),quick:notes.filter(x=>x.t==='quick'),reps:latestReps(notes.filter(x=>x.t==='rep')),
@@ -1831,7 +1864,7 @@ function stockReport(b,d){
 }
 function branchReport(b,d){
   if(isStock(b))return stockReport(b,d);
-  const x=branchData(b,d),br=BRANCHES.find(v=>v.id===b)||{},sales=deptsOfBranch(b).filter(id=>deptOf(id).sales),others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&(!deptOf(id).off||x.reps.some(v=>v.dept===id)));
+  const x=branchData(b,d),br=BRANCHES.find(v=>v.id===b)||{},sales=seesSales(b)?deptsOfBranch(b).filter(id=>deptOf(id).sales):[],others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&seesNoteD(id)&&(!deptOf(id).off||x.reps.some(v=>v.dept===id)));
   let h=`<div class="dr"><h2>${esc(br.brand||'')} · ${esc(L('التقرير اليومي','Daily report'))}</h2><div class="sub2">${esc(brL(b))} · ${esc(d)}</div>`;
   if(sales.length){
     const co=cashOps(x.cash)[0],legacy=x.reps.find(r=>deptOf(r.dept).sales);
@@ -1859,7 +1892,7 @@ function branchReport(b,d){
   const ST=i=>i.t==='quick'?['wait',L('بانتظار التفاصيل','Details to come')]:i.status==='done'?['ok',L('تم الحل','Solved')]:['open',L('مفتوحة','Open')];
   h+=incRows.length?`<div class="rlist">${incRows.map(i=>{const st=ST(i);return `<div class="rl"><div class="rlh"><span>${esc(fmtTime(i.at))} · ${esc(deptS(i.dept))} · <b>${esc(i.t==='quick'?L('ملاحظة سريعة','Quick note'):lab(KINDS,i.kind))}</b>${i.allergy?' ⚠':''}</span><span class="st ${st[0]}">${esc(st[1])}</span></div>
     <div class="rlb" data-raw>${esc([i.item,i.detail||i.memo].filter(Boolean).join(' — ').slice(0,220))}${i.value!=null&&i.value!==''?` <span class="nw">(${esc(sar(i.value))} SAR)</span>`:''}</div>${i.status==='done'&&i.solution?`<div class="rls" data-raw>✓ ${esc(i.solution)}</div>`:''}</div>`}).join('')}</div>`:'<p class="muted">—</p>';
-  h+=`<h3>${esc(L(`المشتريات: ${x.buys.length} فاتورة · ${sar(sum(x.buys,v=>v.amount))} ريال`,`Purchases: ${x.buys.length===1?'1 bill':x.buys.length+' bills'} · ${sar(sum(x.buys,v=>v.amount))} SAR`))}</h3>`;
+  if(seesSales(b))h+=`<h3>${esc(L(`المشتريات: ${x.buys.length} فاتورة · ${sar(sum(x.buys,v=>v.amount))} ريال`,`Purchases: ${x.buys.length===1?'1 bill':x.buys.length+' bills'} · ${sar(sum(x.buys,v=>v.amount))} SAR`))}</h3>`;
   if(x.buys.length)h+=`<div class="rlist">${x.buys.map(v=>`<div class="rl"><div class="rlh"><span>${esc(deptS(v.dept))} · <b>${esc(lab(BUY_FOR,v.for))}</b> · ${esc(lab(PAID,v.paid))}</span><b class="amt">${money(v.amount)}</b></div>
     <div class="rlb" data-raw>${esc(v.what||'')}${v.shop?' · '+esc(v.shop):''}</div></div>`).join('')}</div>`;
   /* a warehouse inside the branch: its returns, waste and expiry of the day */
@@ -1871,7 +1904,7 @@ function branchReport(b,d){
 function branchCards(bs,d){
   return `<div class="bcards">${bs.map(b=>{
     const x=branchData(b,d),sd=x.cash.length,fo=sum(x.cash,c=>cashSales(c)),ord=sum(x.cash,c=>c.orders);
-    const others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&(!deptOf(id).off||x.reps.some(r=>r.dept===id))),sent=others.filter(id=>x.reps.some(r=>r.dept===id)).length,hasSales=deptsOfBranch(b).some(id=>deptOf(id).sales);
+    const others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&seesNoteD(id)&&(!deptOf(id).off||x.reps.some(r=>r.dept===id))),sent=others.filter(id=>x.reps.some(r=>r.dept===id)).length,hasSales=seesSales(b)&&deptsOfBranch(b).some(id=>deptOf(id).sales);
     const open=x.inc.filter(i=>i.status!=='done').length+x.quick.length;
     if(isStock(b)){const s=stockData(b,d,d),R2=(a,v)=>`<div class="row2"><span>${esc(a)}</span><b>${v}</b></div>`;
       return `<button type="button" class="bcard" data-br="${esc(b)}"><h3>${esc(brL(b))}</h3>${R2(L('المشتريات','Purchases'),esc(s.buys.length?`${s.buys.length} · ${amt(s.buys)}`:'—'))}${R2(L('الإرجاع','Returns'),esc(s.ret.length?amt(s.ret):'—'))}${R2(L('الهدر','Waste'),esc(s.waste.length?amt(s.waste):'—'))}${R2(L('انتهاء الصلاحية','Expired'),esc(s.exp.length?amt(s.exp):'—'))}${R2(L('بانتظار المراجعة','To check'),s.pend.length)}</button>`}
@@ -1881,7 +1914,7 @@ function branchCards(bs,d){
         +R(L('تقارير الكاشير','Cashier reports'),esc(sd?String(sd):L('لا يوجد بعد','none yet'))):''}
       ${others.length?R(L('تقارير نهاية اليوم','End-of-day reports'),esc(`${sent} / ${others.length}`)):''}
       ${R(L('مشاكل مفتوحة','Open problems'),esc(String(open)))}
-      ${R(L('المشتريات','Purchases'),esc(x.buys.length?`${x.buys.length} · ${sar(sum(x.buys,v=>v.amount))}`:'—'))}
+      ${!seesSales(b)?'':R(L('المشتريات','Purchases'),esc(x.buys.length?`${x.buys.length} · ${sar(sum(x.buys,v=>v.amount))}`:'—'))}
     </button>`}).join('')}</div>`;
 }
 let tMode='day';
@@ -1889,6 +1922,7 @@ let tMode='day';
 let tPick='';
 const anyReport=(bs,d)=>{const inB=x=>x.date===d&&bs.includes(deptOf(x.dept).b);return allCash().some(c=>!c.void&&inB(c))||allItems().some(x=>x.t==='rep'&&inB(x))||(bs.length===1&&isStock(bs[0])&&(allBuys().some(x=>!x.void&&inB(x))||allStock().some(x=>!x.void&&inB(x))))};
 function renderToday(){
+  $('v-today').classList.toggle('nomoney',!readsMoney());if(!readsMoney())tMode='day';
   const bs=branchScope();if(bs.length===1)tBranch=bs[0];if(tBranch&&!bs.includes(tBranch))tBranch='';
   const now=bizDate(),scope=tBranch?[tBranch]:bs;let d=tPick||now;
   const old=tMode==='day'&&!tPick&&ready('notes')&&ready('money')&&ready('buys')&&ready('stock')&&!anyReport(scope,now);
@@ -1938,7 +1972,7 @@ setRange('fFrom','fTo',7);setRange('pFrom','pTo',30);setRange('bFrom','bTo',7);s
 chipRange('fChips','fFrom','fTo',()=>renderFinance());chipRange('pChips','pFrom','pTo',()=>renderPenalties());chipRange('bChips','bFrom','bTo',()=>renderBuys());chipRange('dChips','dFrom','dTo',()=>renderDrinks());
 let fBranch='';
 /* every branch whose closings or bills this person reads (the main kitchen and the warehouse have bills only) */
-const finBranches=()=>isMgmt()||isAcc()?BRANCHES.map(b=>b.id):uniq(extraSee().map(d=>deptOf(d).b));
+const finBranches=()=>isMgmt()||isAcc()?BRANCHES.map(b=>b.id):uniq(moneySee().map(d=>deptOf(d).b));
 ['fType'].forEach(i=>$(i).addEventListener('change',()=>renderFinance()));
 document.addEventListener('click',e=>{const c=e.target.closest('#fBranches [data-fb]');if(!c)return;fBranch=c.dataset.fb;renderFinance()});
 function renderFinance(){
@@ -2138,12 +2172,12 @@ $('pCsv').onclick=()=>{
 /* ---------- messages from the main user ---------- */
 const mSel=new Set();
 const GROUPS=[['all','الكل','Everyone',()=>true],['mgmt','الإدارة','Management',u=>['ceo','opsmgr'].includes(u.role)],['brmgr','مديرو الفروع','Branch managers',u=>u.role==='brmgr'],
-  ['brteam','مسؤولو ومشرفو الفروع','Branch officers and supervisors',u=>['brhead','brsup',...LEGACY_ROLES].includes(u.role)],['cashier','الكاشير والكباتن','Cashiers and captains',u=>['cashier','captain'].includes(u.role)],['crew','الويتر والباريستا والشيف والعمال','Waiters, baristas, chefs, workers',u=>CREW_ROLES.includes(u.role)],
+  ['brteam','مسؤولو ومشرفو الفروع','Branch officers and supervisors',u=>['brhead','brsup',...CHEFS,...LEGACY_ROLES].includes(u.role)],['cashier','الكاشير والكباتن','Cashiers and captains',u=>['cashier','captain'].includes(u.role)],['crew','الويتر والباريستا والشيف والعمال','Waiters, baristas, chefs, workers',u=>CREW_ROLES.includes(u.role)],
   ['office','المحاسب والمشتريات والمستودع والموارد البشرية','Accountant, procurement, warehouse, HR',u=>['accountant','procurement','whead','maint','hr'].includes(u.role)]];
-const ROLE_ORDER=['ceo','opsmgr','brmgr','brhead','brsup','cashier','captain',...CREW_ROLES,'accountant','whead','procurement','maint','hr',...LEGACY_ROLES];
+const ROLE_ORDER=['ceo','opsmgr','brmgr','brhead','brsup',...CHEFS,'cashier','captain',...CREW_ROLES,'accountant','whead','procurement','maint','hr',...LEGACY_ROLES];
 const msgPeople=()=>Object.entries(users).filter(([id,u])=>id!==(fbUser&&fbUser.uid)&&ROLE_ORDER.includes(u.role))
   .sort((a,b)=>ROLE_ORDER.indexOf(a[1].role)-ROLE_ORDER.indexOf(b[1].role)||DEPTS.findIndex(d=>d.id===a[1].dept)-DEPTS.findIndex(d=>d.id===b[1].dept)||String(a[1].name||'').localeCompare(String(b[1].name||'')));
-const roleText=u=>{const r=ROLE_L[u.role]||[u.role,u.role];return L(r[0],r[1])+(u.branch?' — '+brL(u.branch):u.dept?' — '+deptS(u.dept):'')};
+const roleText=u=>{const r=ROLE_L[u.role]||[u.role,u.role];return L(r[0],r[1])+(userBranches(u).length&&u.role!=='head'?' — '+userBranches(u).map(brL).join(L('، ',', ')):u.dept?' — '+deptS(u.dept):'')};
 function renderCompose(){
   const ppl=msgPeople();
   [...mSel].forEach(id=>{if(!users[id])mSel.delete(id)});
@@ -2884,7 +2918,7 @@ const editPlaces=()=>role==='owner'&&!viewAs;
 function renderPlaces(){
   const box=$('placesBox');box.hidden=!isMgmt();if(box.hidden)return;
   $('v-places').classList.toggle('readonly',!editPlaces());
-  const n=b=>Object.values(users).filter(u=>u.branch===b&&!['off','pending'].includes(u.role)).length,k=LANG+role+BRANCHES.map(b=>n(b.id)).join();if(box.dataset.k===k)return;box.dataset.k=k;
+  const n=b=>Object.values(users).filter(u=>userBranches(u).includes(b)&&!['off','pending'].includes(u.role)).length,k=LANG+role+BRANCHES.map(b=>n(b.id)).join();if(box.dataset.k===k)return;box.dataset.k=k;
   $('plList').innerHTML=BRANCHES.map(b=>{const own=b.id[0]==='x',ds=DEPTS.filter(d=>d.b===b.id),t=own?lab(PL_T,b.type):'';
     return `<div class="plb${b.off?' off':''}" data-plb="${esc(b.id)}"><h4>${esc(L(b.ar,b.en))}${b.off?` <span class="tag x">${esc(L('مغلق','Closed'))}</span>`:''}</h4><div class="muted">${esc([b.brand==='QAF'?L('قاف','Qaf'):L('كنزو','Kenzo'),t,L(`الموظفون: ${n(b.id)}`,`Staff: ${n(b.id)}`)].filter(Boolean).join(' · '))}</div>
       ${ds.map(d=>{const h=PLACES.hideD.includes(d.id);return `<div class="tkp"><span>${esc(deptS(d.id))}${h?` <span class="tag x">${esc(L('مغلق','Closed'))}</span>`:''}</span>${!editPlaces()||b.off||d.sales||(!h&&ds.filter(z=>!PLACES.hideD.includes(z.id)).length<2)?'':`<button type="button" class="linkbtn" data-pld="${esc(d.id)}">${esc(h?L('افتحه','Open it'):L('أغلقه','Close it'))}</button>`}</div>`}).join('')}
@@ -2897,7 +2931,7 @@ $('plList').addEventListener('click',e=>{
   const d=e.target.closest('[data-pld]');if(d){if(!PLACES.hideD.includes(d.dataset.pld)&&!arm(d,L('اضغط مرة ثانية للإغلاق','Tap again to close it')))return;flip('hideD',d.dataset.pld);savePlaces(v,'plMsg');return}
   const o=e.target.closest('[data-ploff]');if(o){
     if(!PLACES.hideB.includes(id)){
-      const s=Object.values(users).filter(u=>u.branch===id&&!['off','pending'].includes(u.role)).map(u=>u.name||u.email);
+      const s=Object.values(users).filter(u=>userBranches(u).includes(id)&&!['off','pending'].includes(u.role)).map(u=>u.name||u.email);
       if(s.length)return say('plMsg',L('انقل موظفيه أو أوقفهم أولاً: ','Move or stop its staff first: ')+s.slice(0,8).join(L('، ',', ')),1);
       if(!arm(o,L('اضغط مرة ثانية لإغلاق الفرع','Tap again to close the branch')))return}
     flip('hideB',id);savePlaces(v,'plMsg');return}
@@ -2942,7 +2976,7 @@ function renderViewAs(){
 }
 const VA_ROLES=ROLES.filter(r=>!['pending','off'].includes(r[0]));
 $('va_role').innerHTML=opts(VA_ROLES,'',CHOOSE);
-function vaBoxes(){const r=$('va_role').value,staff=STAFF_ROLES.includes(r),need=needBr(r);$('va_brBox').hidden=!need;if(need){const h=opts(BR.filter(b=>!(BRANCHES.find(x=>x.id===b[0])||{}).off&&(r==='whead'?!!whOf(b[0]):!staff||CREW_ROLES.includes(r)||salesDeptsOf(b[0]).length)),'',CHOOSE);if($('va_branch').dataset.h!==h){$('va_branch').innerHTML=h;$('va_branch').dataset.h=h}}}
+function vaBoxes(){const r=$('va_role').value,staff=STAFF_ROLES.includes(r),need=needBr(r);$('va_brBox').hidden=!need;if(need){const h=opts(BR.filter(b=>!(BRANCHES.find(x=>x.id===b[0])||{}).off&&!brErr(r,b[0])),'',CHOOSE);if($('va_branch').dataset.h!==h){$('va_branch').innerHTML=h;$('va_branch').dataset.h=h}}}
 $('va_role').addEventListener('change',vaBoxes);vaBoxes();
 $('vaGo').onclick=()=>{const r=$('va_role').value,b=$('va_brBox').hidden?'':$('va_branch').value;if(!r)return say('vaMsg','اختر الوظيفة · Choose the role',1);if(!$('va_brBox').hidden&&!b)return say('vaMsg','اختر الفرع · Choose the branch',1);if(role==='owner'&&!viewAs)openAs({role:r,branch:b})};
 $('vaList').addEventListener('click',e=>{const b=e.target.closest('[data-va]');if(b&&role==='owner'&&!viewAs)openAs({uid:b.dataset.va})});
@@ -3683,7 +3717,7 @@ function bars(rows,fmt,hot,pref){
 /* management's lists and figures leave out staff notes still with the branch ("lv"); they are in Staff notes */
 const allItems=()=>isMgmt()?rows('notes').filter(x=>x.lv!=='br'):rows('notes');
 /* departments expected to send an end-of-day report: every non-sales department of a branch that has someone running it */
-const headDepts=()=>uniq(Object.values(users).flatMap(u=>BR_ROLES.includes(u.role)&&u.branch?brDepts(u.branch):u.role==='whead'?[u.dept||'wh']:LEGACY_ROLES.includes(u.role)&&u.dept?[u.dept]:[]).filter(d=>!deptOf(d).sales&&!deptOf(d).off));
+const headDepts=()=>uniq(Object.values(users).flatMap(u=>BR_ROLES.includes(u.role)&&u.branch?userBranches(u).flatMap(brDepts):u.role==='headchef'?u.depts||[]:u.role==='whead'?uniq([u.dept||'wh',...(u.depts||[])]):LEGACY_ROLES.includes(u.role)&&u.dept?[u.dept]:[]).filter(d=>!deptOf(d).sales&&!deptOf(d).off));
 /* newest first */
 const sortInc=(a,b)=>(b.at||0)-(a.at||0);
 /* open urgent notes stay on top until they are solved */
@@ -3781,15 +3815,51 @@ function renderSummary(){$('sList').innerHTML=waiting(sumReady,sums.map((s,i)=>s
 function renderBranches(){renderHours();renderPlaces()}
 function renderTeam(){
   const keep={};
-  document.querySelectorAll('#pList [data-uid][data-dirty]').forEach(b=>{keep[b.dataset.uid]={r:b.querySelector('[data-role]').value,d:b.querySelector('[data-dept]').value,br:b.querySelector('[data-branch]').value,see:[...b.querySelectorAll('[data-see]:checked')].map(x=>x.value),open:b.querySelector('[data-seebox]').open,pop:b.querySelector('[data-permbox]').open,perm:PERMS.filter(p=>b.querySelector(`[data-${p[0]}]`).checked).map(p=>p[0])}});
+  document.querySelectorAll('#pList [data-uid][data-dirty]').forEach(b=>{keep[b.dataset.uid]={r:b.querySelector('[data-role]').value,d:b.querySelector('[data-dept]').value,br:b.querySelector('[data-branch]').value,xb:[...b.querySelectorAll('[data-xb]')].map(x=>x.value),see:[...b.querySelectorAll('[data-see]:checked')].map(x=>x.value),open:b.querySelector('[data-seebox]').open,pop:b.querySelector('[data-permbox]').open,perm:PERMS.filter(p=>b.querySelector(`[data-${p[0]}]`).checked).map(p=>p[0])}});
   renderTeamRows();
-  for(const id in keep){const b=document.querySelector(`#pList [data-uid="${CSS.escape(id)}"]`);if(!b)continue;b.dataset.dirty='1';b.querySelector('[data-role]').value=keep[id].r;b.querySelector('[data-dept]').value=keep[id].d;b.querySelector('[data-branch]').value=keep[id].br;b.querySelectorAll('[data-see]').forEach(x=>x.checked=keep[id].see.includes(x.value));b.querySelector('[data-seebox]').open=keep[id].open;b.querySelector('[data-permbox]').open=keep[id].pop;PERMS.forEach(p=>{b.querySelector(`[data-${p[0]}]`).checked=keep[id].perm.includes(p[0])});teamBoxes(b,keep[id].r)}
+  for(const id in keep){const b=document.querySelector(`#pList [data-uid="${CSS.escape(id)}"]`);if(!b)continue;b.dataset.dirty='1';b.querySelector('[data-role]').value=keep[id].r;b.querySelector('[data-dept]').value=keep[id].d;b.querySelector('[data-branch]').value=keep[id].br;b.querySelector('[data-xbs]').innerHTML=keep[id].xb.map(v=>xbRow(keep[id].r,v)).join('');langify(b.querySelector('[data-xbs]'));b.querySelectorAll('[data-see]').forEach(x=>x.checked=keep[id].see.includes(x.value));b.querySelector('[data-seebox]').open=keep[id].open;b.querySelector('[data-permbox]').open=keep[id].pop;PERMS.forEach(p=>{b.querySelector(`[data-${p[0]}]`).checked=keep[id].perm.includes(p[0])});teamBoxes(b,keep[id].r)}
 }
 const savedAt={};
 /* permissions given person by person, and the jobs they can be given to */
-const PERMS=[['dep','صلاحية الإيداع في البنك','Can deposit cash in the bank',()=>[...SEE_ROLES,...CREW_ROLES]],['cls','صلاحية إرسال تقفيل اليوم','Can send the day closing',()=>['captain','waiter','runner','hbarista','barista','worker']],
-  ['mnt','مسؤول صيانة أيضاً','Also a maintenance officer',()=>[...SEE_ROLES,...CREW_ROLES]],['pen','صلاحية إرسال الجزاءات','Can send penalties',()=>PEN_ROLES],['up','ملاحظاته تصل الإدارة أيضاً','Notes also go to management',()=>CREW_ROLES],['dl','تنزيل ومشاركة ما يراه من الملاحظات والتقارير','Can download and share the notes and reports they see',()=>[...SEE_ROLES,...CREW_ROLES,'maint']]];
+const PERMS=[['dep','صلاحية الإيداع في البنك','Can deposit cash in the bank',()=>[...SEE_ROLES,'execchef',...CREW_ROLES]],['cls','صلاحية إرسال تقفيل اليوم','Can send the day closing',()=>['captain','waiter','runner','hbarista','barista','worker']],
+  ['mnt','مسؤول صيانة أيضاً','Also a maintenance officer',()=>[...SEE_ROLES,'execchef',...CREW_ROLES]],['pen','صلاحية إرسال الجزاءات','Can send penalties',()=>PEN_ROLES],['xn','يشوف باقي الملاحظات (غير المطبخ)','Also reads the other notes (not only the kitchen)',()=>['execchef']],['xf','يشوف التقارير المالية (التقفيلات والفواتير، آخر 15 يوم)','Also reads the financial reports (closings and bills, last 15 days)',()=>['execchef']],['up','ملاحظاته تصل الإدارة أيضاً','Notes also go to management',()=>CREW_ROLES],['dl','تنزيل ومشاركة ما يراه من الملاحظات والتقارير','Can download and share the notes and reports they see',()=>[...SEE_ROLES,'execchef',...CREW_ROLES,'maint']]];
 const hasPerms=r=>SEE_ROLES.includes(r)||PERMS.some(p=>p[3]().includes(r)),permN=u=>PERMS.filter(p=>u[p[0]]===true&&p[3]().includes(u.role)).length+(SEE_ROLES.includes(u.role)&&(u.see||[]).length?1:0);
+/* why this job cannot be in this branch; empty when it can */
+function brErr(r,b){
+  if((BRANCHES.find(x=>x.id===b)||{}).off)return L('هذا الفرع مغلق','This branch is closed');
+  if(r==='whead'&&!whOf(b))return L('لا يوجد مستودع في هذا الفرع','This branch has no warehouse');
+  if(CHEFS.includes(r)&&!kitchensOf(b).length)return L('لا يوجد مطبخ في هذا الفرع','This branch has no kitchen');
+  if(CREW_ROLES.includes(r))return crewDept(r,b)?'':L('لا يوجد قسم مناسب في هذا الفرع','This branch has no department for that job');
+  if(STAFF_ROLES.includes(r)&&!salesDeptsOf(b).length)return L('الكاشير والكابتن يكونون في فرع فيه مبيعات','Cashiers and order captains work in a branch with sales');
+  return '';
+}
+/* more than one branch: a list with a + button */
+const xbOpts=(r,v)=>opts(BR.filter(b=>b[0]===v||!brErr(r,b[0])),v,CHOOSE);
+const xbRow=(r,v)=>`<div class="xb"><select data-xb aria-label="${esc(L('فرع آخر','Another branch'))}">${xbOpts(r,v)}</select><button type="button" class="linkbtn" data-xbdel aria-label="${esc(L('إزالة الفرع','Remove the branch'))}">✕</button></div>`;
+function xbBox(u){const r=u.role,l=optBr(r)?userBranches(u):userBranches(u).slice(1);
+  return `<div class="xbbox" data-xbbox${needBr(r)||optBr(r)?'':' hidden'}><b data-xbt></b><div data-xbs>${l.map(b=>xbRow(r,b)).join('')}</div><button type="button" class="btn ghost small" data-xbadd>➕ ${esc(L('أضف فرعاً','Add a branch'))}</button><p class="hint" data-xbh></p></div>`}
+function xbDraw(box){
+  const r=box.querySelector('[data-role]').value,x=box.querySelector('[data-xbbox]'),sel=[...x.querySelectorAll('[data-xb]')],show=needBr(r)||optBr(r);
+  x.hidden=!show;if(!show)return;
+  sel.forEach(s=>{const v=s.value,h=r+LANG;if(s.dataset.r!==h){s.dataset.r=h;s.innerHTML=xbOpts(r,v);s.value=v;langify(s)}});
+  const bs=uniq([needBr(r)?box.querySelector('[data-branch]').value:'',...sel.map(s=>s.value)]).filter(Boolean),mix=uniq(bs.map(brandIs)).length>1;
+  x.querySelector('[data-xbt]').textContent=optBr(r)?L('الفروع','Branches'):sel.length?L('فروع أخرى','Other branches'):'';
+  const h=x.querySelector('[data-xbh]');h.textContent=mix?'⚠ '+L('هذا الشخص بيشوف قاف وكنزو','This person will see both Qaf and Kenzo'):optBr(r)&&!bs.length?(r==='maint'?L('بدون اختيار: كل الفروع','None chosen: every branch'):L('بدون اختيار: كل مطابخ كنزو والمطبخ المركزي','None chosen: every Kenzo kitchen and the main kitchen')):'';h.hidden=!h.textContent;
+}
+document.addEventListener('click',e=>{
+  const add=e.target.closest('#pList [data-xbadd]'),del=e.target.closest('#pList [data-xbdel]');if(!add&&!del)return;
+  const box=e.target.closest('[data-uid]'),s=box.querySelector('[data-xbs]');box.dataset.dirty='1';
+  if(add){s.insertAdjacentHTML('beforeend',xbRow(box.querySelector('[data-role]').value,''));langify(s.lastElementChild);s.lastElementChild.querySelector('select').focus()}else del.closest('.xb').remove();
+  xbDraw(box);
+});
+/* the main user's app keeps what follows from the job and the branches right, also when a branch is added or closed */
+let peopleKey='';
+async function syncPeople(){
+  if(role!=='owner'||viewAs||!fs)return;const J=v=>JSON.stringify(v||[]);
+  const l=Object.entries(users).filter(([,u])=>CHEFS.includes(u.role)||(u.branches||[]).length).map(([id,u])=>[id,u,derive(u)]).filter(([,u,d])=>(u.dept||'')!==d.dept||['depts','branches','brands','seeN','seeF'].some(k=>J(u[k])!==J(d[k])));
+  const k=JSON.stringify(l.map(([id,,d])=>[id,d]));if(!l.length||k===peopleKey)return;peopleKey=k;
+  for(const [id,,d] of l)try{await fs.doc('users/'+id).update(d)}catch(err){peopleKey='';return}
+}
 function renderTeamRows(){
   const ids=Object.keys(users).sort((a,b)=>((users[a].role==='pending')?0:1)-((users[b].role==='pending')?0:1)||String(users[a].name||'').localeCompare(String(users[b].name||'')));
   $('pList').innerHTML=ids.length?ids.map(id=>{
@@ -3799,10 +3869,12 @@ function renderTeamRows(){
       <div class="grid"><div><label for="ro_${esc(id)}">الوظيفة · Role</label><select id="ro_${esc(id)}" data-role>${LEGACY_ROLES.includes(u.role)?`<option value="${esc(u.role)}" selected>${esc(L('وظيفة قديمة: اختر الجديدة','Old role: choose the new one'))}</option>`:''}${opts(ROLES,u.role||'pending')}</select></div>
       <div${LEGACY_ROLES.includes(u.role)?'':' hidden'} data-deptbox><label for="de_${esc(id)}">القسم · Department</label><select id="de_${esc(id)}" data-dept>${opts(DEPT_O,u.dept||'',CHOOSE)}</select></div>
       <div${needBr(u.role)?'':' hidden'} data-brbox><label for="br_${esc(id)}">الفرع · Branch</label><select id="br_${esc(id)}" data-branch>${opts(BR.filter(b=>b[0]===u.branch||!(BRANCHES.find(x=>x.id===b[0])||{}).off),u.branch||(u.dept?deptOf(u.dept).b:u.role==='whead'?'wh':''),CHOOSE)}</select></div>
-      <details class="see perms" data-permbox${hasPerms(u.role)?'':' hidden'}><summary>${esc(L('الصلاحيات','Permissions'))}${permN(u)?` <span class="pill">${permN(u)}</span>`:''}</summary><div class="perml">${PERMS.map(p=>`<label class="check" style="margin:0"${p[3]().includes(u.role)?'':' hidden'} data-${p[0]}box><input type="checkbox" data-${p[0]}${u[p[0]]===true?' checked':''}><span>${esc(L(p[1],p[2]))}</span></label>`).join('')}${seeBox(id,u)}</div></details>
+      ${xbBox(u)}
+      <details class="see perms" data-permbox${hasPerms(u.role)?'':' hidden'}><summary>${esc(L('الصلاحيات','Permissions'))}${permN(u)?` <span class="pill">${permN(u)}</span>`:''}</summary><div class="perml"><p class="hint" data-penauto${PEN_AUTO.includes(u.role)?'':' hidden'}>✓ ${esc(L('إرسال الجزاءات مفعّل لهذه الوظيفة','This job can always send penalties'))}</p>${PERMS.map(p=>`<label class="check" style="margin:0"${p[3]().includes(u.role)?'':' hidden'} data-${p[0]}box><input type="checkbox" data-${p[0]}${u[p[0]]===true?' checked':''}><span>${esc(L(p[1],p[2]))}</span></label>`).join('')}${seeBox(id,u)}</div></details>
       ${['off','pending'].includes(u.role)?`<div><button class="link" type="button" data-deluser>${esc(L('حذف الحساب','Delete the account'))}</button></div>`:''}
       <div><button class="btn small" type="button" data-saveuser>حفظ · Save</button> <span class="msg" data-umsg role="status"${Date.now()-(savedAt[id]||0)<5000?' style="color:var(--ok)"':''}>${Date.now()-(savedAt[id]||0)<5000?esc(L('تم الحفظ ✓','Saved ✓')):''}</span></div></div></div>`;
   }).join(''):'<div class="empty">لم ينضم أحد بعد · Nobody has joined yet</div>';
+  document.querySelectorAll('#pList [data-uid]').forEach(xbDraw);
 }
 /* data arrives in many small pieces: the page is drawn once for all of them, not once for each */
 let soon=0;
@@ -3889,21 +3961,21 @@ document.addEventListener('click',async e=>{
     const bad=t=>{m.textContent=t;m.style.color='var(--redt)'};
     if(LEGACY_ROLES.includes(r))return bad(L('اختر وظيفة من القائمة الجديدة','Choose a role from the new list'));
     if(needBr(r)&&!br)return bad(L('اختر الفرع','Choose the branch'));
-    if(needBr(r)&&(BRANCHES.find(b=>b.id===br)||{}).off)return bad(L('هذا الفرع مغلق','This branch is closed'));
-    if(r==='whead'&&!whOf(br))return bad(L('لا يوجد مستودع في هذا الفرع','This branch has no warehouse'));
-    const crew=CREW_ROLES.includes(r);
-    if(crew&&!crewDept(r,br))return bad(L('لا يوجد قسم مناسب في هذا الفرع','This branch has no department for that job'));
-    if(STAFF_ROLES.includes(r)&&!crew&&!salesDeptsOf(br).length)return bad(L('الكاشير والكابتن يكونون في فرع فيه مبيعات','Cashiers and order captains work in a branch with sales'));
+    const more=needBr(r)||optBr(r)?[...box.querySelectorAll('[data-xb]')].map(x=>x.value):[];
+    if(more.some(b=>!b))return bad(L('اختر الفرع أو اضغط ✕','Choose the branch, or tap ✕'));
+    const bs=uniq([needBr(r)?br:'',...more]).filter(Boolean);
+    for(const b of bs){const w=brErr(r,b);if(w)return bad(bs.length>1?brL(b)+': '+w:w)}
     s.disabled=true;
     const see=SEE_ROLES.includes(r)?[...box.querySelectorAll('[data-see]:checked')].map(x=>x.value):[];
-    const upd={role:r,dept:crew?crewDept(r,br):STAFF_ROLES.includes(r)?salesDeptsOf(br)[0]:r==='whead'?whOf(br):'',branch:needBr(r)?br:'',see,offRole:'',...Object.fromEntries(PERMS.map(p=>[p[0],p[3]().includes(r)&&box.querySelector(`[data-${p[0]}]`).checked]))};
+    const upd={role:r,branch:needBr(r)?br:'',branches:bs,see,offRole:'',...Object.fromEntries(PERMS.map(p=>[p[0],p[3]().includes(r)&&box.querySelector(`[data-${p[0]}]`).checked]))};
+    Object.assign(upd,derive(upd));
     try{delete box.dataset.dirty;await fs.doc('users/'+id).update(upd);savedAt[id]=Date.now();m.textContent=L('تم الحفظ ✓','Saved ✓');m.style.color='var(--ok)'}
     catch(err){m.textContent=errText(err);m.style.color='var(--redt)'}finally{s.disabled=false}
   }
 });
-function teamBoxes(box,r){box.querySelector('[data-permbox]').hidden=!hasPerms(r);PERMS.forEach(p=>{box.querySelector(`[data-${p[0]}box]`).hidden=!p[3]().includes(r)});box.querySelector('[data-deptbox]').hidden=!LEGACY_ROLES.includes(r);box.querySelector('[data-brbox]').hidden=!needBr(r);if(r==='whead'&&!box.querySelector('[data-branch]').value)box.querySelector('[data-branch]').value='wh';box.querySelector('[data-seebox]').hidden=!SEE_ROLES.filter(x=>!CREW_ROLES.includes(x)).includes(r)}
+function teamBoxes(box,r){box.querySelector('[data-penauto]').hidden=!PEN_AUTO.includes(r);box.querySelector('[data-permbox]').hidden=!hasPerms(r);PERMS.forEach(p=>{box.querySelector(`[data-${p[0]}box]`).hidden=!p[3]().includes(r)});box.querySelector('[data-deptbox]').hidden=!LEGACY_ROLES.includes(r);box.querySelector('[data-brbox]').hidden=!needBr(r);if(r==='whead'&&!box.querySelector('[data-branch]').value)box.querySelector('[data-branch]').value='wh';box.querySelector('[data-seebox]').hidden=!SEE_ROLES.filter(x=>!CREW_ROLES.includes(x)).includes(r);xbDraw(box)}
 /* who can be given departments to read: everyone below management */
-const SEE_ROLES=[...BR_ROLES,'cashier','captain','accountant','whead','procurement','hr',...LEGACY_ROLES];
+const SEE_ROLES=[...BR_ROLES,'headchef','cashier','captain','accountant','whead','procurement','hr',...LEGACY_ROLES];
 function seeBox(id,u){
   const see=Array.isArray(u.see)?u.see:[],n=see.length;
   return `<details class="see"${SEE_ROLES.includes(u.role)?'':' hidden'} data-seebox><summary>${esc(L('الملاحظات والتقارير','Notes and reports'))}${n?` <span class="pill">${n}</span>`:''}</summary>
@@ -3912,7 +3984,7 @@ function seeBox(id,u){
       ${ds.length>1?`<div class="checks">${ds.map(d=>`<label><input type="checkbox" data-see data-br="${esc(b.id)}" value="${esc(d)}"${see.includes(d)?' checked':''}> ${esc(deptS(d))}</label>`).join('')}</div>`:ds.map(d=>`<input type="checkbox" data-see data-br="${esc(b.id)}" value="${esc(d)}" hidden${see.includes(d)?' checked':''}>`).join('')}</div>`}).join('')}
   </details>`;
 }
-document.addEventListener('change',e=>{const box=e.target.closest('#pList [data-uid]');if(!box)return;box.dataset.dirty='1';const r=e.target.closest('[data-role]');if(r)teamBoxes(box,r.value);
+document.addEventListener('change',e=>{const box=e.target.closest('#pList [data-uid]');if(!box)return;box.dataset.dirty='1';const r=e.target.closest('[data-role]');if(r)teamBoxes(box,r.value);else if(e.target.closest('[data-branch],[data-xb]'))xbDraw(box);
   const all=e.target.closest('[data-seeall]');if(all)box.querySelectorAll(`[data-see][data-br="${all.dataset.seeall}"]`).forEach(x=>x.checked=all.checked);
   const one=e.target.closest('[data-see]');if(one){const a=box.querySelector(`[data-seeall="${one.dataset.br}"]`);if(a)a.checked=[...box.querySelectorAll(`[data-see][data-br="${one.dataset.br}"]`)].every(x=>x.checked)}});
 document.querySelectorAll('#nChips .chip').forEach(c=>c.onclick=()=>{nFilter=c.dataset.s;document.querySelectorAll('#nChips .chip').forEach(x=>x.setAttribute('aria-pressed',x===c?'true':'false'));renderNotes();hydratePhotos()});
@@ -4035,11 +4107,11 @@ async function listenForeground(){
 function stopData(){dataSubs.forEach(f=>{try{f()}catch(err){}});dataSubs=[];users={};sums=[];sumReady=false;dataKey='';resetData()}
 const fail=err=>{if(err&&err.code==='permission-denied')return;note('انقطع الاتصال بالبيانات · Lost connection to the data')};
 function startData(){
-  const key=[role,myDept(),myBranch(),extraSee().join(','),!!(me&&me.dep)].join('|');
+  const key=[role,myDept(),myBranch(),myBranches().join(','),myDepts().join(','),noteSee().join(','),moneySee().join(','),!!(me&&me.dep)].join('|');
   if(key===dataKey)return;
   stopData();dataKey=key;
   if(isMgmt()){
-    dataSubs.push(fs.collection('users').onSnapshot(s=>{users={};s.docs.forEach(d=>{users[d.id]=d.data()});renderSoon();drawTo();syncDir()},fail));
+    dataSubs.push(fs.collection('users').onSnapshot(s=>{users={};s.docs.forEach(d=>{users[d.id]=d.data()});renderSoon();drawTo();syncPeople();syncDir()},fail));
     dataSubs.push(fs.doc('stats/drafts').onSnapshot(s=>{STAT=s.exists?s.data():null;if(current==='notes')renderSoon()},()=>{}));
     dataSubs.push(fs.collection('summaries').orderBy('date','desc').limit(90).onSnapshot(META,s=>{sums=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)sumReady=true;renderSoon()},fail));
   }
@@ -4079,7 +4151,7 @@ else{
       if(me.role==='owner'&&viewWant()){if(viewStarting)return;viewStarting=true;const on=await startViewAs();viewStarting=false;if(on)setRole(me.role);else setRole('owner');return}
       if(viewAs)return;
       const R=me.role;
-      setRole(LEGACY_ROLES.includes(R)?(me.dept?R:'pending'):BR_ROLES.includes(R)||STAFF_ROLES.includes(R)?(me.branch||me.dept?R:'pending'):ACTIVE_ROLES.includes(R)||R==='off'?R:'pending');
+      setRole(LEGACY_ROLES.includes(R)?(me.dept?R:'pending'):BR_ROLES.includes(R)||STAFF_ROLES.includes(R)||R==='headchef'?(me.branch||me.dept?R:'pending'):ACTIVE_ROLES.includes(R)||R==='off'?R:'pending');
       listenForeground();syncPush();
     },err=>{note(errText(err));setRole('pending')});
   });

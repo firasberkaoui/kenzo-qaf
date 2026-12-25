@@ -26,7 +26,8 @@ export const QAF = new Set(['qaf']), BOTH = ['owner', 'ceo', 'opsmgr', 'accounta
 const inBoth = (role, b) => BOTH.includes(role) || (role === 'whead' && ['', 'wh'].includes(b || ''));
 const branchName = d => String(d.ar).split(' — ')[0];
 const branchOfUser = u => u.branch || dept(u.dept).b || '';
-const mayTake = (u, b) => u.dep === true && !['pending', 'off'].includes(u.role) && (inBoth(u.role, branchOfUser(u)) || (!!branchOfUser(u) && QAF.has(branchOfUser(u)) === QAF.has(b)));
+const inBr = (u, b) => u.branch === b || (u.branches || []).includes(b);
+const mayTake = (u, b) => u.dep === true && !['pending', 'off'].includes(u.role) && (inBoth(u.role, branchOfUser(u)) || (u.brands || []).includes(QAF.has(b) ? 'QAF' : 'KENZO') || (!!branchOfUser(u) && QAF.has(branchOfUser(u)) === QAF.has(b)));
 export const BRANCH_IDS = ['taif', 'makkah', 'jeddah', 'qaf', 'ck'];
 export function addPlaces(v) {
   const br = Object.fromEntries((v && v.branches || []).map(b => [b.id, b])), base = { taif: ['كنزو الطائف', 'Kenzo Taif'], makkah: ['كنزو مكة', 'Kenzo Makkah'], jeddah: ['كنزو جدة', 'Kenzo Jeddah'], qaf: ['قاف الطائف', 'Qaf Taif'], ck: ['المطبخ المركزي', 'Main kitchen'], wh: ['المستودع', 'Warehouse'] };
@@ -41,9 +42,9 @@ export function addPlaces(v) {
 }
 // who sends a department's end-of-day report: the branch manager, officer and supervisor for every department
 // of their branch, the warehouse officer for the warehouse, and the roles of the earlier version for their department
-const BR_ROLES = ['brmgr', 'brhead', 'brsup'], LEGACY = ['head', 'headchef', 'supervisor'];
-const deptsOf = u => BR_ROLES.includes(u.role) && u.branch ? DEPTS.filter(d => d.b === u.branch && !d.off).map(d => d.id)
-  : u.role === 'whead' ? [u.dept || 'wh'] : LEGACY.includes(u.role) && u.dept ? [u.dept] : [];
+const BR_ROLES = ['brmgr', 'brhead', 'brsup'], LEGACY = ['head', 'supervisor'];
+const deptsOf = u => BR_ROLES.includes(u.role) && u.branch ? DEPTS.filter(d => inBr(u, d.b) && !d.off).map(d => d.id)
+  : u.role === 'headchef' ? u.depts || [] : u.role === 'whead' ? [...new Set([u.dept || 'wh', ...(u.depts || [])])] : LEGACY.includes(u.role) && u.dept ? [u.dept] : [];
 const KIND = {
   wrong: ['طبق خطأ', 'wrong plate'], serve: ['خطأ في التقديم', 'serving mistake'], broken: ['كسر صحن', 'broken plate'], damaged: ['تلف المنتج', 'damaged product'], mod: ['طلب خاص لم يُنفّذ', 'request not followed'], missing: ['صنف ناقص من الطلب', 'item missing from the order'],
   quality: ['مشكلة جودة', 'quality problem'], foreign: ['جسم غريب', 'foreign object'], late: ['تأخير', 'late order'],
@@ -189,7 +190,7 @@ export function buildSummary(all, users, D) {
   st.rep.filter(r => r.sales && num(r.sales.diff) && !String(r.sales.note || '').trim()).forEach(r => follow.push({ ar: `فرق ${sar(r.sales.diff)} ريال بدون سبب — ${dept(r.dept).ar}`, en: `Variance of ${sar(r.sales.diff)} SAR with no reason — ${dept(r.dept).en}` }));
   st.cash.filter(c => num(c.diff) && !String(c.note || '').trim()).forEach(c => follow.push({ ar: `فرق ${sar(c.diff)} ريال بدون سبب — ${dept(c.dept).ar} (${c.cashier || c.byName || ''})`, en: `Difference of ${sar(c.diff)} SAR with no reason — ${dept(c.dept).en} (${c.cashier || c.byName || ''})` }));
   // departments with a cashier (or a head of service) are expected to send at least one cash report a day
-  const cashDepts = [...new Set([...users.filter(u => u.role === 'cashier' && u.dept).map(u => u.dept), ...users.flatMap(deptsOf)].filter(d => dept(d).sales))];
+  const cashDepts = [...new Set([...users.filter(u => u.role === 'cashier' && u.dept).flatMap(u => [u.dept, ...(u.depts || [])]), ...users.flatMap(deptsOf)].filter(d => dept(d).sales))];
   const noCash = cashDepts.filter(d => !st.cash.some(c => c.dept === d) && !st.rep.some(r => r.dept === d && r.sales));
   if (noCash.length) follow.push({ ar: 'لا يوجد تقرير كاشير: ' + noCash.map(d => dept(d).ar).join('، '), en: 'No cash report from: ' + noCash.map(d => dept(d).en).join(', ') });
   const extra = st.drinks.filter(x => x.extra);
@@ -356,17 +357,17 @@ async function main() {
     const live = u => !['pending', 'off'].includes(u.role), today = businessDay(), H = 36e5, now = Date.now();
     // the names and jobs people can choose from to show a note to (their branch and the office); written only when they change
     {
-      const CREW = ['waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker'], OFFICE = ['procurement', 'maint', 'whead'], dir = Object.fromEntries(['office', ...BRANCH_IDS].map(b => [b, []]));
+      const CREW = ['waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker'], OFFICE = ['procurement', 'maint', 'whead', 'execchef'], dir = Object.fromEntries(['office', ...BRANCH_IDS].map(b => [b, []]));
       for (const u of users.slice().sort((a, b) => a.id < b.id ? -1 : 1)) {
         const p = { id: u.id, name: u.name || '', role: u.role };
         if (OFFICE.includes(u.role)) dir.office.push(p);
-        else if (['brmgr', 'brhead', 'brsup', 'cashier', 'captain', ...CREW, 'execchef', 'headchef', 'supervisor', 'head'].includes(u.role)) { const b = u.branch || dept(u.dept).b; if (dir[b]) dir[b].push(p); }
+        else if (['brmgr', 'brhead', 'brsup', 'cashier', 'captain', ...CREW, 'headchef', 'supervisor', 'head'].includes(u.role)) { for (const b of new Set([u.branch || dept(u.dept).b, ...(u.branches || [])])) if (dir[b]) dir[b].push(p); }
       }
       const dd = (await db.collection('dir').get()).docs, cur = Object.fromEntries(dd.map(d => [d.id, d.data().list])), curDep = Object.fromEntries(dd.map(d => [d.id, d.data().dep]));
       // who may receive cash and deposit it: name, job and branch
-      const dep = users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role)).sort((a, b) => a.id < b.id ? -1 : 1).map(u => ({ id: u.id, name: u.name || '', role: u.role, b: u.branch || dept(u.dept).b || '' }));
+      const dep = users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role)).sort((a, b) => a.id < b.id ? -1 : 1).map(u => ({ id: u.id, name: u.name || '', role: u.role, b: u.branch || dept(u.dept).b || '', ...((u.brands || []).length ? { br: u.brands } : {}) }));
       // each branch's record holds its own brand's names only, so neither brand reads the other's
-      const depFor = b => dep.filter(p => b === 'office' ? inBoth(p.role, p.b) : !inBoth(p.role, p.b) && !!p.b && QAF.has(p.b) === QAF.has(b));
+      const depFor = b => dep.filter(p => b === 'office' ? inBoth(p.role, p.b) : !inBoth(p.role, p.b) && ((p.br || []).includes(QAF.has(b) ? 'QAF' : 'KENZO') || (!!p.b && QAF.has(p.b) === QAF.has(b))));
       for (const b in dir) if (JSON.stringify(cur[b]) !== JSON.stringify(dir[b]) || JSON.stringify(curDep[b]) !== JSON.stringify(depFor(b))) await db.doc('dir/' + b).set({ list: dir[b], dep: depFor(b) });
     }
     // Closings and bills are hidden, never deleted: "h3" hides a closing from whoever sent it after 3 days (they keep the day and
@@ -424,9 +425,9 @@ async function main() {
       const s = await db.doc('stats/drafts').get();
       if (!s.exists || JSON.stringify(s.data().list) !== JSON.stringify(counts)) await db.doc('stats/drafts').set({ at: now, list: counts });
     }
-    const team = () => { for (const f of [u => u.role === 'maint' || u.mnt === true, u => ['opsmgr', 'ceo'].includes(u.role), u => u.role === 'owner']) { const l = users.filter(u => live(u) && f(u)); if (l.length) return l; } return []; };
+    const team = d => { for (const f of [u => (u.role === 'maint' && (!(u.branches || []).length || inBr(u, d.b))) || (u.role !== 'maint' && u.mnt === true), u => ['opsmgr', 'ceo'].includes(u.role), u => u.role === 'owner']) { const l = users.filter(u => live(u) && f(u)); if (l.length) return l; } return []; };
     // the branch manager and officer of a department's branch
-    const leadsOf = d => users.filter(u => live(u) && ['brmgr', 'brhead'].includes(u.role) && u.branch === d.b);
+    const leadsOf = d => users.filter(u => live(u) && ['brmgr', 'brhead'].includes(u.role) && inBr(u, d.b));
     const repairLate = {};
     for (const d of DEPTS) {
       const col = db.collection(`depts/${d.id}/notes`);
@@ -461,7 +462,7 @@ async function main() {
         if (!v.mPushed) {
           up.mPushed = true;
           if (now - (v.writtenAt || v.at) < 48 * H) {
-            const l = [...new Map([...team(), ...leadsOf(d), ...users.filter(u => ['opsmgr', 'ceo'].includes(u.role))].map(u => [u.id, u])).values()].filter(u => u.id !== v.uid);
+            const l = [...new Map([...team(d), ...leadsOf(d), ...users.filter(u => ['opsmgr', 'ceo'].includes(u.role))].map(u => [u.id, u])).values()].filter(u => u.id !== v.uid);
             sent += await notify(l, v.urg === 'high' ? '🚨 صيانة عاجلة · Urgent repair' : 'طلب صيانة جديد · New maintenance request', what, '#maint');
           }
           up.mRem = now;
@@ -469,12 +470,12 @@ async function main() {
           up.mSeen = v.mAt; up.mRem = now;
           const last = (v.mlog || [])[(v.mlog || []).length - 1] || {};
           if (st === 'fixed') sent += await notify(by, 'تم الإصلاح، هل انحلت؟ · Repaired. Is it solved?', what, '#home');
-          else if (last.by === v.uid) sent += await notify(team(), 'المشكلة ما زالت · Still not solved', what, '#maint');
+          else if (last.by === v.uid) sent += await notify(team(d), 'المشكلة ما زالت · Still not solved', what, '#maint');
           else sent += await notify(by, st === 'parts' ? 'الصيانة تنتظر قطعة · Waiting for a part' : 'بدأ الإصلاح · The repair has started', what, '#home');
         } else if (now - (v.mRem || v.at) >= 24 * H && !(st === 'parts' && v.mdue && v.mdue >= today)) {
           up.mRem = now;
           if (st === 'fixed') sent += await notify(by, 'أكّد أن المشكلة انحلت · Confirm it is solved', what, '#home');
-          else for (const u of team()) (repairLate[u.id] = repairLate[u.id] || []).push(what);
+          else for (const u of team(d)) (repairLate[u.id] = repairLate[u.id] || []).push(what);
         }
         if (Object.keys(up).length) await m.ref.update(up);
       }
@@ -506,11 +507,11 @@ async function main() {
     const D = businessDay();
     let sent = 0;
     // day closings: the cashiers of a sales department that has none yet today
-    for (const d of [...new Set(users.filter(u => u.role === 'cashier' && u.dept && !dept(u.dept).off).map(u => u.dept))]) {
+    for (const d of [...new Set(users.filter(u => u.role === 'cashier' && u.dept).flatMap(u => [u.dept, ...(u.depts || [])]).filter(d => !dept(d).off))]) {
       const cash = (await db.collection(`depts/${d}/money`).where('date', '==', D).get()).docs.map(x => x.data()).filter(x => x.t === 'cash' && !x.void);
       if (cash.length) continue;
-      sent += await notify(users.filter(u => u.role === 'cashier' && u.dept === d), 'تذكير · Reminder',
-        'لم يُرسل تقفيل اليوم بعد · Today\'s closing hasn\'t been sent yet.', '#cash');
+      sent += await notify(users.filter(u => u.role === 'cashier' && (u.dept === d || (u.depts || []).includes(d))), 'تذكير · Reminder',
+        `${branchName(dept(d))}: لم يُرسل تقفيل اليوم بعد · Today's closing hasn't been sent yet.`, '#cash');
     }
     // end-of-day reports, to the people who send them for that department
     for (const d of [...new Set(users.flatMap(deptsOf))].filter(d => !dept(d).sales)) {

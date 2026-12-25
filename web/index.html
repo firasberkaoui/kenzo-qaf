@@ -325,6 +325,7 @@ a.dep:hover{border-color:var(--teal)}
 #fab b{font-size:28px;line-height:1}#fab .lbl{color:inherit;font-size:16px;margin:0}
 .checks{display:grid;gap:8px}
 .perml{display:grid;gap:8px;padding:8px 0 4px}.perml details.see{background:var(--tint)}.perml .check[hidden],details.see[hidden]{display:none}
+.xbbox{grid-column:1/-1;display:grid;gap:8px;justify-items:start}.xbbox[hidden],.xbbox .hint[hidden]{display:none}.xbbox>[data-xbs]{display:grid;gap:8px;width:100%}.xbbox>[data-xbs]:empty,.xbbox>b:empty{display:none}.xb{display:flex;gap:10px;align-items:center}.xb select{flex:1}.xb .linkbtn{font-size:18px;min-width:44px;min-height:44px;text-decoration:none}
 details.see{grid-column:1/-1;border:1px solid var(--line);border-radius:12px;padding:8px 12px}details.see summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center;gap:8px}details.see .checks{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));margin-top:8px}
 .checks label{display:flex;gap:10px;align-items:center;margin:0;font-weight:500;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer}
 .checks input{width:22px;height:22px;min-height:0;flex:none}
@@ -376,7 +377,7 @@ body:not(.nonav) .wrap{padding-top:16px}
 .hrow{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0;border-top:1px solid var(--line)}.hrow b,.hrow small{grid-column:1/-1}.hrow small{color:var(--soft);font-size:14px}
 .closefor{margin-top:-4px}#nList .closefor,#tBody .closefor{display:none}.closefor summary{cursor:pointer;color:var(--soft);font-size:15px;text-decoration:underline;padding:10px 0;width:fit-content}
 .hcard .deth h3{font-size:20px;margin:0}.resolve2{display:grid;gap:8px;margin-top:12px}details.more .resolve2{padding:0 14px 14px;margin:0}
-.ntabs.two{grid-template-columns:1fr 1fr}#v-places.readonly .send2,#v-places.readonly #plNew,#v-places.readonly .hint,#v-places .chips[hidden]{display:none}.starbar .ntab{min-height:46px}.starbar[hidden],.starlist{display:none}.stx{color:#e0a100}.view.staron>:not(.starbar):not(.starlist){display:none!important}.view.staron>.starlist{display:block}.rvq{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:14px}.rvq .ntab{flex-direction:column;gap:2px}.rvq small{font-weight:500;font-size:14px}
+.ntabs.two{grid-template-columns:1fr 1fr}#v-places.readonly .send2,#v-places.readonly #plNew,#v-places.readonly .hint,#v-places .chips[hidden]{display:none}#v-today.nomoney #sel_tMode{display:none}.starbar .ntab{min-height:46px}.starbar[hidden],.starlist{display:none}.stx{color:#e0a100}.view.staron>:not(.starbar):not(.starlist){display:none!important}.view.staron>.starlist{display:block}.rvq{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:14px}.rvq .ntab{flex-direction:column;gap:2px}.rvq small{font-weight:500;font-size:14px}
 .rvrow{display:grid;grid-template-columns:1fr 130px;gap:0 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.rvrow label{margin:0;font-size:16.5px;font-weight:700}.rvrow small{grid-row:2;color:var(--soft);font-size:14px}.rvrow input{grid-row:1/3;grid-column:2;text-align:end;font-weight:700}.rvrow.fixed1{background:light-dark(#fdf0d8,#3b2c10);margin:0 -8px;padding-inline:8px;border-radius:10px}tr.fixed1 td{background:light-dark(#fdf0d8,#3b2c10)}
 .rvbank{border:1.5px solid var(--teal);border-radius:14px;padding:12px 14px;margin:0 0 14px}.rvbank small{display:block;font-weight:700;font-size:15px;margin-top:6px}
 @media print{.rl{break-inside:avoid}}
@@ -483,7 +484,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <div class="card2" id="installBox" hidden></div>
 <div class="card2" id="pushBox" hidden></div>
 
-<section class="view" id="v-loading" data-v="26">
+<section class="view" id="v-loading" data-v="27">
   <div class="sec"><h2>جاري التحميل… <span class="en">Loading…</span></h2></div>
 </section>
 
@@ -1301,6 +1302,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     <details class="more"><summary>ماذا يرى كل دور؟ · What does each role see?</summary>
       <div class="roles">
         <p><b>مدير الفرع، مسؤول الفرع، مشرف الفرع · Branch manager, officer, supervisor:</b> يرسلون لكل أقسام فرعهم: الملاحظات، تقفيل اليوم، تقرير نهاية اليوم، المشتريات، الجزاءات · They send for every department of their branch: notes, day closings, end-of-day reports, purchases, penalties.</p>
+        <p><b>هيد شيف، الشيف العمومي · Head chef, executive chef:</b> ملاحظات المطبخ والهدر والصيانة، بدون مبالغ المبيعات. الشيف العمومي تقدر تفتح له باقي الملاحظات والتقارير المالية · Kitchen notes, waste and repairs, no sales figures. You can open the other notes and the financial reports to the executive chef.</p>
         <p><b>كاشير · Cashier:</b> تقفيل اليوم بعد كل وردية، الملاحظات، المشتريات · The day closing after every shift, notes, purchases.</p>
         <p><b>كابتن أوردر · Order captain:</b> الملاحظات والملاحظات السريعة · Notes and quick notes.</p>
         <p><b>مسؤول المستودع · Warehouse officer:</b> فواتير المستودع، تقرير نهاية اليوم، الملاحظات · Warehouse bills, the end-of-day report, notes.</p>
@@ -1328,6 +1330,6 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <script src="vendor/firebase-firestore-compat.js"></script>
 <script src="vendor/firebase-messaging-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="app.js?v=26"></script>
+<script src="app.js?v=27"></script>
 </body>
 </html>
