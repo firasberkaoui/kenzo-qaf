@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='25',box=document.getElementById('v-loading');
+  const V='26',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -2487,7 +2487,8 @@ async function makePDF(html,name,btn,meta){
   finally{pdfBusy=false;if(btn){btn.disabled=false;btn.textContent=old}}
 }
 
-/* ---------- download reports: the chosen kinds and dates, with their photos, in files of a size a phone can handle ---------- */
+/* ---------- download reports: the chosen kinds and dates, with their photos, each kind in its own file (a long one in several, of a size a phone can handle) ---------- */
+const EX_FILE={note:'notes',rep:'end-of-day',money:'closings',buys:'bills',stock:'returns-waste',deps:'deposits',hand:'cash-handovers',fin:'accountant-reports',staff:'penalties'};
 const EX_KINDS=[['note','الملاحظات والمشاكل','Notes and problems','notes',x=>x.t==='inc'||x.t==='quick'],['rep','تقارير نهاية اليوم','End-of-day reports','notes',x=>x.t==='rep'],['money','التقفيلات','Closings','money'],['buys','الفواتير','Bills','buys'],
   ['stock','الإرجاع والهدر وانتهاء الصلاحية','Returns, waste, expiry','stock'],['deps','الإيداعات','Deposits','deps'],['hand','تسليم الكاش','Cash handovers','hand'],['fin','تقارير المحاسب','Accountant reports','fin'],['staff','الجزاءات والقرارات','Penalties and decisions','staff']];
 const EX_MAX=92,EX_ITEMS=40,EX_PICS=30;
@@ -2506,7 +2507,8 @@ function drawExport(){
   const p=exPlan;if(!p){$('x_out').innerHTML='';return}
   /* branch staff are shown closings and bills for 15 days: say so, or the file would look complete */
   const cut=!isMgmt()&&role!=='accountant'&&p.from<addDays(bizDate(),-14)&&p.ks.some(k=>k[3]==='money'||(k[3]==='buys'&&role!=='procurement'));
-  $('x_out').innerHTML=(cut?`<p class="dayline">${esc(L('التقفيلات والفواتير: آخر 15 يوماً فقط.','Closings and bills: the last 15 days only.'))}</p>`:'')+(p.parts.length?`<h3 class="h">${esc(L(`${p.n} سجل في ${p.parts.length} ملف`,`${p.n} records in ${p.parts.length} file${p.parts.length===1?'':'s'}`))}</h3>`+p.parts.map((l,i)=>`<div class="tkc"><div><b>${esc(L(`ملف ${i+1} من ${p.parts.length}`,`File ${i+1} of ${p.parts.length}`))}</b> ${p.done.has(i)?`<span class="tag k">✓ ${esc(L('جهز','Made'))}</span>`:''}<div class="muted">${esc(l[0].date)} → ${esc(l[l.length-1].date)} · ${esc(L(`${l.length} سجل`,`${l.length} records`))}${p.pics?` · ${esc(L(`${sum(l,picsOf)} صورة`,`${sum(l,picsOf)} photos`))}`:''}</div></div><button class="btn${p.done.has(i)?' ghost':''}" type="button" data-xp="${i}"${pdfBusy?' disabled':''}>⬇ ${esc(L('جهّز الملف','Make the file'))}</button></div>`).join('')
+  $('x_out').innerHTML=(cut?`<p class="dayline">${esc(L('التقفيلات والفواتير: آخر 15 يوماً فقط.','Closings and bills: the last 15 days only.'))}</p>`:'')+(p.parts.length?`<h3 class="h">${esc(L(`${p.n} سجل في ${p.parts.length} ملف`,`${p.n} records in ${p.parts.length} file${p.parts.length===1?'':'s'}`))}</h3>`+p.ks.map(k=>{const own=p.parts.map((q,i)=>({q,i})).filter(o=>o.q.k===k);
+    return own.length?own.map(({q,i})=>{const l=q.l;return `<div class="tkc"><div><b>${esc(L(k[1],k[2]))}${q.of>1?` <span class="muted">${esc(L(`ملف ${q.no} من ${q.of}`,`File ${q.no} of ${q.of}`))}</span>`:''}</b> ${p.done.has(i)?`<span class="tag k">✓ ${esc(L('جهز','Made'))}</span>`:''}<div class="muted">${esc(l[0].date)} → ${esc(l[l.length-1].date)} · ${esc(L(`${l.length} سجل`,`${l.length} records`))}${p.pics?` · ${esc(L(`${sum(l,picsOf)} صورة`,`${sum(l,picsOf)} photos`))}`:''}</div></div><button class="btn${p.done.has(i)?' ghost':''}" type="button" data-xp="${i}"${pdfBusy?' disabled':''}>⬇ ${esc(L('جهّز الملف','Make the file'))}</button></div>`}).join(''):`<div class="tkc"><div><b>${esc(L(k[1],k[2]))}</b><div class="muted">${esc(L('لا يوجد شيء في هذه الأيام','Nothing on these days'))}</div></div></div>`}).join('')
     :`<div class="empty">${esc(L('لا يوجد شيء في هذه الأيام','Nothing on these days'))}</div>`);
 }
 /* changing a choice makes the old list wrong */
@@ -2523,22 +2525,26 @@ $('fe').addEventListener('submit',async e=>{
     if(who!==dataKey)return;
     /* never an incomplete file that looks complete */
     if(olderBusy()||!cols.every(ready)||cols.some(c=>from<liveFrom()&&(oldFrom[c]||'9')>from)){say('exMsg','لم تصل كل التقارير. تأكد من الإنترنت وحاول مرة ثانية · Not all reports arrived. Check the internet and try again',1);return}
-    const l=[],got=new Set();
-    ks.forEach(k=>rows(k[3]).forEach(x=>{const id=k[3]+x._dept+x.id;if(!got.has(id)&&(!k[4]||k[4](x))&&!x.void&&x.date>=from&&x.date<=to&&(!br||exBranch(x)===br)){got.add(id);l.push(x)}}));
-    l.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.at||0)-(b.at||0));
-    const parts=[];let cur=[],n=0;
-    l.forEach(x=>{const p=pics?picsOf(x):0;if(cur.length&&(cur.length>=EX_ITEMS||n+p>EX_PICS)){parts.push(cur);cur=[];n=0}cur.push(x);n+=p});if(cur.length)parts.push(cur);
-    exPlan={parts,n:l.length,from,to,br,pics,ks,done:new Set()};say('exMsg','');drawExport();
+    /* each kind by itself: a file never mixes two kinds */
+    const parts=[],got=new Set();let total=0;
+    ks.forEach(k=>{
+      const l=rows(k[3]).filter(x=>{const id=k[3]+x._dept+x.id;if(got.has(id)||(k[4]&&!k[4](x))||x.void||x.date<from||x.date>to||(br&&exBranch(x)!==br))return false;got.add(id);return true});
+      l.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.at||0)-(b.at||0));total+=l.length;
+      const own=[];let cur=[],n=0;
+      l.forEach(x=>{const p=pics?picsOf(x):0;if(cur.length&&(cur.length>=EX_ITEMS||n+p>EX_PICS)){own.push(cur);cur=[];n=0}cur.push(x);n+=p});if(cur.length)own.push(cur);
+      own.forEach((c,i)=>parts.push({k,l:c,no:i+1,of:own.length}));
+    });
+    exPlan={parts,n:total,from,to,br,pics,ks,done:new Set()};say('exMsg','');drawExport();
   }finally{btn.disabled=false}
 });
 $('x_out').addEventListener('click',async e=>{
   const b=e.target.closest('[data-xp]');if(!b||pdfBusy||!exPlan||viewAs||!anyDown())return;
-  const p=exPlan,i=+b.dataset.xp,l=p.parts[i],who=dataKey,before=new Set(Object.keys(fileCache)),place=p.br?brL(p.br):L('كل الفروع','All branches'),kinds=p.ks.map(k=>L(k[1],k[2])).join(L('، ',', '));
+  const p=exPlan,i=+b.dataset.xp,q=p.parts[i],l=q.l,who=dataKey,before=new Set(Object.keys(fileCache)),place=p.br?brL(p.br):L('كل الفروع','All branches'),kind=L(q.k[1],q.k[2]),staff=q.k[3]==='staff';
   const gone=()=>who!==dataKey||p!==exPlan||current!=='export';
   pdfBusy=true;document.querySelectorAll('[data-xp]').forEach(x=>x.disabled=true);
   try{
     await Promise.all(PDF_LIBS.map(loadScript));const pdf=newPDF(),st={n:0};
-    await drawPaper(pdf,paperHost(pH(L('تنزيل التقارير','Report download'),place+' · '+p.from+' → '+p.to)+`<p class="blk">${esc(kinds)}</p><p class="blk">${esc(L(`ملف ${i+1} من ${p.parts.length}`,`File ${i+1} of ${p.parts.length}`))} · ${esc(L('نزّله ','Downloaded by '))}${esc(myName())} · ${esc(fmtDay(Date.now()))}</p>`
+    await drawPaper(pdf,paperHost(pH(kind,place+' · '+p.from+' → '+p.to)+`<p class="blk">${q.of>1?esc(L(`ملف ${q.no} من ${q.of}`,`File ${q.no} of ${q.of}`))+' · ':''}${esc(L('نزّله ','Downloaded by '))}${esc(myName())} · ${esc(fmtDay(Date.now()))}</p>`
       +pTable([L('اليوم','Date'),L('النوع','Type'),L('المكان','Place'),L('سجّلها','By')],l.map(x=>[esc(x.date),esc(itemMeta(x).title.split(' · ')[0]),esc(itemDept(x)?whereS(x):x.branch?brL(x.branch):''),esc(x.byName||'')]))),st);
     for(let n=0;n<l.length;n+=4){
       if(gone())return;b.textContent=`${Math.round(n/l.length*100)}%`;
@@ -2546,8 +2552,7 @@ $('x_out').addEventListener('click',async e=>{
       await drawPaper(pdf,paperHost(h),st);
     }
     if(gone())return;pageNumbers(pdf,st.n);p.done.add(i);
-    const only=p.ks.length===1&&p.ks[0][3]==='staff';
-    offerFile(pdf.output('blob'),pdfName(only?'penalties':'reports',p.br||'all',l[0].date,l[l.length-1].date,p.parts.length>1?`${i+1}of${p.parts.length}`:''),{noshare:true,c:only?'staff':'report',title:[kinds,place,p.from+' → '+p.to,p.parts.length>1?`${i+1}/${p.parts.length}`:''].filter(Boolean).join(' · ')});
+    offerFile(pdf.output('blob'),pdfName(EX_FILE[q.k[0]],p.br||'all',l[0].date,l[l.length-1].date,q.of>1?`${q.no}of${q.of}`:''),{noshare:true,once:true,c:staff?'staff':'report',title:[kind,place,p.from+' → '+p.to,q.of>1?`${q.no}/${q.of}`:''].filter(Boolean).join(' · ')});
   }catch(err){note(L(...PDF_BAD))}
   finally{Object.keys(fileCache).forEach(k=>{if(!before.has(k))delete fileCache[k]});pdfBusy=false;if(current==='export')drawExport()}
 });
@@ -2565,6 +2570,8 @@ function offerFile(blob,name,m){
     if(q('[data-frs]')){navigator.share({files:[file],title:name}).then(()=>logShare('file',m)).catch(err=>{if(!err||err.name!=='AbortError')note(L('تعذّرت المشاركة. احفظ الملف وأرفقه.','Could not share. Save the file and attach it.'))})}
     if(q('[data-frw]'))logShare('wa',m);
     if(q('[data-fr]')||q('[data-fro]'))logShare('save',m);
+    /* several files to make: step aside so the next one can be tapped */
+    if(m.once&&q('[data-fr]')){setTimeout(()=>{if(box.querySelector('[data-fr]')&&box.querySelector('[data-fr]').href===url)box.hidden=true},300);setTimeout(()=>URL.revokeObjectURL(url),60000)}
     if(q('[data-fra]')){box.hidden=true;m.again()}
     if(q('[data-frx]')){box.hidden=true;setTimeout(()=>URL.revokeObjectURL(url),60000)}};
 }

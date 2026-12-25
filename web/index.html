@@ -399,7 +399,7 @@ body:not(.nonav) .wrap{padding-top:16px}
 .apr{margin:12px 0}.apr .checks{margin-top:6px}#appsBox summary,.foldsec>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;list-style:none}.foldsec>summary::-webkit-details-marker{display:none}.foldsec>summary::after{content:"▾";font-size:20px}.foldsec[open]>summary::after{content:"▴"}.foldsec>summary h2{margin:0;font-size:19px}
 #logoBox summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center}
 #fileReady{position:fixed;inset-inline:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:120;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
-#fileReady[hidden]{display:none}
+#fileReady[hidden]{display:none}body:has(#fileReady:not([hidden])) main{padding-bottom:300px}
 tr.warnrow td{background:rgba(179,38,30,.08)}
 #tBody .pt{display:block;overflow-x:auto;white-space:nowrap;border-collapse:collapse;max-width:100%}#tBody .pt th,#tBody .pt td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:start}#tBody .pt td:not(:first-child){text-align:end}
 #tBody .pt tfoot td{font-weight:800}#tBody .pkv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}#tBody .pkv div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:grid}#tBody .pkv span{font-size:12.5px;color:var(--soft)}#tBody .neg{color:var(--redt)}
@@ -483,7 +483,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <div class="card2" id="installBox" hidden></div>
 <div class="card2" id="pushBox" hidden></div>
 
-<section class="view" id="v-loading" data-v="25">
+<section class="view" id="v-loading" data-v="26">
   <div class="sec"><h2>جاري التحميل… <span class="en">Loading…</span></h2></div>
 </section>
 
@@ -1006,7 +1006,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     <p style="margin:14px 0 6px"><b>ماذا تنزّل؟ · What to download?</b></p>
     <div class="tkl" id="x_kinds" data-raw></div>
     <label class="check" style="margin-top:14px"><input type="checkbox" id="x_pics" checked><span>مع الصور · With photos</span></label>
-    <p class="hint">الفترة الطويلة تنقسم إلى عدة ملفات. التسجيلات الصوتية وملفات PDF المرفقة تبقى في التطبيق. كل تنزيل ينحفظ باسمك · Long periods are split into several files. Voice notes and attached PDFs stay in the app. Every download is recorded with your name.</p>
+    <p class="hint">كل نوع ينزل في ملف لحاله، والفترة الطويلة تنقسم إلى عدة ملفات. التسجيلات الصوتية وملفات PDF المرفقة تبقى في التطبيق. كل تنزيل ينحفظ باسمك · Each kind comes in its own file, and long periods are split into several. Voice notes and attached PDFs stay in the app. Every download is recorded with your name.</p>
     <div class="send2"><button class="btn" type="submit" id="exBtn">اعرض الملفات · Show the files</button><span class="msg" id="exMsg" role="status"></span></div>
   </form>
   <div id="x_out" data-raw></div>
@@ -1328,6 +1328,6 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <script src="vendor/firebase-firestore-compat.js"></script>
 <script src="vendor/firebase-messaging-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="app.js?v=25"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>
