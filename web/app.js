@@ -92,7 +92,7 @@ const KINDS=[
   ['broken','كسر صحن','Broken plate','loss'],
   ['damaged','تلف المنتج','Damaged product','loss'],
   ['mod','طلب خاص لم يُنفّذ','Request not followed','err'],
-  ['missing','صنف ناقص','Missing item','err'],
+  ['missing','صنف ناقص من الطلب','Item missing from the order','err'],
   ['quality','مشكلة في جودة الطبق','Quality problem','err'],
   ['foreign','جسم غريب في الطبق','Foreign object','err'],
   ['late','تأخير الطلب','Late order','svc'],
@@ -112,11 +112,23 @@ const KINDS=[
 /* the note types each kind of department sees (accommodation and the warehouse have no orders) */
 const ORDER_CATS=new Set(['kitchen','service','cafe']);
 const kindsFor=dep=>{const c=deptOf(dep).cat;return KINDS.filter(k=>k[0]!=='staff'&&(ORDER_CATS.has(c)||!c||['damaged','broken','equipment','out','train','clean','safety','money','other'].includes(k[0])))};
-/* shown first; the others are under "More choices" */
-const COMMON=['wrong','serve','missing','late','complaint','broken','damaged','equipment'];
+/* the five categories of notes: the writer picks one, then the type inside it. Each type is in one category only */
+const KG=[
+  ['orders','الطلبات','Orders',['wrong','serve','mod','missing','late'],'#1d928a','<rect x="5" y="4.500" width="14" height="16.500" rx="2"/><path d="M9 4.500V3h6v1.500M9 10h6M9 13.500h6M9 17h4"/>'],
+  ['guest','الضيف','Guest',['complaint','quality','comp'],'#4f74c8','<path d="M4 20l1.400-4A8 8 0 1 1 8.500 19z"/><path d="M12 8.500v4M12 15.300v.1"/>'],
+  ['loss','التلف والنواقص','Damage and shortages',['broken','damaged','wasted','void','out'],'#c98419','<path d="M12 3l8 4.300v9.400L12 21l-8-4.300V7.300zM4 7.300l8 4.300 8-4.300M12 11.600V21"/>'],
+  ['care','الصيانة والسلامة','Maintenance and safety',['equipment','clean','safety','foreign'],'#6d7f93','<path d="M20 7.500a5 5 0 0 1-6.600 5.300L7.200 19a2.100 2.100 0 0 1-3-3l6.200-6.200A5 5 0 0 1 16.500 4L13.700 6.800l.6 2.900 2.900.6z"/>'],
+  ['admin','الإدارة','Management',['money','staff','train','other'],'#8a6bb0','<rect x="3.500" y="7.500" width="17" height="12" rx="2"/><path d="M9 7.500V5.500a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3.500 13h17"/>']
+];
+const kgOf=k=>(KG.find(g=>g[3].includes(k))||KG[KG.length-1])[0];
+const kgIcon=(g,s)=>`<svg viewBox="0 0 24 24" width="${s||26}" height="${s||26}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${g[5]}</svg>`;
+const kgTag=k=>{const g=KG.find(x=>x[0]===kgOf(k));return `<span class="tag kgt" style="--kc:${g[4]}">${kgIcon(g,17)}${esc(L(g[1],g[2]))}</span>`};
+/* a guest complaint is a note of that type, or any note with "The guest complained" ticked */
+const isCompl=i=>!!i.gc||i.kind==='complaint';
 const WASTED=['wasted','void','damaged','broken'];
 const ERR=new Set(['wrong','serve','mod','missing','quality','foreign']);
 const G={
+  gc:KINDS.map(k=>k[0]).filter(k=>!['complaint','staff','train'].includes(k)),
   order:['serve','damaged','wrong','mod','missing','quality','foreign','late','wasted','comp','void','complaint'],
   ask:['wrong','mod','missing'],
   comp:['comp'],
@@ -282,12 +294,12 @@ const myName=()=>(me&&me.name)||(fbUser&&fbUser.email)||'';
 
 /* ---------- fill lists ---------- */
 /* "staff issue" moved to staff penalties; old notes of that kind still show */
+let kStep='',kGrp='',kLast='';
 const kindVal=()=>{const c=document.querySelector('input[name=i_kind]:checked');return c?c.value:''};
 function drawKinds(dep){
-  const cur=kindVal(),list=kindsFor(dep);
-  list.sort((p,q)=>{const i=COMMON.indexOf(p[0]),j=COMMON.indexOf(q[0]);return (i<0?99:i)-(j<0?99:j)});
-  const few=list.length>10;$('i_kmore').dataset.few=few?'1':'';
-  $('i_kinds').innerHTML=list.map(k=>`<label class="${k[3]}${few&&!COMMON.includes(k[0])?' rare':''}"><input type="radio" name="i_kind" id="ik_${k[0]}" value="${k[0]}"${k[0]===cur?' checked':''}><span><b><span class="ar">${esc(k[1])}</span><span class="en">${esc(k[2])}</span></b></span></label>`).join('');
+  const cur=kindVal(),can=kindsFor(dep),list=KG.flatMap(g=>g[3].map(k=>can.find(x=>x[0]===k)).filter(Boolean)),bi2=(a,e)=>`<span class="ar">${esc(a)}</span><span class="en">${esc(e)}</span>`;
+  $('i_groups').innerHTML=KG.map(g=>{const l=list.filter(k=>g[3].includes(k[0]));return l.length?`<button type="button" class="kg" data-kg="${g[0]}" style="--kc:${g[4]}"><span class="kgi">${kgIcon(g)}</span><span class="kgn"><b>${bi2(g[1],g[2])}</b><small>${bi2(l.map(k=>k[1]).join('، '),l.map(k=>k[2]).join(', '))}</small></span></button>`:''}).join('');
+  $('i_kinds').innerHTML=list.map(k=>`<label data-kgk="${kgOf(k[0])}"><input type="radio" name="i_kind" id="ik_${k[0]}" value="${k[0]}"${k[0]===cur?' checked':''}><span><b><span class="ar">${esc(k[1])}</span><span class="en">${esc(k[2])}</span></b></span></label>`).join('');
   markTiles('i_kinds');showGroups();
 }
 drawKinds('');
@@ -298,7 +310,7 @@ $('i_src').innerHTML=opts(SOURCES,'',CHOOSE);
 $('i_action').innerHTML=opts(ACTIONS,'',CHOOSE);
 $('i_reason').innerHTML=opts(COMP_R,'',CHOOSE);
 $('i_urg').innerHTML=opts(URG,'med');
-$('nKind').innerHTML=opts(KINDS.map(k=>k.slice(0,3)),'','كل الأنواع · All types');
+$('nKind').innerHTML=opts(KG.flatMap(g=>[['g:'+g[0],'▪ '+g[1]+' (الكل)','▪ '+g[2]+' (all)'],...g[3].map(k=>KINDS.find(x=>x[0]===k).slice(0,3))]),'','كل الأنواع · All types');
 $('nDept').innerHTML=opts(DEPT_O,'','كل الأقسام · All');
 $('nBranch').innerHTML=opts(BR,'','كل الفروع · All');
 $('aBranch').innerHTML=opts(BR,'','كل الفروع · All');
@@ -366,10 +378,16 @@ const QUEUED='حُفظ على جوالك وسيُرسل عند عودة الإن
 
 /* ---------- note form ---------- */
 function markTiles(box){$(box).querySelectorAll('label').forEach(l=>l.classList.toggle('on',l.querySelector('input').checked))}
+/* the note form opens in steps: category, then type, then the rest of the form */
 function showGroups(){
-  const k=kindVal();$('i_body').hidden=!k;
-  $('i_kinds').classList.toggle('picked',!!k);$('i_kchange').hidden=!k;$('i_kmore').hidden=!!k||!$('i_kmore').dataset.few||$('i_kinds').classList.contains('all');
+  const k=kindVal();
+  if(k!==kLast||!kStep){kLast=k;if(k){kStep='done';kGrp=kgOf(k)}else if(kStep!=='kind')kStep='group'}
+  const g=KG.find(x=>x[0]===kGrp);if(kStep==='kind'&&!(g&&document.querySelector(`#i_kinds [data-kgk="${kGrp}"]`)))kStep='group';
+  $('i_groups').hidden=kStep!=='group';$('i_gback').hidden=kStep==='group';$('i_kinds').hidden=kStep==='group';$('i_kchange').hidden=kStep!=='done';$('i_body').hidden=kStep!=='done';$('iBtn').style.display=kStep==='done'?'':'none';
+  if(kStep!=='group'){$('i_gback').style.setProperty('--kc',g[4]);$('i_gback').innerHTML=`<span class="kgi">${kgIcon(g,22)}</span><b><span class="ar">${esc(g[1])}</span><span class="en">${esc(g[2])}</span></b><small>${esc(L('تغيير التصنيف','Change category'))}</small>`}
+  $('i_kinds').querySelectorAll('label').forEach(l=>{l.hidden=kStep==='done'?!l.querySelector('input').checked:l.dataset.kgk!==kGrp});
   document.querySelectorAll('#fi [data-g]').forEach(el=>{el.hidden=!k||!G[el.dataset.g].includes(k)});
+  {const c=deptOf($('i_dept').value).cat;if(c&&!ORDER_CATS.has(c))$('i_gcBox').hidden=true}
   priceHint();
 }
 function priceHint(){
@@ -378,8 +396,11 @@ function priceHint(){
   if(m&&kindVal()==='comp'&&!$('i_value').value)$('i_value').value=m[2];
 }
 $('i_item').addEventListener('change',priceHint);
-$('i_kmore').onclick=()=>{$('i_kinds').classList.add('all');$('i_kmore').hidden=true};
-$('i_kchange').onclick=()=>{$('i_kinds').classList.remove('picked');$('i_kinds').classList.add('all');$('i_kchange').hidden=true};
+$('i_groups').addEventListener('click',e=>{const b=e.target.closest('[data-kg]');if(!b)return;kGrp=b.dataset.kg;kStep='kind';showGroups();$('i_gback').focus({preventScroll:true})});
+$('i_gback').onclick=()=>{kStep='group';showGroups();const b=document.querySelector(`#i_groups [data-kg="${kGrp}"]`);if(b)b.focus({preventScroll:true})};
+$('i_kchange').onclick=()=>{kStep='kind';showGroups()};
+/* picking the same type again changes nothing in the list, but opens the form again */
+$('i_kinds').addEventListener('click',e=>{if(e.target.name==='i_kind'&&kStep!=='done'){kStep='';showGroups()}});
 $('i_kinds').addEventListener('change',()=>{markTiles('i_kinds');showGroups();if(kindVal()==='comp'&&!$('i_action').value)$('i_action').value='free';saveDraft()});
 /* one tick in plain sight, the same as "Urgent" under More details */
 const drawNow=()=>{$('i_now').checked=$('i_urg').value==='high'};
@@ -422,7 +443,7 @@ const SALES_IDS=['cash','mada','visa','mc','kapp','hunger','jahez','toyou','keet
 function prefillOps(){
   const d=$('r_date').value,dep=$('r_dept').value;
   const list=rows('notes').filter(x=>x.dept===dep&&x.t==='inc'&&x.date===d);
-  const c={errors:list.filter(i=>ERR.has(i.kind)).length,delays:list.filter(i=>i.kind==='late').length,compl:list.filter(i=>i.kind==='complaint').length,cancel:list.filter(i=>i.kind==='void').length};
+  const c={errors:list.filter(i=>ERR.has(i.kind)).length,delays:list.filter(i=>i.kind==='late').length,compl:list.filter(isCompl).length,cancel:list.filter(i=>i.kind==='void').length};
   let used=false;
   for(const k in c){const el=$(OPS_ID[k]);if(c[k]&&!el.value&&!el.closest('[hidden]')){el.value=c[k];used=true}}
   $('r_prefill').textContent=used?'بعض الأعداد مأخوذة من ملاحظات قسمك اليوم، عدّلها إذا لزم · Some counts come from your department\'s notes today; change them if needed.':'';
@@ -1144,7 +1165,7 @@ function renderMaint(){
 $('mtTabs').addEventListener('click',e=>{const b=e.target.closest('[data-mtt]');if(b){mtTab=b.dataset.mtt;renderMaint()}});
 /* opens the note form on the maintenance choice */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-newmt]');if(!b)return;e.preventDefault();location.hash='#incident';
-  setTimeout(()=>{const q=document.querySelector('input[name=i_kind][value=equipment]');if(q&&!editing){q.checked=true;markTiles('i_kinds');showGroups();$('i_detail').focus()}},80)});
+  setTimeout(()=>{const q=document.querySelector('input[name=i_kind][value=equipment]');if(q&&!editing){q.checked=true;kStep='';markTiles('i_kinds');showGroups();$('i_detail').focus()}},80)});
 
 const allMoney=()=>rows('money');
 const allCash=()=>rows('money').filter(x=>x.t==='cash');
@@ -2245,6 +2266,7 @@ async function itemPaper(x,out){
   if(['inc','quick','rep'].includes(x.t)){
     P('سجّلها','Logged by',x.byName);P('الوقت','Time',fmtDay(x.at));
     if(x.t==='inc'){
+      P('التصنيف','Category',lab(KG,kgOf(x.kind)));if(isCompl(x))P('الضيف اشتكى','The guest complained',L('نعم','Yes'));
       P('الحالة','Status',x.status==='done'?L('تم الحل','Solved'):isMt(x)?lab(STAGES,stageOf(x)):L('مفتوحة','Open'));P('الأهمية','Urgency',lab(URG,x.urg||'med'));if(x.allergy)P('حساسية','Allergy',L('نعم','Yes'));
       P('الطبق','Plate',x.item);P('رقم الطلب','Order',x.order);P('الطاولة','Table',x.table);P('طلب الضيف','Guest asked',x.asked);P('ما خرج','What was sent',x.sent);if(x.action)P('الإجراء','Action',lab(ACTIONS,x.action));if(num(x.value))P('الخسارة (ريال)','Lost (SAR)',sar(x.value));
       if(!out)P('الموظف المعني','Staff involved',x.staff);if(x.mcost!=null)P('تكلفة الصيانة (ريال)','Repair cost (SAR)',sar(x.mcost));P('فاتورة الصيانة','Repair bill',x.mbill);
@@ -2307,7 +2329,7 @@ function weekScore(b,from,to){
   const closed=days.filter(d=>x.cash.some(c=>c.date===d)).length,orders=sum(x.cash,c=>c.orders),sales=sum(x.cash,cashSales);
   /* a complaint may be both a note and a number in the closing: each day counts the larger of the two */
   /* the number of orders is optional: complaints are compared only with days that have it */
-  const compl=sum(days.filter(d=>x.cash.some(c=>c.date===d&&num(c.orders))),d=>Math.max(x.inc.filter(i=>i.date===d&&i.kind==='complaint').length,sum(x.cash.filter(c=>c.date===d),c=>num((c.ops||{}).compl)||0)));
+  const compl=sum(days.filter(d=>x.cash.some(c=>c.date===d&&num(c.orders))),d=>Math.max(x.inc.filter(i=>i.date===d&&isCompl(i)).length,sum(x.cash.filter(c=>c.date===d),c=>num((c.ops||{}).compl)||0)));
   const kit=DEPTS.filter(d=>d.b===b&&!d.sales&&!d.off&&!['housing','warehouse'].includes(d.cat)).map(d=>d.id),sent=closed+sum(kit,k=>days.filter(d=>x.reps.some(r=>r.dept===k&&r.date===d)).length),due=7*(1+kit.length);
   /* problems get two days before they count as not solved */
   const isFixed=i=>i.status==='done'||i.mst==='fixed',due2=x.inc.filter(i=>isFixed(i)||Date.now()-(i.at||0)>2*864e5),fixed=due2.filter(isFixed).length;
@@ -3188,9 +3210,9 @@ function drillList(D){
   const inc=()=>allItems().filter(x=>x.t==='inc'&&inR(x)),reps=()=>latestReps(allItems().filter(x=>x.t==='rep'&&inR(x))),cash=()=>D.fin?finalMoney(inR).map(x=>Object.assign(x,{t:'final'})):allCash().filter(x=>inR(x)&&!x.void),buys=()=>allBuys().filter(x=>inR(x)&&!x.void&&(!D.fin||x.chk)),st=t=>allStock().filter(x=>inR(x)&&!x.void&&(!t||x.t===t)),staff=()=>allStaff().filter(inR),op=n=>[...cash(),...reps()].filter(x=>num((x.ops||{})[n]));
   const wrep=t=>reps().filter(r=>(r.waste||[]).some(w=>!t||(t==='exp')===(w.reason==='expired')));
   const M={sales:cash,diff:()=>cash().filter(x=>num(x.diff)),shortall:()=>cash().filter(x=>shortOf(x)<0),overall:()=>cash().filter(x=>overOf(x)>0),mistakes:()=>[...inc().filter(x=>ERR.has(x.kind)),...op('errors')],comp:()=>inc().filter(x=>x.kind==='comp'),waste:()=>[...inc().filter(x=>WASTED.includes(x.kind)),...wrep(),...st('waste'),...st('exp')],
-    compl:()=>[...inc().filter(x=>x.kind==='complaint'),...op('compl')],purch:buys,notes:inc,urgent:()=>inc().filter(x=>x.status!=='done'&&isUrgent(x)),loss:()=>[...inc().filter(x=>num(x.value)),...cash().filter(x=>num(x.diff)<0),...wrep()],
-    reps,solved:()=>inc().filter(x=>x.status==='done'),guest:()=>uniq([...inc().filter(x=>x.kind==='complaint'),...op('compl'),...op('praise')]),wait:()=>op('waitmin'),
-    kind:()=>inc().filter(x=>x.kind===v),src:()=>inc().filter(x=>x.src===v),dept:()=>inc().filter(x=>x.dept===v),ch:()=>inc().filter(x=>x.ch===v&&(ERR.has(x.kind)||x.kind==='late')),compr:()=>inc().filter(x=>x.kind==='comp'&&(x.reason||'other')===v),item:()=>inc().filter(x=>ERR.has(x.kind)&&norm(x.item)===norm(v)),
+    compl:()=>[...inc().filter(isCompl),...op('compl')],purch:buys,notes:inc,urgent:()=>inc().filter(x=>x.status!=='done'&&isUrgent(x)),loss:()=>[...inc().filter(x=>num(x.value)),...cash().filter(x=>num(x.diff)<0),...wrep()],
+    reps,solved:()=>inc().filter(x=>x.status==='done'),guest:()=>uniq([...inc().filter(isCompl),...op('compl'),...op('praise')]),wait:()=>op('waitmin'),
+    kind:()=>inc().filter(x=>x.kind===v),kg:()=>inc().filter(x=>kgOf(x.kind)===v),src:()=>inc().filter(x=>x.src===v),dept:()=>inc().filter(x=>x.dept===v),ch:()=>inc().filter(x=>x.ch===v&&(ERR.has(x.kind)||x.kind==='late')),compr:()=>inc().filter(x=>x.kind==='comp'&&(x.reason||'other')===v),item:()=>inc().filter(x=>ERR.has(x.kind)&&norm(x.item)===norm(v)),
     mix:()=>cash().filter(x=>num(x[v])),guestk:()=>v==='praise'?op('praise'):M.compl(),lossk:()=>({comp:M.comp,wasted:()=>inc().filter(x=>WASTED.includes(x.kind)),err:()=>inc().filter(x=>!['comp',...WASTED].includes(x.kind)&&num(x.value)),waste:()=>wrep(),cash:()=>cash().filter(x=>num(x.diff)<0)}[v]||(()=>[]))(),
     ret:()=>st('ret'),swaste:()=>[...st('waste'),...wrep('waste')],sexp:()=>[...st('exp'),...wrep('exp')],deps:()=>allDeps().filter(x=>inR(x)&&!x.void),
     hand:()=>allHand().filter(x=>inR(x)&&x.st!=='dep'),stk:()=>st(),pend:()=>[...cash(),...buys(),...st(),...allDeps().filter(x=>inR(x)&&!x.void)].filter(x=>!x.chk&&(D.p!=='buys'||x.t==='buy')),own:()=>buys().filter(x=>x.paid==='own'),day:()=>{const [a,d]=v.split('|');return buys().filter(x=>x.date===a&&x.dept===d)},short:()=>cash().filter(x=>num(x.diff)<0&&whoOf(x)===v),
@@ -3199,8 +3221,8 @@ function drillList(D){
 }
 /* how each number is worked out, in one plain sentence */
 const HOW={
-  guest:['الإشادات ÷ (الإشادات + الشكاوى). مثال: 3 إشادات و7 شكاوى = 3 من 10 = 30%. الأعداد يكتبها الكاشير في تقفيل اليوم، ومعها ملاحظات «شكوى ضيف».','Compliments ÷ (compliments + complaints). Example: 3 compliments and 7 complaints = 3 of 10 = 30%. The counts come from the day closings, plus the "Guest complaint" notes.'],
-  compl:['الشكاوى ÷ عدد الطلبات × 100. الشكاوى من تقفيل اليوم وملاحظات «شكوى ضيف».','Complaints ÷ orders × 100. Complaints come from the day closings and the "Guest complaint" notes.'],
+  guest:['الإشادات ÷ (الإشادات + الشكاوى). مثال: 3 إشادات و7 شكاوى = 3 من 10 = 30%. الأعداد يكتبها الكاشير في تقفيل اليوم، ومعها ملاحظات «شكوى ضيف» وعلامة «الضيف اشتكى».','Compliments ÷ (compliments + complaints). Example: 3 compliments and 7 complaints = 3 of 10 = 30%. The counts come from the day closings, plus the "Guest complaint" notes and any note ticked "The guest complained".'],
+  compl:['الشكاوى ÷ عدد الطلبات × 100. الشكاوى من تقفيل اليوم وملاحظات «شكوى ضيف» وكل ملاحظة عليها علامة «الضيف اشتكى».','Complaints ÷ orders × 100. Complaints come from the day closings and the "Guest complaint" notes and any note ticked "The guest complained".'],
   mistakes:['100% ناقص (أخطاء الطلبات ÷ عدد الطلبات). تُحسب فقط الأيام التي أُدخل فيها عدد الطلبات من فودكس.','100% minus (order mistakes ÷ orders). Only days with a Foodics order count are included.'],
   diff:['المبيعات الفعلية ناقص مبيعات فودكس. موجب = زيادة، سالب = عجز.','Actual sales minus Foodics sales. Plus = over, minus = short.'],
   waste:['قيمة الهدر والتالف والمكسور وانتهاء الصلاحية من الملاحظات والتقارير.','The value of waste, damage, breakage and expiry in notes and reports.'],
@@ -3361,7 +3383,7 @@ function setFormDefaults(){
 $('fi').addEventListener('submit',async e=>{
   e.preventDefault();
   const k=kindVal();
-  if(!k){say('iMsg','اختر ماذا حدث · Choose what happened',1);return}
+  if(!k||kStep!=='done'){say('iMsg','اختر ماذا حدث · Choose what happened',1);return}
   if(!val('i_detail')&&!val('i_item')){say('iMsg','اكتب ما حدث · Describe what happened',1);$('i_detail').focus();return}
   if(!fs||!fbUser)return;
   if(iRec.busy()){say('iMsg','أوقف التسجيل أولاً · Stop the recording first',1);return}
@@ -3381,7 +3403,7 @@ $('fi').addEventListener('submit',async e=>{
       try{const ref=fs.collection(`depts/${dept}/voice`).doc();if(await save(ref,Object.assign({data:c.data,uid:fbUser.uid,at:Date.now()},ex,c.secs!=null?{secs:c.secs}:{}))==='queued')queued=true;vids.push(ref.id);voiceCache[dept+'/'+ref.id]=c.data}catch(err){lost++}
     }
     const shown=id=>{const g=$(id).closest('[data-g]');return !g||!g.hidden};
-    const doc={t:'inc',date:$('i_date').value||(ed?ed.date:bizDate()),at:ed?ed.at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,kind:k,
+    const doc={t:'inc',date:$('i_date').value||(ed?ed.date:bizDate()),at:ed?ed.at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,kind:k,gc:shown('i_gc')&&$('i_gc').checked,
       src:val('i_src'),staff:val('i_staff'),detail:val('i_detail'),urg:shown('i_allergy')&&$('i_allergy').checked?'high':$('i_urg').value,status:'open',photos:ed?ed.photos:[],files:[...before,...fr.files],voice:[...vBefore,...vids]};
     Object.assign(doc,share);
     /* a note already sent keeps where it went, unless it turns out to be serious */
@@ -3399,9 +3421,9 @@ $('fi').addEventListener('submit',async e=>{
     if(ed&&ed.draft)await dropDraft(ed).catch(()=>{});
     $('i_to').value='';
     ['i_item','i_order','i_table','i_asked','i_sent','i_staff','i_detail','i_value','i_appr'].forEach(id=>$(id).value='');
-    ['i_ch','i_src','i_action','i_reason'].forEach(id=>$(id).value='');$('i_urg').value='med';$('i_allergy').checked=false;$('i_now').checked=false;
+    ['i_ch','i_src','i_action','i_reason'].forEach(id=>$(id).value='');$('i_urg').value='med';$('i_allergy').checked=false;$('i_gc').checked=false;$('i_now').checked=false;kStep='';
     document.querySelectorAll('input[name=i_kind]').forEach(r=>r.checked=false);markTiles('i_kinds');showGroups();
-    iPick.clear();$('i_kinds').classList.remove('all');iRec.clear();if(ed&&editing===ed){editing=null;showEditing()}saveDraft();
+    iPick.clear();iRec.clear();if(ed&&editing===ed){editing=null;showEditing()}saveDraft();
     say('iMsg',queued?QUEUED:lost?'أُرسلت الملاحظة بدون بعض المرفقات · Note sent without some attachments':'تم إرسال الملاحظة ✓ · Note sent',!!lost);
   }catch(err){say('iMsg',err&&err.code==='files'?'تعذّر إرسال المرفقات، حاول مرة ثانية · The attachments could not be sent, try again':errText(err),1)}finally{btn.disabled=false}
 });
@@ -3446,7 +3468,7 @@ function incCard(i,mode){
   const tags=[];
   if(i.allergy)tags.push('<span class="tag r">⚠ حساسية · Allergy</span>');
   if(i.urg!=='med'||!i.urg)tags.push(`<span class="tag ${i.urg==='high'?'r':''}">${esc(lab(URG,i.urg))}</span>`);
-  tags.unshift(chkTag(i));if(isMgmt()||leadBranch().length)tags.push(upTag(i));tags.push(repeatTag(i));if(isMt(i)&&i.status!=='done')tags.unshift(stageTag(i));
+  if(i.gc&&i.kind!=='complaint')tags.unshift(`<span class="tag a">${esc(L('الضيف اشتكى','The guest complained'))}</span>`);tags.unshift(kgTag(i.kind),chkTag(i));if(isMgmt()||leadBranch().length)tags.push(upTag(i));tags.push(repeatTag(i));if(isMt(i)&&i.status!=='done')tags.unshift(stageTag(i));
   const state=i.status==='done'?'<span class="tag lg ok">✓ تم الحل · Solved</span>':'<span class="tag lg a">مفتوحة · Open</span>';
   const info=[
     i.item&&['الطبق · Plate',i.item],i.order&&['رقم الطلب · Order',i.order],i.table&&['الطاولة · Table',i.table],i.ch&&['نوع الطلب · Order type',lab(CHANNELS,i.ch)],
@@ -3554,7 +3576,7 @@ function stats(list,money,buyList){
   const short=sd.reduce((t,r)=>t+r.short,0),over=sd.reduce((t,r)=>t+r.over,0),osales=sd.reduce((t,r)=>t+r.os,0),variance=sd.reduce((t,r)=>t+r.diff,0);
   const solvedL=inc.filter(i=>i.status==='done');
   const hrs=solvedL.filter(i=>i.doneAt&&i.at).map(i=>(i.doneAt-i.at)/36e5);
-  const compl=maxCount(inc,rep,i=>i.kind==='complaint','compl'),complO=maxCount(inc.filter(hasO),rep.filter(hasO),i=>i.kind==='complaint','compl'),praise=sum(rep,r=>r.ops&&r.ops.praise);
+  const compl=maxCount(inc,rep,isCompl,'compl'),complO=maxCount(inc.filter(hasO),rep.filter(hasO),isCompl,'compl'),praise=sum(rep,r=>r.ops&&r.ops.praise);
   const waits=rep.map(r=>num(r.ops&&r.ops.waitmin)).filter(x=>x!=null);
   return {inc,rep:rep0,opsRows:rep,sd,buys,purch:sum(buys,b=>b.amount),sales,orders,errs,mistakes,acc,compV,wastedV,errV,wasteV,short,over,osales,complO,variance,loss:compV+wastedV+errV+wasteV-short,
     allergy:inc.filter(i=>i.allergy).length,solved:solvedL.length,avgH:hrs.length?hrs.reduce((a,b)=>a+b,0)/hrs.length:null,
@@ -3617,7 +3639,7 @@ $('v-notes').addEventListener('click',e=>{const a=e.target.closest('[data-nbr]')
 function renderNotes(){
   const k=$('nKind').value,dp=$('nDept').value,nb=$('nBranch').value,f=$('nFrom').value,t=$('nTo').value;
   if(f)needFrom(f);
-  const all=allItems().filter(x=>(x.t==='inc'?(nFilter==='all'||(nFilter==='done'?x.status==='done':x.status!=='done'))&&(!k||x.kind===k):x.t==='quick'&&nFilter!=='done'&&!k)
+  const all=allItems().filter(x=>(x.t==='inc'?(nFilter==='all'||(nFilter==='done'?x.status==='done':x.status!=='done'))&&(!k||x.kind===k||'g:'+kgOf(x.kind)===k):x.t==='quick'&&nFilter!=='done'&&!k)
     &&(!nb||deptOf(x.dept).b===nb)&&(!dp||x.dept===dp)&&(!f||x.date>=f)&&(!t||x.date<=t)).sort(sortUrg);
   drawNoteTabs(all);
   {const l=(STAT&&STAT.list||[]).filter(x=>x.n>0);$('nStat').hidden=!l.length;$('nStat').innerHTML=l.length?`<b>${esc(L('ملاحظات محفوظة لم تُرسل منذ أكثر من 3 أيام','Saved notes not sent for more than 3 days'))}</b> ${l.map(x=>`<span class="nw">${esc(x.name)}: <b>${esc(x.n)}</b></span>`).join(' · ')}<small>${esc(L('العدد فقط، المحتوى عند صاحبها','Only the number; the content stays with its writer'))}</small>`:''}
@@ -3659,6 +3681,7 @@ function renderAnalysis(){
   else if(topKind){const h=half(topKind.label);la.push(`أكثر الملاحظات: ${h[0]}.`);le.push(`Most notes: ${h[1]||h[0]}.`)}
   if(!la.length){if(st.inc.length||st.rep.length){la.push('لا توجد مشاكل كبيرة في هذه الفترة.');le.push('No major problems in this period.')}else{la.push('لا توجد بيانات في هذه الفترة بعد.');le.push('No data in this period yet.')}}
   $('aLead').innerHTML=`${esc(la.join(' '))}<span class="en" dir="ltr" style="display:block;font-size:16px;margin-top:4px">${esc(le.join(' '))}</span>`;
+  $('aGroup').innerHTML=bars(countRows(st.inc,i=>kgOf(i.kind),k=>lab(KG,k)),null,null,'kg');
   $('aKind').innerHTML=bars(kindRows,null,k=>ERR.has(k),'kind');
   $('aSrc').innerHTML=bars(srcRows,null,null,'src');
   $('aDept').innerHTML=bars(countRows(st.inc,i=>i.dept,dname),null,null,'dept');
@@ -3832,8 +3855,8 @@ $('aCsv').onclick=()=>{
   const from=$('aFrom').value,to=$('aTo').value,br=$('aBranch').value;
   const items=allItems().filter(x=>x.date>=from&&x.date<=to&&(!br||deptOf(x.dept).b===br)).sort((a,b)=>a.at-b.at);
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const head=['Date','Time','Department','By','Record','Type','Allergy','Caused by','Order type','Order','Table','Plate','Guest asked','Sent','Action','Why free','Approved by','Value lost (SAR)','Staff','Details','Urgency','Status','Management reply','Orders'].concat(PAY.map(p=>p[2]),['Card (B)','Apps (C)','Actual net sales','Foodics net sales','Variance','Variance reason'],OPS.map(o=>o[2]),['Waste','Staff mistakes','Running low','Notes','Cashier','Supervisor']);
-  const rows=items.map(x=>{const s=x.sales||{},o=x.ops||{};return [x.date,fmtTime(x.at),dname(x.dept),x.byName,x.t==='inc'?'Note':'End-of-day report',x.t==='inc'?lab(KINDS,x.kind):'',x.allergy?'Yes':'',lab(SOURCES,x.src),lab(CHANNELS,x.ch),x.order,x.table,x.item,x.asked,x.sent,lab(ACTIONS,x.action),lab(COMP_R,x.reason),x.appr,x.value,x.staff,x.detail,x.t==='inc'?lab(URG,x.urg):'',x.t==='inc'?(x.status==='done'?'Solved':'Open'):'',x.reply,x.orders]
+  const head=['Date','Time','Department','By','Record','Category','Type','Guest complained','Allergy','Caused by','Order type','Order','Table','Plate','Guest asked','Sent','Action','Why free','Approved by','Value lost (SAR)','Staff','Details','Urgency','Status','Management reply','Orders'].concat(PAY.map(p=>p[2]),['Card (B)','Apps (C)','Actual net sales','Foodics net sales','Variance','Variance reason'],OPS.map(o=>o[2]),['Waste','Staff mistakes','Running low','Notes','Cashier','Supervisor']);
+  const rows=items.map(x=>{const s=x.sales||{},o=x.ops||{};return [x.date,fmtTime(x.at),dname(x.dept),x.byName,x.t==='inc'?'Note':'End-of-day report',x.t==='inc'?lab(KG,kgOf(x.kind)):'',x.t==='inc'?lab(KINDS,x.kind):'',x.t==='inc'&&isCompl(x)?'Yes':'',x.allergy?'Yes':'',lab(SOURCES,x.src),lab(CHANNELS,x.ch),x.order,x.table,x.item,x.asked,x.sent,lab(ACTIONS,x.action),lab(COMP_R,x.reason),x.appr,x.value,x.staff,x.detail,x.t==='inc'?lab(URG,x.urg):'',x.t==='inc'?(x.status==='done'?'Solved':'Open'):'',x.reply,x.orders]
     .concat(PAY.map(p=>s[p[0]]),[s.card,s.apps,s.total,s.foodics,s.diff,s.note],OPS.map(k=>o[k[0]]),[(x.waste||[]).map(w=>`${w.item} ${w.qty??''} ${w.unit} (${lab(WASTE_R,w.reason)})${w.value!=null?' '+w.value+' SAR':''}`).join(' | '),(x.mistakes||[]).map(m=>`${m.who}: ${m.what}${m.action?' → '+m.action:''}`).join(' | '),x.low,x.notes,x.cashier,x.sup]).map(q).join(',')});
   csvText(`kenzo-qaf-${from}-to-${to}.csv`,'\ufeff'+[head.map(q).join(','),...rows].join('\r\n'));
 };

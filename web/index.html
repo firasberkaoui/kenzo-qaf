@@ -47,7 +47,7 @@ main{padding:16px 0 80px}
 .grid.sm{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
 .stack{display:grid;gap:12px}
 .kinds{display:grid;grid-template-columns:1fr;gap:6px;margin:10px 0}
-.kinds label{position:relative;margin:0;border:1.5px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;background:var(--card);font-weight:400;display:flex;align-items:center;min-height:50px}.kinds:not(.all) .rare,.kinds.picked label:not(.on){display:none}
+.kinds label{position:relative;margin:0;border:1.5px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;background:var(--card);font-weight:400;display:flex;align-items:center;min-height:50px}.kinds label[hidden],.kinds[hidden]{display:none}
 .kinds label:focus-within{outline:3px solid var(--teal);outline-offset:2px}
 .kinds input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
 .kinds label>span{line-height:1.3}
@@ -55,7 +55,13 @@ main{padding:16px 0 80px}
 .kinds label.on{background:var(--band);border-color:var(--band)}
 .kinds b .en{display:block;font-size:13px;color:var(--soft);font-weight:400}
 .kinds label.on b{color:#f3efe6}.kinds label.on b .en{color:#b7c7c2}
-.kinds .err{border-inline-start:5px solid var(--red)}.kinds .loss{border-inline-start:5px solid #d38b1c}.kinds .svc{border-inline-start:5px solid var(--teal)}.kinds .money{border-inline-start:5px solid var(--mint)}
+.kgs{display:grid;gap:8px;margin:12px 0 4px}.kgs[hidden],.gback[hidden]{display:none}
+.kg,.gback{font:inherit;color:var(--ink);text-align:start;display:flex;align-items:center;gap:14px;width:100%;border:1.5px solid var(--line);border-radius:16px;background:var(--card);cursor:pointer}
+.kg{padding:12px 14px;min-height:72px}.kg:active{background:var(--tint)}.kg:focus-visible,.gback:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.kgi{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:13px;background:var(--tint);background:color-mix(in srgb,var(--kc) 16%,var(--card));color:var(--kc)}
+.kgn{min-width:0;flex:1}.kgn b{display:block;font-size:17px;line-height:1.35}.kgn b .en{display:block;font-size:14px;font-weight:400;color:var(--soft)}.kgn small{display:block;font-size:14px;line-height:1.5;color:var(--soft);margin-top:2px}.kgn small .en{display:block}
+.gback{padding:8px 12px;margin:12px 0 4px;min-height:56px;background:var(--tint)}.gback .kgi{width:38px;height:38px;border-radius:11px}.gback b{flex:1;font-size:16px}.gback b .en{display:block;font-size:13px;font-weight:400;color:var(--soft)}.gback small{font-size:14px;text-decoration:underline;color:var(--soft)}
+.tag.kgt{display:inline-flex;align-items:center;gap:5px}.tag.kgt svg{color:var(--kc);flex:none}
 .btn{border:0;border-radius:12px;min-height:46px;padding:10px 18px;font-weight:700;cursor:pointer;background:var(--mint);color:#0e1615;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .btn.ghost{background:transparent;border:1.5px solid var(--teal);color:var(--ink)}
 .btn.small{min-height:40px;padding:6px 12px;font-size:14px}
@@ -75,6 +81,7 @@ main{padding:16px 0 80px}
 .calc{margin:12px 0}
 .neg{color:var(--redt)}.pos{color:var(--amber)}.zero{color:var(--ok)}
 .send{position:sticky;bottom:0;background:var(--bg);padding:12px 0 calc(12px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line);z-index:2}
+.send:has(#iBtn[style*=none]):has(#iMsg:empty){display:none}
 .send .btn{flex:1 1 220px;font-size:18px;min-height:52px}
 .msg{font-weight:600}
 .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -556,9 +563,10 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     <div class="sec">
       <h2>ماذا حدث؟ <span class="en">What happened?</span></h2>
       <div id="i_deptBox"><label for="i_dept">القسم · Department</label><select id="i_dept"></select></div>
-      <div class="kinds" id="i_kinds" role="radiogroup" aria-label="نوع الملاحظة · Type of note"></div>
-      <button type="button" class="btn ghost small" id="i_kmore">خيارات أكثر · More choices</button>
-      <button type="button" class="btn ghost small" id="i_kchange" hidden>تغيير الاختيار · Change</button>
+      <div class="kgs" id="i_groups" role="group" aria-label="التصنيف · Category"></div>
+      <button type="button" class="gback" id="i_gback" hidden></button>
+      <div class="kinds" id="i_kinds" hidden role="radiogroup" aria-label="نوع الملاحظة · Type of note"></div>
+      <button type="button" class="btn ghost small" id="i_kchange" hidden>تغيير النوع · Change type</button>
     </div>
     <div class="sec" id="i_body" hidden>
       <div><label for="i_detail">اشرح ما حدث · Describe what happened</label><textarea id="i_detail" data-dictate></textarea></div>
@@ -566,6 +574,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <div data-g="value" style="margin-top:12px"><label for="i_value">قيمة الخسارة (ريال، اختياري) · Value lost (SAR, optional)</label><input id="i_value" type="number" inputmode="decimal" min="0" step="0.01"></div>
       <div data-g="comp" style="margin-top:12px"><label for="i_reason">لماذا كان مجانياً؟ · Why was it free?</label><select id="i_reason"></select></div>
       <label class="allergy" data-g="order" style="margin-top:12px"><input type="checkbox" id="i_allergy"><span>⚠ حساسية ضيف أو حمل <span class="en">· Guest allergy or pregnancy</span></span></label>
+      <label class="check" id="i_gcBox" data-g="gc" style="margin:0 0 12px"><input type="checkbox" id="i_gc"><span>الضيف اشتكى <span class="en">· The guest complained</span></span></label>
       <div class="att"><span class="lbl">المرفقات · Attachments</span>
       <div class="twobtn"><label class="icb" for="i_cam" data-ic="cam" title="التقاط صورة · Take a photo"></label><input id="i_cam" class="vh" type="file" accept="image/*" capture="environment">
       <label class="icb" for="i_files" data-ic="clip" title="صورة أو PDF · Photo or PDF"></label><input id="i_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
@@ -834,7 +843,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     </div>
   </div>
   <details class="more filt"><summary>تصفية · Filter</summary><div class="grid">
-    <div><label for="nKind">النوع · Type</label><select id="nKind"></select></div>
+    <div><label for="nKind">التصنيف أو النوع · Category or type</label><select id="nKind"></select></div>
     <div><label for="nBranch">الفرع · Branch</label><select id="nBranch"></select></div>
     <div><label for="nDept">القسم · Department</label><select id="nDept"></select></div>
     <div><label for="nFrom">من · From</label><input id="nFrom" type="date"></div>
@@ -1229,6 +1238,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <p class="lead" id="aLead"></p>
   <div class="figs" id="aKpis"></div>
   <div class="cols" id="aCols">
+    <div class="panel"><h3>الملاحظات حسب التصنيف <span class="en">Notes by category</span></h3><div id="aGroup"></div></div>
     <div class="panel"><h3>الملاحظات حسب النوع <span class="en">Notes by type</span></h3><div id="aKind"></div></div>
     <div class="panel"><h3>الخطأ من <span class="en">Caused by</span></h3><div id="aSrc"></div></div>
     <div class="panel"><h3>حسب القسم <span class="en">By department</span></h3><div id="aDept"></div></div>

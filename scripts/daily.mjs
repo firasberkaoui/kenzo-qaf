@@ -44,7 +44,7 @@ const BR_ROLES = ['brmgr', 'brhead', 'brsup'], LEGACY = ['head', 'headchef', 'su
 const deptsOf = u => BR_ROLES.includes(u.role) && u.branch ? DEPTS.filter(d => d.b === u.branch && !d.off).map(d => d.id)
   : u.role === 'whead' ? [u.dept || 'wh'] : LEGACY.includes(u.role) && u.dept ? [u.dept] : [];
 const KIND = {
-  wrong: ['طبق خطأ', 'wrong plate'], serve: ['خطأ في التقديم', 'serving mistake'], broken: ['كسر صحن', 'broken plate'], damaged: ['تلف المنتج', 'damaged product'], mod: ['طلب خاص لم يُنفّذ', 'request not followed'], missing: ['صنف ناقص', 'missing item'],
+  wrong: ['طبق خطأ', 'wrong plate'], serve: ['خطأ في التقديم', 'serving mistake'], broken: ['كسر صحن', 'broken plate'], damaged: ['تلف المنتج', 'damaged product'], mod: ['طلب خاص لم يُنفّذ', 'request not followed'], missing: ['صنف ناقص من الطلب', 'item missing from the order'],
   quality: ['مشكلة جودة', 'quality problem'], foreign: ['جسم غريب', 'foreign object'], late: ['تأخير', 'late order'],
   wasted: ['طلب تم إتلافه', 'order wasted'], comp: ['طلب مجاني', 'free order'], void: ['إلغاء بعد التحضير', 'cancelled after cooking'],
   complaint: ['شكوى ضيف', 'guest complaint'], money: ['مشكلة مالية', 'money problem'], equipment: ['عطل أو صيانة', 'equipment or repair'],
@@ -126,7 +126,7 @@ export function stats(list) {
   const wasted = sum(inc.filter(i => WASTED.includes(i.kind)), i => i.value) + sum(list.filter(x => ['waste', 'exp'].includes(x.t) && !x.void), x => x.amount) + sum(rep0.flatMap(r => r.waste || []), w => w.value);
   const otherLoss = sum(inc.filter(i => !['comp', ...WASTED].includes(i.kind)), i => i.value);
   const variance = sd.reduce((t, r) => t + r.diff, 0), short = sd.reduce((t, r) => t + r.short, 0), over = sd.reduce((t, r) => t + r.over, 0);
-  const compl = maxCount(inc, rep, i => i.kind === 'complaint', 'compl'), praise = sum(rep, r => r.ops && r.ops.praise);
+  const compl = maxCount(inc, rep, i => i.kind === 'complaint' || !!i.gc, 'compl'), praise = sum(rep, r => r.ops && r.ops.praise);
   return {
     inc, rep: rep0, cash, buys, drinks, purch: sum(buys, b => b.amount), sd, sales, orders, errs, mistakes, acc: orders ? Math.max(0, 100 - errs / orders * 100) : null, comp, wasted, otherLoss,
     loss: comp + wasted + otherLoss - short, variance, short, over, compl, praise,
