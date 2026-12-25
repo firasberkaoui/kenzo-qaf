@@ -24,6 +24,7 @@ export const DEPTS = [
 // Kenzo and Qaf are separate: cash goes to someone of the same brand, or to the people who work for both
 export const QAF = new Set(['qaf']), BOTH = ['owner', 'ceo', 'opsmgr', 'accountant', 'hr', 'procurement'];
 const inBoth = (role, b) => BOTH.includes(role) || (role === 'whead' && ['', 'wh'].includes(b || ''));
+const branchName = d => String(d.ar).split(' — ')[0];
 const branchOfUser = u => u.branch || dept(u.dept).b || '';
 const mayTake = (u, b) => u.dep === true && !['pending', 'off'].includes(u.role) && (inBoth(u.role, branchOfUser(u)) || (!!branchOfUser(u) && QAF.has(branchOfUser(u)) === QAF.has(b)));
 export const BRANCH_IDS = ['taif', 'makkah', 'jeddah', 'qaf', 'ck'];
@@ -332,7 +333,7 @@ async function main() {
         const v = m.data();
         if (v.pushed || v.void) continue;
         sent += await notify(users.filter(u => ['accountant', 'ceo', 'owner'].includes(u.role) && u.id !== v.uid), 'إيداع في البنك · Bank deposit',
-          `${d.ar}: ${sar(v.amount)} ريال · ${v.bank || ''}${num(v.diff) ? ` · فرق ${sar(v.diff)}` : ''}`, '#finance');
+          `${branchName(d)}: ${sar(v.amount)} ريال${num(v.diff) ? ` · فرق ${sar(v.diff)}` : ''}`, '#finance');
         await m.ref.update({ pushed: true });
       }
     }
@@ -344,12 +345,12 @@ async function main() {
         if (v.void) continue;
         if (!v.pushed && v.st === 'sent') {
           const one = v.toUid ? users.filter(u => u.id === v.toUid && !['pending', 'off'].includes(u.role)) : [];
-          sent += await notify(one.length ? one : receivers(v, d), 'كاش ينتظر استلامك · Cash waiting for you', `${d.ar}: ${sar(v.gave)} ريال من ${v.byName || ''} · ${sar(v.gave)} SAR`, '#dep');
+          sent += await notify(one.length ? one : receivers(v, d), 'كاش ينتظر استلامك · Cash waiting for you', `${branchName(d)}: ${sar(v.gave)} ريال من ${v.byName || ''} · ${sar(v.gave)} SAR`, '#dep');
           await m.ref.update({ pushed: true });
         }
         if (!v.pushedDiff && num(v.recv) != null && num(v.recv) !== num(v.gave)) {
           sent += await notify(users.filter(u => ['accountant', 'ceo', 'owner'].includes(u.role)), 'فرق في تسليم الكاش · Cash handover differs',
-            `${d.ar}: سلّم ${v.byName || ''} ${sar(v.gave)}، وعدّ ${v.recvBy || ''} ${sar(v.recv)} ريال · Given ${sar(v.gave)}, counted ${sar(v.recv)} SAR`, '#finance');
+            `${branchName(d)}: سلّم ${v.byName || ''} ${sar(v.gave)}، وعدّ ${v.recvBy || ''} ${sar(v.recv)} ريال · Given ${sar(v.gave)}, counted ${sar(v.recv)} SAR`, '#finance');
           await m.ref.update({ pushedDiff: true });
         }
       }

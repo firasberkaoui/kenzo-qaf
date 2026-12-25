@@ -176,7 +176,7 @@ button.fig{font:inherit;color:inherit;text-align:start;cursor:pointer;position:r
 .tools,.twobtn:has(.icb){display:flex;flex-wrap:wrap;gap:8px;align-items:center}.tools .dictrow{margin:0;display:contents}
 .dict.icb{border-radius:14px;padding:0;min-height:0}.dict.icb.on{background:var(--red);border-color:var(--red);color:#fff}.dlang{display:none}.dict.on+.dlang{display:inline-block}
 .itbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}.itbar .icons{display:flex;gap:8px}
-.askbox{border:2px solid var(--teal)}.sec.seenl{padding:12px 16px;gap:10px;margin-bottom:16px}.seenl li b{flex:1 1 auto}.rcv{color:#8a9490;font-weight:800;letter-spacing:-5px;min-width:26px;padding-inline-end:5px;direction:ltr}.rcv.rd{color:#1f9d55}
+.askbox{border:2px solid var(--teal)}.sec.seenl{padding:12px 16px;gap:10px;margin-bottom:16px}.seenl li b{flex:1 1 auto}.rcv{color:#8a9490;font-weight:800;min-width:26px;direction:ltr;display:inline-grid;place-items:center}.rcv.rd{color:#1f9d55}
 .pdfdoc .xitem{border-bottom:2px solid #999;padding-bottom:14px;margin-bottom:18px}.pdfdoc .xitem:last-child{border:0}
 .urgbar{display:block;background:var(--red);color:#fff;font-weight:800;text-decoration:none;border-radius:14px;padding:14px 16px;margin-bottom:14px}.urgbar[hidden]{display:none}.plbar{background:#1f6fbf;border:0;font:inherit;font-weight:800;width:100%;text-align:start;cursor:pointer}
 .plb{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0;display:grid;gap:8px}.plb.off{opacity:.7}.plb h4{margin:0;font-size:17px}
@@ -324,6 +324,7 @@ a.dep:hover{border-color:var(--teal)}
   background:#e8a33c;color:#1d1300;text-decoration:none;justify-content:center;border-radius:50%;width:52px;height:52px;font-weight:800;box-shadow:0 6px 18px rgba(0,0,0,.25)}
 #fab b{font-size:28px;line-height:1}#fab .lbl{color:inherit;font-size:16px;margin:0}
 .checks{display:grid;gap:8px}
+.perml{display:grid;gap:8px;padding:8px 0 4px}.perml details.see{background:var(--tint)}.perml .check[hidden],details.see[hidden]{display:none}
 details.see{grid-column:1/-1;border:1px solid var(--line);border-radius:12px;padding:8px 12px}details.see summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center;gap:8px}details.see .checks{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));margin-top:8px}
 .checks label{display:flex;gap:10px;align-items:center;margin:0;font-weight:500;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer}
 .checks input{width:22px;height:22px;min-height:0;flex:none}
@@ -375,7 +376,7 @@ body:not(.nonav) .wrap{padding-top:16px}
 .hrow{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0;border-top:1px solid var(--line)}.hrow b,.hrow small{grid-column:1/-1}.hrow small{color:var(--soft);font-size:14px}
 .closefor{margin-top:-4px}#nList .closefor,#tBody .closefor{display:none}.closefor summary{cursor:pointer;color:var(--soft);font-size:15px;text-decoration:underline;padding:10px 0;width:fit-content}
 .hcard .deth h3{font-size:20px;margin:0}.resolve2{display:grid;gap:8px;margin-top:12px}details.more .resolve2{padding:0 14px 14px;margin:0}
-.ntabs.two{grid-template-columns:1fr 1fr}.rvq{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:14px}.rvq .ntab{flex-direction:column;gap:2px}.rvq small{font-weight:500;font-size:14px}
+.ntabs.two{grid-template-columns:1fr 1fr}#v-places.readonly .send2,#v-places.readonly #plNew,#v-places.readonly .hint,#v-places .chips[hidden]{display:none}.starbar .ntab{min-height:46px}.starbar[hidden],.starlist{display:none}.stx{color:#e0a100}.view.staron>:not(.starbar):not(.starlist){display:none!important}.view.staron>.starlist{display:block}.rvq{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:14px}.rvq .ntab{flex-direction:column;gap:2px}.rvq small{font-weight:500;font-size:14px}
 .rvrow{display:grid;grid-template-columns:1fr 130px;gap:0 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.rvrow label{margin:0;font-size:16.5px;font-weight:700}.rvrow small{grid-row:2;color:var(--soft);font-size:14px}.rvrow input{grid-row:1/3;grid-column:2;text-align:end;font-weight:700}.rvrow.fixed1{background:light-dark(#fdf0d8,#3b2c10);margin:0 -8px;padding-inline:8px;border-radius:10px}tr.fixed1 td{background:light-dark(#fdf0d8,#3b2c10)}
 .rvbank{border:1.5px solid var(--teal);border-radius:14px;padding:12px 14px;margin:0 0 14px}.rvbank small{display:block;font-weight:700;font-size:15px;margin-top:6px}
 @media print{.rl{break-inside:avoid}}
@@ -434,7 +435,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 .xopen{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:8px}
 .snap{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;display:grid;gap:6px}
 .fwdbox summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center}
-.fwdbox{display:grid;gap:8px}.chk{display:flex;gap:8px;align-items:center;font-weight:500}
+.fwdbox:not([open]){display:none!important}.fwdbox{border:2px solid var(--teal)}
+.fwdbox{display:grid;gap:8px}.chk{display:flex;gap:8px;align-items:center;font-weight:500}.chk input{width:22px;height:22px;min-height:0;flex:none}
 .vtext{margin:4px 0 0;font-size:14.5px;line-height:1.5;color:var(--ink)}
 .seebr{border-top:1px solid var(--line);padding:8px 0}label.seeall{display:flex;flex-direction:row;gap:10px;align-items:center;margin:0;min-height:40px}label.seeall input{width:22px;height:22px;flex:none;margin:0}.seeall b{font-size:15px}.seeall small{color:var(--soft);font-weight:500}
 @media print{
@@ -480,7 +482,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <div class="card2" id="installBox" hidden></div>
 <div class="card2" id="pushBox" hidden></div>
 
-<section class="view" id="v-loading" data-v="23">
+<section class="view" id="v-loading" data-v="24">
   <div class="sec"><h2>جاري التحميل… <span class="en">Loading…</span></h2></div>
 </section>
 
@@ -1112,13 +1114,11 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <div class="grid">
         <div><label for="y_dept">كاش أي فرع؟ · Which branch's cash?</label><select id="y_dept"></select></div>
         <div><label for="y_from">استلمته من (الاسم) · Received from (name)</label><input id="y_from" list="y_names" autocomplete="off"><datalist id="y_names"></datalist></div>
-        <div><label for="y_frole">وظيفته · Their role</label><select id="y_frole"></select></div>
         <div><label for="y_recv">المبلغ المستلم (ريال) · Amount received (SAR)</label><input id="y_recv" type="number" inputmode="decimal" min="0" step="0.01"></div>
       </div>
       <h4 class="sub">2. الإيداع · The deposit</h4>
       <div class="grid">
         <div><label for="y_amount">المبلغ المودع (ريال) · Amount deposited (SAR)</label><input id="y_amount" type="number" inputmode="decimal" min="0" step="0.01"></div>
-        <div><label for="y_bank">اسم البنك · Bank</label><input id="y_bank" list="y_banks" autocomplete="off"><datalist id="y_banks"></datalist></div>
         <div><label for="y_date">تاريخ الإيداع · Deposit date</label><input id="y_date" type="date"></div>
       </div>
       <div class="calc">الفرق بين المودع والمستلم · Difference<output id="y_diff">—</output></div>
@@ -1275,6 +1275,24 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     <div class="send2"><button class="btn" type="button" id="vaGo">ابدأ المشاهدة · Start viewing</button><span class="msg" id="vaMsg" role="status"></span></div></div>
 </section>
 
+<section class="view" id="v-places" hidden>
+  <details class="sec" id="hoursBox" open hidden><summary><b>أوقات عمل الفروع <span class="en">Branch working hours</span></b></summary>
+    <p class="hint">حتى تُسجّل التقارير المرسلة بعد منتصف الليل في يومها الصحيح. التغيير يخص التقارير الجديدة فقط · So reports sent after midnight land on the right day. A change only affects new reports.</p>
+    <div id="hoursRows" data-raw></div><div class="send2"><button class="btn" type="button" id="hoursSave">حفظ الأوقات · Save the hours</button><span class="msg" id="hoursMsg" role="status"></span></div></details>
+  <details class="sec" id="placesBox" open hidden><summary><b>الفروع والأماكن <span class="en">Branches and places</span></b></summary>
+    <p class="hint">أضف فرعاً أو مكاناً، أو أغلقه. المغلق لا يُرسل إليه شيء جديد، وتقاريره القديمة تبقى · Add a branch or a place, or close it. Nothing new is sent to a closed one, and its old reports stay.</p>
+    <div id="plList" data-raw></div><span class="msg near" id="plMsg" role="status"></span>
+    <details class="more" id="plNew"><summary>➕ فرع جديد · New branch</summary><div style="margin-top:10px">
+      <div class="grid"><div><label for="pn_ar">الاسم بالعربي · Name in Arabic</label><input id="pn_ar" maxlength="40"></div><div><label for="pn_en">الاسم بالإنجليزي · Name in English</label><input id="pn_en" maxlength="40" dir="ltr"></div>
+      <div><label for="pn_brand">العلامة · Brand</label><select id="pn_brand"></select></div><div><label for="pn_type">النوع · Type</label><select id="pn_type"></select></div></div>
+      <p style="margin:14px 0 6px"><b>أماكنه · Its places</b></p><div id="pn_places" data-raw></div>
+      <p class="hint">بعد الحفظ: حدّد أوقات العمل وتطبيقات التوصيل، ثم اختر الفرع لموظفيه · After saving: set the working hours and delivery apps, then choose the branch for its staff.</p>
+      <div class="send2"><button class="btn" type="button" id="pnBtn">أضف الفرع · Add the branch</button><span class="msg" id="pnMsg" role="status"></span></div></div></details></details>
+  <details class="sec" id="appsBox" hidden><summary><b>تطبيقات التوصيل لكل فرع <span class="en">Delivery apps of each branch</span></b></summary>
+    <p class="hint">تظهر في تقرير الكاشير للفرع التطبيقات المختارة فقط · The cashier report of a branch shows only the apps you tick.</p>
+    <div id="appsRows" data-raw></div><div class="send2"><button class="btn" type="button" id="appsSave">حفظ التطبيقات · Save the apps</button><span class="msg" id="appsMsg" role="status"></span></div></details>
+</section>
+
 <section class="view" id="v-team" hidden>
   <div class="sec">
     <h2>إضافة الفريق <span class="en">Adding your team</span></h2>
@@ -1296,22 +1314,6 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       </div>
     </details>
   </div>
-  <details class="sec" id="logoBox" hidden></details>
-  <details class="sec" id="placesBox" hidden><summary><b>الفروع والأماكن <span class="en">Branches and places</span></b></summary>
-    <p class="hint">أضف فرعاً أو مكاناً، أو أغلقه. المغلق لا يُرسل إليه شيء جديد، وتقاريره القديمة تبقى · Add a branch or a place, or close it. Nothing new is sent to a closed one, and its old reports stay.</p>
-    <div id="plList" data-raw></div><span class="msg near" id="plMsg" role="status"></span>
-    <details class="more" id="plNew"><summary>➕ فرع جديد · New branch</summary><div style="margin-top:10px">
-      <div class="grid"><div><label for="pn_ar">الاسم بالعربي · Name in Arabic</label><input id="pn_ar" maxlength="40"></div><div><label for="pn_en">الاسم بالإنجليزي · Name in English</label><input id="pn_en" maxlength="40" dir="ltr"></div>
-      <div><label for="pn_brand">العلامة · Brand</label><select id="pn_brand"></select></div><div><label for="pn_type">النوع · Type</label><select id="pn_type"></select></div></div>
-      <p style="margin:14px 0 6px"><b>أماكنه · Its places</b></p><div id="pn_places" data-raw></div>
-      <p class="hint">بعد الحفظ: حدّد أوقات العمل وتطبيقات التوصيل، ثم اختر الفرع لموظفيه · After saving: set the working hours and delivery apps, then choose the branch for its staff.</p>
-      <div class="send2"><button class="btn" type="button" id="pnBtn">أضف الفرع · Add the branch</button><span class="msg" id="pnMsg" role="status"></span></div></div></details></details>
-  <details class="sec" id="appsBox" hidden><summary><b>تطبيقات التوصيل لكل فرع <span class="en">Delivery apps of each branch</span></b></summary>
-    <p class="hint">تظهر في تقرير الكاشير للفرع التطبيقات المختارة فقط · The cashier report of a branch shows only the apps you tick.</p>
-    <div id="appsRows" data-raw></div><div class="send2"><button class="btn" type="button" id="appsSave">حفظ التطبيقات · Save the apps</button><span class="msg" id="appsMsg" role="status"></span></div></details>
-  <details class="sec" id="hoursBox" hidden><summary><b>أوقات عمل الفروع <span class="en">Branch working hours</span></b></summary>
-    <p class="hint">حتى تُسجّل التقارير المرسلة بعد منتصف الليل في يومها الصحيح. التغيير يخص التقارير الجديدة فقط · So reports sent after midnight land on the right day. A change only affects new reports.</p>
-    <div id="hoursRows" data-raw></div><div class="send2"><button class="btn" type="button" id="hoursSave">حفظ الأوقات · Save the hours</button><span class="msg" id="hoursMsg" role="status"></span></div></details>
   <div id="pList"></div>
 </section>
 </main>
@@ -1325,6 +1327,6 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <script src="vendor/firebase-firestore-compat.js"></script>
 <script src="vendor/firebase-messaging-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
