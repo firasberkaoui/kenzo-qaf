@@ -2375,7 +2375,7 @@ const exKinds=()=>EX_KINDS.filter(k=>canDown(k[3])&&colSubs(k[3]).length);
 const picsOf=x=>(x.photos||[]).length+(x.files||[]).filter(f=>f.kind==='img').length;
 const exBranch=x=>x.branch||deptOf(itemDept(x)).b;
 function renderExport(){
-  const t=bizDate();if(!$('x_to').value){$('x_to').value=t;$('x_from').value=addDays(t,-6)}$('x_to').max=$('x_from').max=t;
+  const t=bizDate();if(!$('ex_to').value){$('ex_to').value=t;$('ex_from').value=addDays(t,-6)}$('ex_to').max=$('ex_from').max=t;
   const h=exKinds().map(k=>`<label class="check"><input type="checkbox" data-xk="${k[0]}"><span>${esc(L(k[1],k[2]))}</span></label>`).join('');
   if($('x_kinds').dataset.h!==h){$('x_kinds').dataset.h=h;$('x_kinds').innerHTML=h;exPlan=null}
   const b=opts(BR,'',L('كل الفروع','All branches'));if($('x_br').dataset.h!==b){const v=$('x_br').value;$('x_br').dataset.h=b;$('x_br').innerHTML=b;$('x_br').value=v}
@@ -2389,25 +2389,25 @@ function drawExport(){
     :`<div class="empty">${esc(L('لا يوجد شيء في هذه الأيام','Nothing on these days'))}</div>`);
 }
 /* changing a choice makes the old list wrong */
-$('v-export').addEventListener('change',()=>{exPlan=null;$('x_out').innerHTML='';say('xMsg','')});
+$('v-export').addEventListener('change',()=>{exPlan=null;$('x_out').innerHTML='';say('exMsg','')});
 $('fe').addEventListener('submit',async e=>{
-  e.preventDefault();const from=$('x_from').value,to=$('x_to').value,ks=exKinds().filter(k=>$('x_kinds').querySelector(`[data-xk="${k[0]}"]`).checked),br=$('x_br').value,pics=$('x_pics').checked;
-  if(!from||!to||from>to){say('xMsg','اختر فترة صحيحة · Choose a valid period',1);return}
-  if(daysBetween(from,to)>EX_MAX){say('xMsg',`أكثر مدة ${EX_MAX} يوماً في المرة · At most ${EX_MAX} days at a time`,1);return}
-  if(!ks.length){say('xMsg','اختر ماذا تنزّل · Choose what to download',1);return}
-  const btn=$('xBtn'),who=dataKey;btn.disabled=true;say('xMsg','جاري جمع التقارير… · Collecting the reports…');
+  e.preventDefault();const from=$('ex_from').value,to=$('ex_to').value,ks=exKinds().filter(k=>$('x_kinds').querySelector(`[data-xk="${k[0]}"]`).checked),br=$('x_br').value,pics=$('x_pics').checked;
+  if(!from||!to||from>to){say('exMsg','اختر فترة صحيحة · Choose a valid period',1);return}
+  if(daysBetween(from,to)>EX_MAX){say('exMsg',`أكثر مدة ${EX_MAX} يوماً في المرة · At most ${EX_MAX} days at a time`,1);return}
+  if(!ks.length){say('exMsg','اختر ماذا تنزّل · Choose what to download',1);return}
+  const btn=$('exBtn'),who=dataKey;btn.disabled=true;say('exMsg','جاري جمع التقارير… · Collecting the reports…');
   try{
     needFrom(from);const cols=uniq(ks.map(k=>k[3]));
     for(let i=0;i<120&&(olderBusy()||!cols.every(ready));i++)await new Promise(r=>setTimeout(r,250));
     if(who!==dataKey)return;
     /* never an incomplete file that looks complete */
-    if(olderBusy()||!cols.every(ready)||cols.some(c=>from<liveFrom()&&(oldFrom[c]||'9')>from)){say('xMsg','لم تصل كل التقارير. تأكد من الإنترنت وحاول مرة ثانية · Not all reports arrived. Check the internet and try again',1);return}
+    if(olderBusy()||!cols.every(ready)||cols.some(c=>from<liveFrom()&&(oldFrom[c]||'9')>from)){say('exMsg','لم تصل كل التقارير. تأكد من الإنترنت وحاول مرة ثانية · Not all reports arrived. Check the internet and try again',1);return}
     const l=[],got=new Set();
     ks.forEach(k=>rows(k[3]).forEach(x=>{const id=k[3]+x._dept+x.id;if(!got.has(id)&&(!k[4]||k[4](x))&&!x.void&&x.date>=from&&x.date<=to&&(!br||exBranch(x)===br)){got.add(id);l.push(x)}}));
     l.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.at||0)-(b.at||0));
     const parts=[];let cur=[],n=0;
     l.forEach(x=>{const p=pics?picsOf(x):0;if(cur.length&&(cur.length>=EX_ITEMS||n+p>EX_PICS)){parts.push(cur);cur=[];n=0}cur.push(x);n+=p});if(cur.length)parts.push(cur);
-    exPlan={parts,n:l.length,from,to,br,pics,ks,done:new Set()};say('xMsg','');drawExport();
+    exPlan={parts,n:l.length,from,to,br,pics,ks,done:new Set()};say('exMsg','');drawExport();
   }finally{btn.disabled=false}
 });
 $('x_out').addEventListener('click',async e=>{
