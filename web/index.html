@@ -558,6 +558,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <div id="i_recAlt" hidden style="margin-top:8px"><label for="i_audio">أو اختر تسجيلاً صوتياً · Or choose a voice recording</label><input id="i_audio" type="file" accept="audio/*"></div>
       <p class="msg" id="i_recMsg" role="status"></p>
       <div class="voices" id="i_voices"></div>
+      <p class="hint" id="i_crew" hidden>تصل ملاحظتك إلى مدير الفرع ومسؤوله، والإدارة تقدر تفتحها. الإصابة والحساسية والجسم الغريب تصل الإدارة مباشرة · Your note goes to the branch manager and officer; management can open it. Injuries, allergies and foreign objects go straight to management.</p>
       <div id="i_toBox" class="tobox" hidden><label for="i_to">يراها أيضاً (اختياري) · Also shown to (optional)</label><select id="i_to" data-raw></select><p class="hint">الإدارة تراها دائماً · Management always sees it.</p></div>
       <details class="more" id="i_more">
         <summary>تفاصيل أكثر (اختياري) · More details (optional)</summary>
@@ -917,10 +918,10 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <div class="grid">
         <div><label for="d_dept">القسم · Department</label><select id="d_dept"></select></div>
         <div><label for="d_date">التاريخ · Date</label><input id="d_date" type="date"></div>
-        <div><label for="d_emp">اسم الموظف · Employee's name</label><input id="d_emp" list="empList2" autocomplete="off"></div>
+        <div><label for="d_emp">اسم الموظف · Employee's name</label><input id="d_emp" list="empList2" autocomplete="off"><p class="hint" id="d_self" hidden>تسجّل لنفسك فقط · You log only your own.</p></div>
         <div><label for="d_kind">النوع · Type</label><select id="d_kind"></select></div>
         <div><label for="d_drink">الاسم · Name</label><input id="d_drink" list="drinkList" autocomplete="off"></div>
-        <div><label for="d_price">السعر (ريال) · Price (SAR)</label><input id="d_price" type="number" inputmode="decimal" min="0" step="0.01"></div>
+        <div><label for="d_price" id="d_priceL">السعر (ريال) · Price (SAR)</label><input id="d_price" type="number" inputmode="decimal" min="0" step="0.01"></div>
       </div>
       <p class="hint" id="d_warn"></p>
       <datalist id="empList2"></datalist><datalist id="drinkList"></datalist>
@@ -929,6 +930,17 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   </form>
   <h3 class="h" id="dTodayH">اليوم <span class="en">Today</span></h3>
   <div id="dToday"></div>
+</section>
+
+<section class="view" id="v-crew" hidden>
+  <p class="dayline" id="crInfo" data-raw></p>
+  <div class="ntabs" id="crTabs" role="group" aria-label="الحالة · Status" data-raw></div>
+  <div id="crList" style="margin-top:14px"></div>
+</section>
+
+<section class="view" id="v-people" hidden>
+  <p class="dayline">الإيقاف يمنع الشخص من فتح أي شيء فوراً، وتقاريره تبقى. الحذف عند المستخدم الرئيسي فقط · Stopping blocks a person at once; their reports stay. Only the main user can delete an account.</p>
+  <div id="ppList"></div>
 </section>
 
 <section class="view" id="v-maint" hidden>
@@ -1215,6 +1227,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
         <p><b>مسؤول المشتريات · Procurement officer:</b> يسجّل الفواتير ويرى كل الفواتير، وتقرير الموردين الأسبوعي · Records bills, sees every bill, and the weekly suppliers report.</p>
         <p><b>المحاسب · Accountant:</b> كل التقفيلات والفواتير، المالية، تقاريره · Every closing and bill, finance, his own reports.</p>
         <p><b>مسؤول الصيانة · Maintenance officer:</b> كل طلبات الصيانة فقط، ويحدّث مراحلها وتكلفتها · Only the maintenance requests; updates their stage and cost.</p>
+        <p><b>ويتر، رانر، باريستا، شيف، عامل · Waiter, runner, barista, chef, worker:</b> يرسلون ملاحظات لمدير الفرع ومسؤوله، ويسجّلون وجباتهم ومشروباتهم هم فقط · Send notes to the branch manager and officer, and log only their own meals and drinks.</p>
         <p><b>الموارد البشرية · HR:</b> الجزاءات والقرارات · Penalties and decisions.</p>
         <p><b>المدير التنفيذي ومدير التشغيل · CEO and operations manager:</b> كل الملاحظات والتقارير · Every note and report.</p>
         <p><b>صلاحية الإيداع · Deposit permission:</b> تُعطى لأي شخص من مربع تحت وظيفته. يسجّل الكاش الذي استلمه وما أودعه في البنك، ويصل للمحاسب والإدارة · Given to anyone with a box under their role. They record the cash received and what was put in the bank; it goes to the accountant and management.</p>

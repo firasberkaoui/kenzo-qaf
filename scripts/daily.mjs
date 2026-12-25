@@ -148,7 +148,7 @@ export function buildSummary(all, users, D) {
     if (st.cash.length || st.buys.length) happened.push({
       ar: `تقارير الكاشير: ${st.cash.length}، والمشتريات: ${sar(st.purch)} ريال (فواتير: ${st.buys.length}).`,
       en: `${pl(st.cash.length, 'cash report')}; purchases ${sar(st.purch)} SAR (${pl(st.buys.length, 'bill')}).` });
-    if (st.drinks.length) happened.push({ ar: `مشروبات ووجبات موظفي قاف: ${st.drinks.length} بقيمة ${sar(sum(st.drinks, x => x.price))} ريال.`, en: `Qaf staff drinks and meals: ${st.drinks.length}, worth ${sar(sum(st.drinks, x => x.price))} SAR.` });
+    if (st.drinks.length) happened.push({ ar: `مشروبات ووجبات الموظفين: ${st.drinks.length} بقيمة ${sar(sum(st.drinks, x => x.price))} ريال.`, en: `Staff drinks and meals: ${st.drinks.length}, worth ${sar(sum(st.drinks, x => x.price))} SAR.` });
     const ret = day.filter(x => x.t === 'ret' && !x.void), dep = day.filter(x => x.t === 'dep' && !x.void);
     if (ret.length) happened.push({ ar: `إرجاع للموردين: ${ret.length} بقيمة ${sar(sum(ret, x => x.amount))} ريال.`, en: `${pl(ret.length, 'return')} to suppliers, worth ${sar(sum(ret, x => x.amount))} SAR.` });
     if (dep.length) happened.push({ ar: `المودع في البنك: ${sar(sum(dep, x => x.amount))} ريال (الإيداعات: ${dep.length}).`, en: `Deposited in the bank: ${sar(sum(dep, x => x.amount))} SAR (${pl(dep.length, 'deposit')}).` });
@@ -337,12 +337,12 @@ async function main() {
     const live = u => !['pending', 'off'].includes(u.role), today = businessDay(), H = 36e5, now = Date.now();
     // the names and jobs people can choose from to show a note to (their branch and the office); written only when they change
     {
-      const OFFICE = ['procurement', 'maint', 'whead'], dir = { office: [], taif: [], makkah: [], jeddah: [], qaf: [], ck: [] };
+      const CREW = ['waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker'], OFFICE = ['procurement', 'maint', 'whead'], dir = { office: [], taif: [], makkah: [], jeddah: [], qaf: [], ck: [] };
       const BR = { kt: 'taif', km: 'makkah', kj: 'jeddah', qa: 'qaf', ck: 'ck' };
       for (const u of users.slice().sort((a, b) => a.id < b.id ? -1 : 1)) {
         const p = { id: u.id, name: u.name || '', role: u.role };
         if (OFFICE.includes(u.role)) dir.office.push(p);
-        else if (['brmgr', 'brhead', 'brsup', 'cashier', 'captain', 'execchef', 'headchef', 'supervisor', 'head'].includes(u.role)) { const b = u.branch || BR[String(u.dept || '').slice(0, 2)]; if (dir[b]) dir[b].push(p); }
+        else if (['brmgr', 'brhead', 'brsup', 'cashier', 'captain', ...CREW, 'execchef', 'headchef', 'supervisor', 'head'].includes(u.role)) { const b = u.branch || BR[String(u.dept || '').slice(0, 2)]; if (dir[b]) dir[b].push(p); }
       }
       const dd = (await db.collection('dir').get()).docs, cur = Object.fromEntries(dd.map(d => [d.id, d.data().list])), curDep = (dd.find(d => d.id === 'office') || { data: () => ({}) }).data().dep;
       // who may receive cash and deposit it: name, job and branch
@@ -404,7 +404,9 @@ async function main() {
       const s = await db.doc('stats/drafts').get();
       if (!s.exists || JSON.stringify(s.data().list) !== JSON.stringify(counts)) await db.doc('stats/drafts').set({ at: now, list: counts });
     }
-    const team = () => { for (const f of [u => u.role === 'maint', u => ['opsmgr', 'ceo'].includes(u.role), u => u.role === 'owner']) { const l = users.filter(u => live(u) && f(u)); if (l.length) return l; } return []; };
+    const team = () => { for (const f of [u => u.role === 'maint' || u.mnt === true, u => ['opsmgr', 'ceo'].includes(u.role), u => u.role === 'owner']) { const l = users.filter(u => live(u) && f(u)); if (l.length) return l; } return []; };
+    // the branch manager and officer of a department's branch
+    const leadsOf = d => users.filter(u => live(u) && ['brmgr', 'brhead'].includes(u.role) && u.branch === d.b);
     const repairLate = {};
     for (const d of DEPTS) {
       const col = db.collection(`depts/${d.id}/notes`);
@@ -414,6 +416,12 @@ async function main() {
         if (k == null || now - v.at > 14 * 24 * H) continue;
         sent += await notify(users.filter(u => u.id === v.uid && live(u)), 'أكمل التفاصيل · Add the details', `${d.ar}: ${String(v.memo || 'ملاحظة سريعة · Quick note').slice(0, 100)}`, '#home');
         await m.ref.update({ remK: k });
+      }
+      // a note from the branch's staff: to its manager and officer; management too when it was not left to the branch
+      for (const m of (await col.where('bp', '==', true).get()).docs) {
+        const v = m.data(), mg = users.filter(u => live(u) && ['opsmgr', 'ceo'].includes(u.role)), l = leadsOf(d);
+        if (v.kind !== 'equipment') sent += await notify([...l, ...(v.lv === 'br' && l.length ? [] : mg)].filter(u => u.id !== v.uid), 'ملاحظة من موظف · A note from staff', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.memo || v.item || '').slice(0, 100)}`, '#crew');
+        await m.ref.update({ bp: false });
       }
       // shown to someone by its sender
       for (const m of (await col.where('toPush', '==', true).get()).docs) {
@@ -427,7 +435,7 @@ async function main() {
         if (!v.mPushed) {
           up.mPushed = true;
           if (now - (v.writtenAt || v.at) < 48 * H) {
-            const l = [...new Map([...team(), ...users.filter(u => ['opsmgr', 'ceo'].includes(u.role))].map(u => [u.id, u])).values()].filter(u => u.id !== v.uid);
+            const l = [...new Map([...team(), ...leadsOf(d), ...users.filter(u => ['opsmgr', 'ceo'].includes(u.role))].map(u => [u.id, u])).values()].filter(u => u.id !== v.uid);
             sent += await notify(l, 'طلب صيانة جديد · New maintenance request', what, '#maint');
           }
           up.mRem = now;
@@ -497,12 +505,12 @@ async function main() {
   const all = [];
   for (const d of DEPTS) {
     const folders = ['notes', 'money', 'buys'];
-    if (d.id === 'qaf') folders.push('drinks');
+    if (!/-a$/.test(d.id)) folders.push('drinks');
     if (d.id === 'ck' || d.id === 'wh') folders.push('stock');
     if (d.sales) folders.push('deps');
     for (const folder of folders) {
       const snap = await db.collection(`depts/${d.id}/${folder}`).where('date', '>=', addDays(D, -6)).get();
-      snap.docs.forEach(x => { const v = x.data(); if (v.date <= D) all.push({ id: x.id, ...v, ...(folder === 'buys' ? { t: 'buy' } : folder === 'drinks' ? { t: 'drink' } : {}) }); });
+      snap.docs.forEach(x => { const v = x.data(); if (v.date <= D && v.lv !== 'br') all.push({ id: x.id, ...v, ...(folder === 'buys' ? { t: 'buy' } : folder === 'drinks' ? { t: 'drink' } : {}) }); });
     }
   }
   let summary = buildSummary(all, users, D);
