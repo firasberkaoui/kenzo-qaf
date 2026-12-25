@@ -21,9 +21,14 @@ export const DEPTS = [
   { id: 'wh', ar: 'المستودع', en: 'Warehouse', b: 'wh', sales: false, stock: true }
 ];
 // branches and places the main user added or closed in the app (config/places); closed ones ask for no reports
+// Kenzo and Qaf are separate: cash goes to someone of the same brand, or to the people who work for both
+export const QAF = new Set(['qaf']), BOTH = ['owner', 'ceo', 'opsmgr', 'accountant', 'hr'];
+const branchOfUser = u => u.branch || dept(u.dept).b || '';
+const mayTake = (u, b) => u.dep === true && !['pending', 'off'].includes(u.role) && (BOTH.includes(u.role) || (!!branchOfUser(u) && QAF.has(branchOfUser(u)) === QAF.has(b)));
 export const BRANCH_IDS = ['taif', 'makkah', 'jeddah', 'qaf', 'ck'];
 export function addPlaces(v) {
   const br = Object.fromEntries((v && v.branches || []).map(b => [b.id, b])), base = { taif: ['كنزو الطائف', 'Kenzo Taif'], makkah: ['كنزو مكة', 'Kenzo Makkah'], jeddah: ['كنزو جدة', 'Kenzo Jeddah'], qaf: ['قاف الطائف', 'Qaf Taif'], ck: ['المطبخ المركزي', 'Main kitchen'], wh: ['المستودع', 'Warehouse'] };
+  for (const b of Object.values(br)) if (b.brand === 'QAF') QAF.add(b.id);
   for (const id of Object.keys(br)) if (!BRANCH_IDS.includes(id)) BRANCH_IDS.push(id);
   for (const d of v && v.depts || []) {
     const n = br[d.b] ? [br[d.b].ar, br[d.b].en] : base[d.b];
@@ -331,14 +336,14 @@ async function main() {
       }
     }
     // cash handed over: tell whoever may deposit, once; and tell the accountant, the CEO and the main user when the count differs
-    const receivers = v => { const l = users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role) && u.id !== v.uid); return l.length ? l : users.filter(u => u.role === 'owner'); };
+    const receivers = (v, d) => { const l = users.filter(u => mayTake(u, d.b) && u.id !== v.uid); return l.length ? l : users.filter(u => u.role === 'owner'); };
     for (const d of DEPTS.filter(v => v.sales)) {
       for (const m of (await db.collection(`depts/${d.id}/hand`).where('at', '>', Date.now() - 48 * 36e5).get()).docs) {
         const v = m.data();
         if (v.void) continue;
         if (!v.pushed && v.st === 'sent') {
           const one = v.toUid ? users.filter(u => u.id === v.toUid && !['pending', 'off'].includes(u.role)) : [];
-          sent += await notify(one.length ? one : receivers(v), 'كاش ينتظر استلامك · Cash waiting for you', `${d.ar}: ${sar(v.gave)} ريال من ${v.byName || ''} · ${sar(v.gave)} SAR`, '#dep');
+          sent += await notify(one.length ? one : receivers(v, d), 'كاش ينتظر استلامك · Cash waiting for you', `${d.ar}: ${sar(v.gave)} ريال من ${v.byName || ''} · ${sar(v.gave)} SAR`, '#dep');
           await m.ref.update({ pushed: true });
         }
         if (!v.pushedDiff && num(v.recv) != null && num(v.recv) !== num(v.gave)) {
@@ -357,10 +362,12 @@ async function main() {
         if (OFFICE.includes(u.role)) dir.office.push(p);
         else if (['brmgr', 'brhead', 'brsup', 'cashier', 'captain', ...CREW, 'execchef', 'headchef', 'supervisor', 'head'].includes(u.role)) { const b = u.branch || dept(u.dept).b; if (dir[b]) dir[b].push(p); }
       }
-      const dd = (await db.collection('dir').get()).docs, cur = Object.fromEntries(dd.map(d => [d.id, d.data().list])), curDep = (dd.find(d => d.id === 'office') || { data: () => ({}) }).data().dep;
+      const dd = (await db.collection('dir').get()).docs, cur = Object.fromEntries(dd.map(d => [d.id, d.data().list])), curDep = Object.fromEntries(dd.map(d => [d.id, d.data().dep]));
       // who may receive cash and deposit it: name, job and branch
       const dep = users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role)).sort((a, b) => a.id < b.id ? -1 : 1).map(u => ({ id: u.id, name: u.name || '', role: u.role, b: u.branch || dept(u.dept).b || '' }));
-      for (const b in dir) if (JSON.stringify(cur[b]) !== JSON.stringify(dir[b]) || (b === 'office' && JSON.stringify(curDep) !== JSON.stringify(dep))) await db.doc('dir/' + b).set(b === 'office' ? { list: dir[b], dep } : { list: dir[b] });
+      // each branch's record holds its own brand's names only, so neither brand reads the other's
+      const depFor = b => dep.filter(p => b === 'office' ? BOTH.includes(p.role) : !BOTH.includes(p.role) && !!p.b && QAF.has(p.b) === QAF.has(b));
+      for (const b in dir) if (JSON.stringify(cur[b]) !== JSON.stringify(dir[b]) || JSON.stringify(curDep[b]) !== JSON.stringify(depFor(b))) await db.doc('dir/' + b).set({ list: dir[b], dep: depFor(b) });
     }
     // Closings and bills are hidden, never deleted: "h3" hides a closing from whoever sent it after 3 days (they keep the day and
     // the shift, without figures), "h15" hides both from branch staff after 15 days. Looked at every 6 hours.
@@ -523,7 +530,7 @@ async function main() {
       const l = (await db.collection(`depts/${d.id}/hand`).where('date', '>=', seen).get()).docs.map(x => x.data()).filter(v => !v.void && v.at < old);
       const wait = l.filter(v => v.st === 'sent'), held = {};
       l.filter(v => v.st === 'recv').forEach(v => { (held[v.recvUid] = held[v.recvUid] || []).push(v); });
-      for (const u of users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role))) {
+      for (const u of users.filter(u => mayTake(u, d.b) || wait.some(v => v.toUid === u.id))) {
         const n = wait.filter(v => !v.toUid || v.toUid === u.id).length;
         if (n) sent += await notify([u], 'تذكير · Reminder', `${d.ar}: كاش لم يُؤكد استلامه (${n}) · Cash not confirmed yet`, '#dep');
       }

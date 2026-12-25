@@ -17,6 +17,8 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f3efe6,#0b1211);--card:light-dark(#fff,#16221f);--ink:light-dark(#0e1615,#f3efe6);--soft:light-dark(#4b5754,#b7c7c2);--line:light-dark(#ddd6c6,#2a3833);--tint:light-dark(#eef4ea,#1d2b26);--band:#0e1615;--mint:#8ec083;--red:#a41511;--redt:light-dark(#a41511,#ff7b72);--teal:#1d928a;--amber:light-dark(#9a6200,#f0b44c);--ok:light-dark(#2f7a3a,#8ec083)}
 *{box-sizing:border-box;min-width:0}
+/* an iPhone gives date boxes a width of their own, wider than the card */
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,'Segoe UI',Tahoma,'Noto Sans Arabic',sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
 h1,h2,h3,h4{margin:0;line-height:1.2}

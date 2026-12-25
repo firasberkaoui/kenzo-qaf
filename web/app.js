@@ -884,7 +884,8 @@ let OLDSENT=[];
 function subOldSent(){OLDSENT=[];if(cashSendDepts().length&&!isMgmt())dataSubs.push(fs.collection(`users/${fbUser.uid}/old`).limit(200).onSnapshot(META,s=>{OLDSENT=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>a.date<b.date?1:-1);if(current==='mine')renderSoon()},()=>{}))}
 function subDrafts(){dataSubs.push(fs.collection(`users/${fbUser.uid}/drafts`).onSnapshot(META,s=>{DRAFTS=s.docs.map(x=>({id:x.id,...x.data()})).sort(sortInc);if(!s.metadata.fromCache)draftsReady=true;renderSoon()},fail))}
 /* names and jobs of colleagues a note can be shown to: the same branch, and the office */
-function subDir(){if(isMgmt())return;const l=OFFICE_ROLES.includes(role)||role==='whead'?['office']:uniq(['office',myBranch()]).filter(Boolean);l.forEach(b=>dataSubs.push(fs.doc('dir/'+b).onSnapshot(s=>{DIR[b]=s.exists?s.data().list||[]:[];if(b==='office')DEPL=s.exists?s.data().dep||[]:[];drawTo()},()=>{})))}
+let DEPB={};
+function subDir(){DEPB={};if(isMgmt())return;const l=OFFICE_ROLES.includes(role)||role==='whead'?['office']:uniq(['office',myBranch()]).filter(Boolean);l.forEach(b=>dataSubs.push(fs.doc('dir/'+b).onSnapshot(s=>{DIR[b]=s.exists?s.data().list||[]:[];DEPB[b]=s.exists?s.data().dep||[]:[];DEPL=uniq(Object.values(DEPB).flat());drawTo()},()=>{})))}
 const DIR_OFFICE=['procurement','maint','whead'];
 function dirLists(us){
   const out={office:[]};BRANCHES.forEach(b=>{if(b.id!=='wh')out[b.id]=[]});
@@ -897,7 +898,7 @@ function dirLists(us){
 let dirKey='';
 async function syncDir(){
   if(role!=='owner'||viewAs||!fs)return;const l=dirLists(users),dep=depPeople(users),k=JSON.stringify([l,dep]);if(k===dirKey)return;dirKey=k;
-  for(const b in l)try{const s=await fs.doc('dir/'+b).get();const want=b==='office'?{list:l[b],dep}:{list:l[b]};if(!s.exists||JSON.stringify(s.data().list)!==JSON.stringify(l[b])||(b==='office'&&JSON.stringify(s.data().dep)!==JSON.stringify(dep)))await fs.doc('dir/'+b).set(want)}catch(err){dirKey='';return}
+  for(const b in l)try{const s=await fs.doc('dir/'+b).get(),want={list:l[b],dep:depFor(b,dep)};if(!s.exists||JSON.stringify(s.data().list)!==JSON.stringify(want.list)||JSON.stringify(s.data().dep)!==JSON.stringify(want.dep))await fs.doc('dir/'+b).set(want)}catch(err){dirKey='';return}
 }
 const toPeople=()=>{const all=isMgmt()?Object.entries(users).filter(([,u])=>ACTIVE_ROLES.includes(u.role)&&!['owner','ceo','opsmgr','accountant','hr'].includes(u.role)).map(([id,u])=>({id,name:u.name||u.email||'',role:u.role})):Object.values(DIR).flat();
   return all.filter(p=>!fbUser||p.id!==fbUser.uid).sort((a,b)=>String(a.name).localeCompare(String(b.name)))};
@@ -1270,8 +1271,14 @@ const canLate=()=>role==='brmgr'||role==='owner';
 /* cash goes only to a registered person who may deposit it */
 let DEPL=[];
 const depPeople=us=>Object.entries(us).filter(([,u])=>u.dep===true&&ACTIVE_ROLES.includes(u.role)).sort((a,b)=>a[0]<b[0]?-1:1).map(([id,u])=>({id,name:u.name||'',role:u.role,b:u.branch||(u.dept?deptOf(u.dept).b:'')||''}));
+/* Kenzo and Qaf are separate: cash goes to someone of the same brand, or to the people who work for both */
+const BOTH_BRANDS=['owner','ceo','opsmgr','accountant','hr'];
+const brandOf=b=>(BRANCHES.find(x=>x.id===b)||{}).brand||'';
+const receiversOf=b=>(isMgmt()?depPeople(users):DEPL).filter(p=>BOTH_BRANDS.includes(p.role)||(!!p.b&&brandOf(p.b)===brandOf(b)));
+/* what each branch's record holds: its own brand's names only, so neither brand reads the other's */
+const depFor=(b,dep)=>b==='office'?dep.filter(p=>BOTH_BRANDS.includes(p.role)):dep.filter(p=>!BOTH_BRANDS.includes(p.role)&&!!p.b&&brandOf(p.b)===brandOf(b));
 function drawDepTo(){
-  const b=deptOf($('h_dept').value).b,l=(isMgmt()?depPeople(users):DEPL).filter(p=>!fbUser||p.id!==fbUser.uid).sort((x,y)=>(x.b===b?0:1)-(y.b===b?0:1)||String(x.name).localeCompare(String(y.name))),el=$('h_to'),v=el.value;
+  const b=deptOf($('h_dept').value).b,l=receiversOf(b).filter(p=>!fbUser||p.id!==fbUser.uid).sort((x,y)=>(x.b===b?0:1)-(y.b===b?0:1)||String(x.name).localeCompare(String(y.name))),el=$('h_to'),v=el.value;
   const h=`<option value="">${esc(CHOOSE)}</option>`+l.map(p=>`<option value="${esc(p.id)}">${esc([p.name,ROLE_L[p.role]?L(...ROLE_L[p.role]):'',p.b?brL(p.b):''].filter(Boolean).join(' — '))}</option>`).join('');
   $('h_none').hidden=l.length>0;if(el.dataset.h===h)return;el.dataset.h=h;el.innerHTML=h;langify(el);if(l.some(p=>p.id===v))el.value=v;
 }
@@ -2168,7 +2175,9 @@ let plNew=null;
 const plBusy=()=>[...PICKERS.values()].some(p=>p.items.length)||[iRec,qRec].some(v=>v.busy()||v.clips.length)||pdfBusy||!!document.querySelector('.send .btn:disabled,.send2 .btn:disabled,#qBtn:disabled,#qNow:disabled,[data-itdo]:disabled');
 function loadPlaces(){try{localStorage.setItem('kq-places',plNew);sessionStorage.setItem('kq-pl-try',plNew);if(localStorage.getItem('kq-places')===plNew)location.reload()}catch(err){}}
 function subPlaces(){dataSubs.push(fs.doc('config/places').onSnapshot(META,s=>{
-  if(s.metadata.fromCache&&!s.exists)return;const k=plKey(s.exists?s.data():null);
+  if(s.metadata.fromCache&&!s.exists)return;
+  if(role==='owner'&&!viewAs&&s.exists&&!s.metadata.fromCache&&!s.data().qafB)fs.doc('config/places').set({qafB:(s.data().branches||[]).filter(b=>b.brand==='QAF').map(b=>b.id)},{merge:true}).catch(()=>{});
+  const k=plKey(s.exists?s.data():null);
   if(k===plKey(PLACES)){plNew=null;try{sessionStorage.removeItem('kq-pl-try')}catch(err){}$('plBar').hidden=true;return}
   let tried='';try{tried=sessionStorage.getItem('kq-pl-try')||''}catch(err){}
   if(tried===k)return;plNew=k;
@@ -2783,7 +2792,7 @@ const plId=()=>{const c='abcdefghijkmnpqrstuvwxyz23456789',a=new Uint32Array(6);
 const plCopy=()=>JSON.parse(JSON.stringify(PLACES));
 async function savePlaces(v,msg){
   v=cleanPlaces(v);const all=[...DEPTS.filter(d=>d.id[0]!=='x'),...v.depts],hasSales=b=>all.some(d=>d.b===b&&(d.sales||['service','cafe'].includes(d.cat)));
-  const doc=Object.assign({at:Date.now(),by:myName()},v,{m:Object.fromEntries(v.depts.map(d=>[d.id,d.b])),sales:v.depts.filter(d=>['service','cafe'].includes(d.cat)).map(d=>d.id),stock:v.depts.filter(d=>d.cat==='warehouse'||(!hasSales(d.b)&&d.cat!=='housing')).map(d=>d.id)});
+  const doc=Object.assign({at:Date.now(),by:myName()},v,{m:Object.fromEntries(v.depts.map(d=>[d.id,d.b])),sales:v.depts.filter(d=>['service','cafe'].includes(d.cat)).map(d=>d.id),stock:v.depts.filter(d=>d.cat==='warehouse'||(!hasSales(d.b)&&d.cat!=='housing')).map(d=>d.id),qafB:v.branches.filter(b=>b.brand==='QAF').map(b=>b.id)});
   say(msg,'جاري الحفظ… · Saving…');
   try{await fs.doc('config/places').set(doc);plNew=JSON.stringify(v);loadPlaces()}catch(err){say(msg,errText(err),1)}
 }
@@ -2919,6 +2928,7 @@ function handCard(x,act){
     ${(x.log||[]).length>1?R('عدّ سابق','Earlier counts',x.log.slice(0,-1).map(l=>`${riyal(l.recv)} · ${T(fmtDay(l.at))}`).join('<br>')):''}</table>${act||''}</article>`;
 }
 function renderHand(){
+  drawDepTo();
   needFrom(addDays(bizDate(),-30));
   const d=$('h_date').value,mine=allCash().filter(c=>!c.void&&c.uid===fbUser.uid&&c.date===d&&c.dept===$('h_dept').value);
   $('hHint').textContent=mine.length?L(`كاش تقفيلاتك لهذا اليوم: ${sar(sum(mine,c=>c.cash))} ريال`,`Cash in your closings of this day: ${sar(sum(mine,c=>c.cash))} SAR`):'';
@@ -2931,7 +2941,7 @@ $('fh').addEventListener('submit',async e=>{
   const dept=$('h_dept').value,gave=num($('h_amount').value),bad=(m,id)=>{say('hdMsg',m,1);if(id)$(id).focus()};
   if(!handSendDepts().includes(dept))return bad('اختر الفرع · Choose the branch');
   if(!(gave>0))return bad('أدخل المبلغ الذي سلّمته · Enter the amount you handed over','h_amount');
-  const toP=(isMgmt()?depPeople(users):DEPL).find(p=>p.id===$('h_to').value);
+  const toP=receiversOf(deptOf(dept).b).find(p=>p.id===$('h_to').value);
   if(!toP)return bad('اختر من يستلم الكاش · Choose who receives the cash','h_to');
   if(!dateOk('h_date','hdMsg'))return;
   const btn=$('hdBtn');

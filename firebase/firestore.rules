@@ -412,10 +412,18 @@ service cloud.firestore {
     match /depts/{dept}/hand/{id} {
       // The person it was given to. Handovers from before names were chosen have an empty "toUid".
       function toMe() { return resource.data.get('toUid', '') in ['', request.auth.uid]; }
+      // Kenzo and Qaf are separate: only management, the accountant and HR work for both.
+      function isQaf(b) { return b == 'qaf' || (b.matches('x[a-z0-9]+') && b in places().get('qafB', [])); }
+      function branchOfUser(u) { return u.get('branch', '') != '' ? u.branch : branchOf(u.get('dept', '')); }
+      function sameBrand(u) {
+        return u.role in ['owner', 'ceo', 'opsmgr', 'accountant', 'hr']
+          || (branchOfUser(u) != '' && isQaf(branchOfUser(u)) == isQaf(branchOf(dept)));
+      }
       function mayReceive(uid) {
         return uid is string && uid != request.auth.uid && exists(/databases/$(database)/documents/users/$(uid))
           && get(/databases/$(database)/documents/users/$(uid)).data.get('dep', false) == true
-          && !(get(/databases/$(database)/documents/users/$(uid)).data.role in ['pending', 'off']);
+          && !(get(/databases/$(database)/documents/users/$(uid)).data.role in ['pending', 'off'])
+          && sameBrand(get(/databases/$(database)/documents/users/$(uid)).data);
       }
       function counts() {
         return deposits() && !author() && resource.data.get('void', false) != true && toMe()
