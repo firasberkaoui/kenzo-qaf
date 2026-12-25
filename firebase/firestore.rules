@@ -412,11 +412,12 @@ service cloud.firestore {
     match /depts/{dept}/hand/{id} {
       // The person it was given to. Handovers from before names were chosen have an empty "toUid".
       function toMe() { return resource.data.get('toUid', '') in ['', request.auth.uid]; }
-      // Kenzo and Qaf are separate: only management, the accountant and HR work for both.
+      // Kenzo and Qaf are separate: only management, the accountant, HR, procurement and the main warehouse work for both.
       function isQaf(b) { return b == 'qaf' || (b.matches('x[a-z0-9]+') && b in places().get('qafB', [])); }
       function branchOfUser(u) { return u.get('branch', '') != '' ? u.branch : branchOf(u.get('dept', '')); }
       function sameBrand(u) {
-        return u.role in ['owner', 'ceo', 'opsmgr', 'accountant', 'hr']
+        return u.role in ['owner', 'ceo', 'opsmgr', 'accountant', 'hr', 'procurement']
+          || (u.role == 'whead' && branchOfUser(u) in ['', 'wh'])
           || (branchOfUser(u) != '' && isQaf(branchOfUser(u)) == isQaf(branchOf(dept)));
       }
       function mayReceive(uid) {

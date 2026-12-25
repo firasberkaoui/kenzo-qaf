@@ -514,13 +514,18 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let vLang=(()=>{try{return localStorage.getItem('kq-vlang')||''}catch(err){return ''}})();
 if(!['ar-SA','en-US'].includes(vLang))vLang=LANG==='en'?'en-US':'ar-SA';
 let dict=null,dictBtnEl=null;
-const DICT_IDLE=()=>'🎤 '+L('اكتب بصوتك','Speak to write');
-function dictRow(id){return SR?`<div class="dictrow"><button type="button" class="dict" data-dict="${esc(id)}">${esc(DICT_IDLE())}</button><button type="button" class="dlang" data-dlang aria-label="${esc(L('لغة الكلام','Speech language'))}">${vLang==='ar-SA'?'عربي':'English'}</button></div>`:''}
+/* small drawn icons for the buttons that have no words; each button says its name to screen readers */
+const ICONS={mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',cam:'<path d="M4 8h3.2l1.6-2.5h6.4L16.800 8H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.200" r="3.500"/>',
+  clip:'<path d="M20 11.500l-8 8a5 5 0 0 1-7-7l8.500-8.500a3.300 3.300 0 0 1 4.700 4.700L9.800 17a1.700 1.700 0 0 1-2.400-2.400l7.600-7.600"/>',down:'<path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/>',chat:'<path d="M4 20l1.400-4A8 8 0 1 1 8.500 19z"/><path d="M12 15V9M9.500 11.200L12 8.700l2.500 2.500"/>',
+  star:'<path d="M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1 5.900L12 16.900 6.800 19.700l1-5.900L3.500 9.700l5.900-.800z"/>',stop:'<rect x="6.500" y="6.500" width="11" height="11" rx="2" fill="currentColor"/>'};
+const icon=(n,fill)=>`<svg viewBox="0 0 24 24" width="23" height="23" fill="${fill?'currentColor':'none'}" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+const DICT_SAY=()=>L('اكتب بصوتك','Speak to write');
+function dictRow(id){return SR?`<div class="dictrow"><button type="button" class="dict icb" data-dict="${esc(id)}" aria-label="${esc(DICT_SAY())}" title="${esc(DICT_SAY())}">${icon('mic')}</button><button type="button" class="dlang" data-dlang aria-label="${esc(L('لغة الكلام','Speech language'))}">${vLang==='ar-SA'?'عربي':'English'}</button></div>`:''}
 document.querySelectorAll('[data-dictate]').forEach(el=>el.insertAdjacentHTML('afterend',dictRow(el.id)));
 function stopDict(){if(dict){try{dict.stop()}catch(err){}}}
 document.addEventListener('click',e=>{
   const l=e.target.closest('[data-dlang]');
-  if(l){vLang=vLang==='ar-SA'?'en-US':'ar-SA';try{localStorage.setItem('kq-vlang',vLang)}catch(err){}document.querySelectorAll('[data-dlang]').forEach(b=>b.textContent=vLang==='ar-SA'?'عربي':'English');stopDict();return}
+  if(l){vLang=vLang==='ar-SA'?'en-US':'ar-SA';try{localStorage.setItem('kq-vlang',vLang)}catch(err){}document.querySelectorAll('[data-dlang]').forEach(b=>b.textContent=vLang==='ar-SA'?'عربي':'English');const on=dictBtnEl;stopDict();if(on)setTimeout(()=>{if(on.isConnected&&!dict)on.click()},350);return}
   const b=e.target.closest('[data-dict]');if(!b)return;
   if(dict){const same=dictBtnEl===b;stopDict();if(same)return}
   if(document.querySelector('.qbtn.rec.on')){note(L('أوقف التسجيل الصوتي أولاً','Stop the voice recording first'));return}
@@ -532,8 +537,8 @@ document.addEventListener('click',e=>{
   r.onerror=ev=>{const c=ev.error;if(c==='aborted')return;
     note(c==='not-allowed'||c==='service-not-allowed'?L('اسمح بالميكروفون والتعرف على الكلام في إعدادات الجوال (في الآيفون: Siri والإملاء)','Allow the microphone and speech recognition in the phone settings (on iPhone: Siri & Dictation)')
       :c==='no-speech'?L('لم أسمع كلاماً، حاول مرة أخرى','No speech heard, try again'):c==='network'?L('يحتاج إنترنت لتحويل الصوت إلى كلام','Turning voice into words needs the internet'):L('تعذّر تحويل الصوت إلى كلام على هذا الجوال','This phone couldn\'t turn the voice into words'))};
-  r.onend=()=>{if(dict===r){dict=null;dictBtnEl=null}b.classList.remove('on');b.textContent=DICT_IDLE();el.dispatchEvent(new Event('change',{bubbles:true}))};
-  try{r.start();dict=r;dictBtnEl=b;b.classList.add('on');b.textContent='■ '+L('إيقاف — تكلّم الآن','Stop — speak now')}catch(err){note(L('تعذّر تشغيل التحويل','Couldn\'t start'))}
+  r.onend=()=>{if(dict===r){dict=null;dictBtnEl=null}b.classList.remove('on');b.innerHTML=icon('mic');b.setAttribute('aria-label',DICT_SAY());el.dispatchEvent(new Event('change',{bubbles:true}))};
+  try{r.start();dict=r;dictBtnEl=b;b.classList.add('on');b.innerHTML=icon('stop');b.setAttribute('aria-label',L('إيقاف','Stop'));note(L('تكلّم الآن…','Speak now…'),1)}catch(err){note(L('تعذّر تشغيل التحويل','Couldn\'t start'))}
 });
 addEventListener('hashchange',stopDict);
 function thumbsHTML(ids,dept){return (ids||[]).length?`<div class="thumbs">${ids.map((p,n)=>`<img data-dept="${esc(dept)}" data-pid="${esc(p)}" alt="صورة ${n+1} · Photo ${n+1}">`).join('')}</div>`:''}
@@ -915,14 +920,16 @@ const sharedNew=()=>viewAs?0:sharedList().filter(x=>!(x.seen||{})[fbUser.uid]).l
 /* who opened it: written once, when it is really opened */
 const seenDone=new Set();
 function markSeen(x){
-  if(viewAs||!fbUser||document.hidden||itemCol(x)!=='notes'||x.uid===fbUser.uid||!(isMgmt()||toMe(x)||isLead(x))||(x.seen||{})[fbUser.uid]||seenDone.has(x.id))return;
-  seenDone.add(x.id);fs.doc(`depts/${itemDept(x)}/notes/${x.id}`).update({['seen.'+fbUser.uid]:{at:Date.now(),name:myName()}}).catch(()=>{});
+  if(viewAs||!fbUser||document.hidden||itemCol(x)!=='notes'||x.uid===fbUser.uid||!(isMgmt()||toMe(x)||isLead(x))||(x.seen||{})[fbUser.uid]||seenDone.has(fbUser.uid+x.id))return;
+  seenDone.add(fbUser.uid+x.id);fs.doc(`depts/${itemDept(x)}/notes/${x.id}`).update({['seen.'+fbUser.uid]:{at:Date.now(),name:myName()}}).catch(()=>{});
 }
 function seenHTML(x){
   if(!isMgmt()||itemCol(x)!=='notes')return '';
-  const s=x.seen||{},to=x.to||[],o=Object.keys(s).filter(u=>!to.includes(u)&&u!==x.uid);if(!to.length&&!o.length)return '';
-  const W=(n,v)=>`<li><b>${esc(n)}</b> ${v?`<span class="tag ok">✓ ${esc(L('فتحها','Opened'))} · ${esc(fmtDay(v.at))}</span>`:`<span class="tag a">${esc(L('لم يفتحها بعد','Not opened yet'))}</span>`}</li>`;
-  return `<div class="sec" data-raw><h3>${esc(L('من وصلته ومن فتحها','Who received it and who opened it'))}</h3>${to.length?`<h4 class="sub">${esc(L('اختاره المرسل','Chosen by the sender'))}</h4><ul class="seenl">${to.map((u,i)=>W((x.toNames||[])[i]||(users[u]&&users[u].name)||'—',s[u])).join('')}</ul>`:''}${o.length?`<h4 class="sub">${esc(L('الإدارة وغيرها','Management and others'))}</h4><ul class="seenl">${o.map(u=>W(s[u].name||(users[u]&&users[u].name)||'—',s[u])).join('')}</ul>`:''}</div>`;
+  const s=x.seen||{},nm=u=>(s[u]&&s[u].name)||(x.toNames||[])[(x.to||[]).indexOf(u)]||(users[u]&&users[u].name)||'—';
+  /* it reached: whoever the writer chose, the branch's manager and officer for a staff note, and management unless it is still with the branch */
+  const got=Object.entries(users).filter(([,u])=>(x.lv!=='br'&&['owner','ceo','opsmgr'].includes(u.role))||(x.br===true&&['brmgr','brhead'].includes(u.role)&&u.branch===deptOf(itemDept(x)).b)).map(([id])=>id);
+  const l=uniq([...(x.to||[]),...Object.keys(s),...got]).filter(u=>u!==x.uid).sort((a,b)=>((s[a]||{}).at||9e15)-((s[b]||{}).at||9e15));if(!l.length)return '';
+  return `<ul class="sec seenl" data-raw>${l.map(u=>{const v=s[u];return `<li><span class="rcv${v?' rd':''}" role="img" aria-label="${esc(v?L('فتحها','Opened'):L('وصلته','Received'))}">${v?'✓✓':'✓'}</span><b>${esc(nm(u))}</b>${v?`<span class="muted">${esc(fmtDay(v.at))}</span>`:''}</li>`}).join('')}</ul>`;
 }
 /* copies attachments to where a note keeps them (from a private note, or to let one more person open them) */
 async function copyFiles(files,src,dst,extra){
@@ -1184,9 +1191,15 @@ function makePicker(p,max){
 document.addEventListener('change',e=>{const m=e.target.type==='file'&&/^(.+)_(files|cam)$/.exec(e.target.id),pk=m&&PICKERS.get(m[1]);if(!pk)return;pk.add(e.target.files);e.target.value=''});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-frm]');if(b&&PICKERS.has(b.dataset.fp0))PICKERS.get(b.dataset.fp0).remove(+b.dataset.frm)});
 /* the attachments box for forms drawn by the app (questions and answers) */
+/* the two attachment buttons of the forms on the page */
+document.querySelectorAll('[data-ic]').forEach(l=>{l.innerHTML=icon(l.dataset.ic);const i=$(l.htmlFor);if(i)i.setAttribute('aria-label',l.title)});
+/* one row under a text box: microphone, camera, file */
+const toolsHTML=(id,p)=>`<div class="att" data-raw><div class="tools">${dictRow(id)}<label class="icb" for="${p}_cam" title="${esc(L('التقاط صورة','Take a photo'))}">${icon('cam')}</label><input id="${p}_cam" class="vh" type="file" accept="image/*" capture="environment" aria-label="${esc(L('التقاط صورة','Take a photo'))}">
+  <label class="icb" for="${p}_files" title="${esc(L('صورة أو PDF','Photo or PDF'))}">${icon('clip')}</label><input id="${p}_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple aria-label="${esc(L('صورة أو PDF','Photo or PDF'))}"></div>
+  <p class="msg" id="${p}_fMsg" role="status"></p><div class="thumbs" id="${p}_flist"></div></div>`;
 const attHTML=p=>`<div class="att" data-raw><span class="lbl">${esc(L('المرفقات (اختياري)','Attachments (optional)'))}</span><div class="twobtn">
-  <label class="qbtn" for="${p}_cam">📷 ${esc(L('التقاط صورة','Take a photo'))}</label><input id="${p}_cam" class="vh" type="file" accept="image/*" capture="environment">
-  <label class="qbtn ghost" for="${p}_files">📎 ${esc(L('صورة أو PDF','Photo or PDF'))}</label><input id="${p}_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
+  <label class="icb" for="${p}_cam" title="${esc(L('التقاط صورة','Take a photo'))}">${icon('cam')}</label><input id="${p}_cam" class="vh" type="file" accept="image/*" capture="environment">
+  <label class="icb" for="${p}_files" title="${esc(L('صورة أو PDF','Photo or PDF'))}">${icon('clip')}</label><input id="${p}_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
   <p class="msg" id="${p}_fMsg" role="status"></p><div class="thumbs" id="${p}_flist"></div></div>`;
 async function fileData(x){
   if(x.kind==='img')return await toDataURL(x.file);
@@ -1272,11 +1285,13 @@ const canLate=()=>role==='brmgr'||role==='owner';
 let DEPL=[];
 const depPeople=us=>Object.entries(us).filter(([,u])=>u.dep===true&&ACTIVE_ROLES.includes(u.role)).sort((a,b)=>a[0]<b[0]?-1:1).map(([id,u])=>({id,name:u.name||'',role:u.role,b:u.branch||(u.dept?deptOf(u.dept).b:'')||''}));
 /* Kenzo and Qaf are separate: cash goes to someone of the same brand, or to the people who work for both */
-const BOTH_BRANDS=['owner','ceo','opsmgr','accountant','hr'];
+const BOTH_BRANDS=['owner','ceo','opsmgr','accountant','hr','procurement'];
+/* the main warehouse serves every branch; a warehouse officer of one branch belongs to its brand */
+const bothBrands=p=>BOTH_BRANDS.includes(p.role)||(p.role==='whead'&&['','wh'].includes(p.b||''));
 const brandOf=b=>(BRANCHES.find(x=>x.id===b)||{}).brand||'';
-const receiversOf=b=>(isMgmt()?depPeople(users):DEPL).filter(p=>BOTH_BRANDS.includes(p.role)||(!!p.b&&brandOf(p.b)===brandOf(b)));
+const receiversOf=b=>(isMgmt()?depPeople(users):DEPL).filter(p=>bothBrands(p)||(!!p.b&&brandOf(p.b)===brandOf(b)));
 /* what each branch's record holds: its own brand's names only, so neither brand reads the other's */
-const depFor=(b,dep)=>b==='office'?dep.filter(p=>BOTH_BRANDS.includes(p.role)):dep.filter(p=>!BOTH_BRANDS.includes(p.role)&&!!p.b&&brandOf(p.b)===brandOf(b));
+const depFor=(b,dep)=>b==='office'?dep.filter(bothBrands):dep.filter(p=>!bothBrands(p)&&!!p.b&&brandOf(p.b)===brandOf(b));
 function drawDepTo(){
   const b=deptOf($('h_dept').value).b,l=receiversOf(b).filter(p=>!fbUser||p.id!==fbUser.uid).sort((x,y)=>(x.b===b?0:1)-(y.b===b?0:1)||String(x.name).localeCompare(String(y.name))),el=$('h_to'),v=el.value;
   const h=`<option value="">${esc(CHOOSE)}</option>`+l.map(p=>`<option value="${esc(p.id)}">${esc([p.name,ROLE_L[p.role]?L(...ROLE_L[p.role]):'',p.b?brL(p.b):''].filter(Boolean).join(' — '))}</option>`).join('');
@@ -2270,8 +2285,8 @@ function reviewHTML(x){
 }
 function takeHTML(x){
   if(!canSave(x)||x.void)return '';
-  return `<div class="sec take"><h3>${esc(L('تنزيل ومشاركة','Download and share'))}</h3><div class="stackb"><button class="btn ghost" type="button" data-take="save">⬇ ${esc(L('تنزيل PDF','Download as PDF'))}</button>${canShare(x)?`<button class="btn ghost" type="button" data-take="share">📤 ${esc(L('مشاركة بالواتساب','Share on WhatsApp'))}</button>`:''}</div>
-    <p class="hint">${esc(canShare(x)?L('اسمك ووقت التنزيل أو المشاركة ينحفظان في سجل تراه الإدارة.','Your name and the time are kept in a record management sees.'):L('الجزاءات للتنزيل فقط ولا تُشارك.','Penalties can be downloaded only, never shared.'))}</p></div>`;
+  const B=(k,ic,ar,en)=>`<button class="icb ${k}" type="button" data-take="${k}" aria-label="${esc(L(ar,en))}" title="${esc(L(ar,en))}">${icon(ic)}</button>`;
+  return B('save','down','تنزيل PDF','Download as PDF')+(canShare(x)?B('share','chat','مشاركة بالواتساب','Share on WhatsApp'):'');
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-take]');if(!b||b.disabled)return;const x=findItem(openRef);if(!x||!canSave(x))return;
@@ -2488,7 +2503,7 @@ function offerFile(blob,name,m){
   const files=can&&file&&navigator.canShare&&navigator.canShare({files:[file]});
   const box=$('fileReady');box.hidden=false;
   const sB=files?`<button class="btn${m.share?'':' ghost'}" type="button" data-frs>📤 ${esc(L('شارك الملف (واتساب وغيره)','Share the file (WhatsApp and others)'))}</button>`:'',tB=can&&m.text?`<a class="btn ghost" href="https://wa.me/?text=${encodeURIComponent(m.text)}" target="_blank" rel="noopener" data-frw>💬 ${esc(L('واتساب، نص فقط','WhatsApp, text only'))}</a>`:'';
-  box.innerHTML=`<b>${esc(L('الملف جاهز','The file is ready'))}</b><span data-raw>${esc(name)}</span>${can?`<small class="hint">${esc(L('المشاركة تُخرج المعلومات من التطبيق، وتنحفظ باسمك.','Sharing takes the information out of the app, and is recorded with your name.'))}</small>`:''}${m.again?`<small class="hint">${esc(L('هذا الملف فيه جزاءات، فلا يُشارك.','This file has penalties in it, so it is not shared.'))}</small>`:''}
+  box.innerHTML=`<b>${esc(L('الملف جاهز','The file is ready'))}</b><span data-raw>${esc(name)}</span>${!can?`<small class="hint">${esc(L('اسمك ووقت التنزيل ينحفظان في سجل تراه الإدارة.','Your name and the time are kept in a record management sees.'))}</small>`:''}${can?`<small class="hint">${esc(L('المشاركة تُخرج المعلومات من التطبيق، وتنحفظ باسمك.','Sharing takes the information out of the app, and is recorded with your name.'))}</small>`:''}${m.again?`<small class="hint">${esc(L('هذا الملف فيه جزاءات، فلا يُشارك.','This file has penalties in it, so it is not shared.'))}</small>`:''}
     <div class="chips">${m.share?sB+tB:''}<a class="btn${m.share?' ghost':''}" href="${url}" download="${esc(name)}" data-fr>${esc(L('حفظ','Save'))}</a>${m.share?'':sB+tB}${m.again?`<button class="btn ghost" type="button" data-fra>📤 ${esc(L('نسخة للمشاركة بدون الجزاءات','A copy to share, without penalties'))}</button>`:''}<a class="btn ghost" href="${url}" target="_blank" rel="noopener" data-fro>${esc(L('فتح','Open'))}</a><button class="btn ghost" type="button" data-frx>${esc(L('إغلاق','Close'))}</button></div>${can&&!files?`<small class="hint">${esc(L('لإرسال الملف نفسه من هذا الجهاز: احفظه ثم أرفقه في واتساب.','To send the file itself from this device: save it, then attach it in WhatsApp.'))}</small>`:''}`;
   box.onclick=e=>{const q=s=>e.target.closest(s);
     if(q('[data-frs]')){navigator.share({files:[file],title:name}).then(()=>logShare('file',m)).catch(err=>{if(!err||err.name!=='AbortError')note(L('تعذّرت المشاركة. احفظ الملف وأرفقه.','Could not share. Save the file and attach it.'))})}
@@ -2665,30 +2680,31 @@ function renderItem(){
   if(!openRef){box.innerHTML='<div class="empty">—</div>';return}
   const x=findItem(openRef);
   if(!x){box.innerHTML=itemCache[openRef.c+'/'+openRef.d+'/'+openRef.id]===false?`<div class="empty">${esc(L('لا يمكن فتح هذا العنصر','This item cannot be opened'))}</div>`:'<div class="empty">… جاري التحميل · Loading…</div>';return}
-  if(openRef.c==='fin'||openRef.c==='hand'){box.innerHTML=`<p><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a></p>${openRef.c==='fin'?finCard(x):handCard(x)}${takeHTML(x)}`;return}
+  if(openRef.c==='fin'||openRef.c==='hand'){box.innerHTML=`<div class="itbar" data-raw><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a><span class="icons">${takeHTML(x)}</span></div>${openRef.c==='fin'?finCard(x):handCard(x)}`;return}
   markSeen(x);
   const mine=isMineX(x),all=readsAllX(x),c=itemCol(x),t=x.talk||[],askers=(x.askers||[]).filter(u=>!fbUser||u!==fbUser.uid);
   const card=x.t==='rep'?repCard(x,'detail').replace('<details class="rep">','<details class="rep" open>'):detailHTML(x)||anyCard(x,'detail');
-  let act='';
+  /* what the reader came to do sits right under the note: ask its writer, or answer */
+  let act='',ask='';
   if(mine&&x.t==='ret'&&x.buyNo&&!x.retNo&&!x.void)act+=`<div class="sec"><h3>${esc(L('وصلت فاتورة الإرجاع؟','Has the return bill arrived?'))}</h3><label for="itRet">${esc(L('رقم فاتورة الإرجاع','Return bill number'))}</label><input id="itRet" autocomplete="off"><p class="hint">${esc(L('أضف صورتها من «أضف ملاحظة» بالأسفل.','Add its photo from "Add a note" below.'))}</p><button class="btn" type="button" data-itdo="retno">${esc(L('حفظ الرقم','Save the number'))}</button>${itMsgHTML('retno')}</div>`;
   if(mine){
-    if(askers.length)act+=`<div class="sec"><h3>${esc(L('جاوب على السؤال','Answer the question'))}</h3><textarea data-keep="ans" id="itAns" rows="3"></textarea>${dictRow('itAns')}${attHTML('tAns')}<button class="btn" type="button" data-itdo="ans">${esc(L('إرسال الجواب','Send the answer'))}</button>${itMsgHTML('ans')}</div>`;
-    act+=`<div class="sec"><h3>${esc(L('أضف ملاحظة','Add a note'))}</h3><p class="hint">${esc(L('نسيت شيئاً؟ أضفه هنا. يظهر تحت التقرير ولا يغيّر الأصل.','Forgot something? Add it here. It shows under the report and doesn\'t change the original.'))}</p><textarea id="itAdd" rows="3"></textarea>${dictRow('itAdd')}${attHTML('tAdd')}<button class="btn ghost" type="button" data-itdo="add">${esc(L('إضافة الملاحظة','Add the note'))}</button>${itMsgHTML('add')}</div>`;
+    if(askers.length)ask+=`<div class="sec askbox"><h3>${esc(L('جاوب على السؤال','Answer the question'))}</h3><textarea data-keep="ans" id="itAns" rows="3"></textarea>${toolsHTML('itAns','tAns')}<button class="btn" type="button" data-itdo="ans">${esc(L('إرسال الجواب','Send the answer'))}</button>${itMsgHTML('ans')}</div>`;
+    act+=`<div class="sec"><h3>${esc(L('أضف ملاحظة','Add a note'))}</h3><p class="hint">${esc(L('نسيت شيئاً؟ أضفه هنا. يظهر تحت التقرير ولا يغيّر الأصل.','Forgot something? Add it here. It shows under the report and doesn\'t change the original.'))}</p><textarea id="itAdd" rows="3"></textarea>${toolsHTML('itAdd','tAdd')}<button class="btn ghost" type="button" data-itdo="add">${esc(L('إضافة الملاحظة','Add the note'))}</button>${itMsgHTML('add')}</div>`;
   }
   if((all||isLead(x))&&!mine){
-    act+=`<div class="sec"><h3>${esc(L(`اسأل ${x.byName||x.cashier||'المرسل'}`,`Ask ${x.byName||x.cashier||'the sender'}`))}</h3><p class="hint">${esc(L('يصله سؤالك في رسائله، ويظهر جوابه هنا.','Your question goes to their messages; their answer shows here.'))}</p><textarea id="itAsk" rows="3" placeholder="${esc(L('مثلاً: ما سبب العجز؟','e.g. What caused the shortage?'))}"></textarea>${dictRow('itAsk')}${attHTML('tAsk')}<button class="btn" type="button" data-itdo="ask">${esc(L('إرسال السؤال','Send the question'))}</button>${itMsgHTML('ask')}</div>`;
+    ask+=`<div class="sec askbox"><h3>${esc(L(`اسأل ${x.byName||x.cashier||'المرسل'}`,`Ask ${x.byName||x.cashier||'the sender'}`))}</h3><p class="hint">${esc(L('يصله سؤالك في رسائله، ويظهر جوابه هنا.','Your question goes to their messages; their answer shows here.'))}</p><textarea id="itAsk" rows="3" placeholder="${esc(L('مثلاً: ما سبب العجز؟','e.g. What caused the shortage?'))}"></textarea>${toolsHTML('itAsk','tAsk')}<button class="btn" type="button" data-itdo="ask">${esc(L('إرسال السؤال','Send the question'))}</button>${itMsgHTML('ask')}</div>`;
   }
-  if(all)act+=`<div class="sec"><button class="btn ${x.star?'':'ghost'}" type="button" data-itdo="star">${esc(x.star?L('★ في المهم: إزالة','★ In Important: remove'):L('☆ أضف إلى المهم','☆ Add to Important'))}</button>${itMsgHTML('star')}${x.star&&x.starBy?` <span class="muted" data-raw>${esc(x.starBy)}</span>`:''}</div>`;
   if(canForward(x)){
     const ppl=Object.entries(users).filter(([id,u])=>id!==(fbUser&&fbUser.uid)&&ACTIVE_ROLES.includes(u.role)&&id!==x.uid).sort((a,b)=>String(a[1].name||'').localeCompare(String(b[1].name||'')));
     act+=`<details class="sec fwdbox"><summary>${esc(L('تحويل لشخص آخر للاستفسار','Forward to someone to ask about it'))}</summary>
       <label for="itTo">${esc(L('إلى','To'))}</label><select id="itTo"><option value="">${esc(CHOOSE)}</option>${ppl.map(([id,u])=>`<option value="${esc(id)}">${esc((u.name||u.email||'')+' — '+roleText(u))}</option>`).join('')}</select>
       <label class="chk"><input type="checkbox" id="itShow" checked> ${esc(L(`أظهر اسم المرسل (${x.byName||x.cashier||''})`,`Show the sender's name (${x.byName||x.cashier||''})`))}</label>
-      <label for="itQ">${esc(L('سؤالك','Your question'))}</label><textarea id="itQ" rows="3"></textarea>${dictRow('itQ')}${attHTML('tFwd')}
+      <label for="itQ">${esc(L('سؤالك','Your question'))}</label><textarea id="itQ" rows="3"></textarea>${toolsHTML('itQ','tFwd')}
       <button class="btn" type="button" data-itdo="fwd">${esc(L('تحويل','Forward'))}</button>${itMsgHTML('fwd')}</details>`;
   }
-  keepTyping('itBody',`<p><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a></p>${card}${reviewHTML(x)}${upHTML(x)}${addsHTML(x)}${maintHTML(x)}${seenHTML(x)}${takeHTML(x)}
-    <div class="sec"><h3>${esc(L('الأسئلة والأجوبة','Questions and answers'))}</h3>${t.length?talkHTML(x,true):`<p class="muted">${esc(L('لا توجد أسئلة بعد','No questions yet'))}</p>`}</div>
+  const starB=all&&!viewAs?`<button class="icb star${x.star?' on':''}" type="button" data-itdo="star" aria-pressed="${!!x.star}" aria-label="${esc(x.star?L('إزالة من المهم','Remove from Important'):L('أضف إلى المهم','Add to Important'))}" title="${esc(x.star?L('إزالة من المهم','Remove from Important'):L('أضف إلى المهم','Add to Important'))}">${icon('star',x.star)}</button>`:'';
+  keepTyping('itBody',`<div class="itbar" data-raw><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a><span class="icons">${starB}${takeHTML(x)}</span></div>${itMsgHTML('star')}${card}${ask}
+    ${t.length?`<div class="sec"><h3>${esc(L('الأسئلة والأجوبة','Questions and answers'))}</h3>${talkHTML(x,true)}</div>`:''}${reviewHTML(x)}${upHTML(x)}${addsHTML(x)}${maintHTML(x)}${seenHTML(x)}
     ${act}`);
 }
 const snapLines=x=>{
@@ -2764,7 +2780,7 @@ function inboxCard(m){
       <div class="snap"><b>${esc(s.title||'')}</b>${s.hidden?` <span class="muted">· ${esc(L('اسم المرسل مخفي','Sender\'s name hidden'))}</span>`:s.who?` <span class="muted" data-raw>· ${esc(s.who)}</span>`:''}
         <div class="kv">${(s.lines||[]).map(l=>`<div><span>${esc(l[0])}</span>${esc(l[1])}</div>`).join('')}</div>${s.text?`<p class="txt">${esc(s.text)}</p>`:''}${s.photo&&/^data:image\//.test(s.photo)?`<div class="thumbs"><img src="${esc(s.photo)}" alt="${esc(L('صورة','Photo'))}"></div>`:''}</div>
       ${(m.answers||[]).map(a=>`<div class="tk ans"><span class="tkh">${esc(L('ردك','Your answer'))} · ${esc(fmtDay(a.at))}</span><span class="tkb" data-raw>${esc(a.text)}</span></div>`).join('')}
-      <label for="fa_${esc(m.id)}">${esc(L('ردك','Your answer'))}</label><textarea id="fa_${esc(m.id)}" data-fans rows="3"></textarea>${dictRow('fa_'+m.id)}${(makePicker('fw'+m.id),attHTML('fw'+m.id))}
+      <label for="fa_${esc(m.id)}">${esc(L('ردك','Your answer'))}</label><textarea id="fa_${esc(m.id)}" data-fans rows="3"></textarea>${(makePicker('fw'+m.id),toolsHTML('fa_'+m.id,'fw'+m.id))}
       <button class="btn small" type="button" data-fwdans="${esc(m.id)}">${esc(L('إرسال الرد','Send the answer'))}</button><span class="msg" data-fmsg></span></article>`}
   return msgCard(m,'in');
 }

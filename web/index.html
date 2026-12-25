@@ -163,6 +163,13 @@ button.fig{font:inherit;color:inherit;text-align:start;cursor:pointer;position:r
 .tl{display:flex;justify-content:space-between;color:var(--soft);font-size:13px;margin-top:6px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .nodl{display:none!important}
+.icb{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;min-height:0;padding:0;margin:0;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);cursor:pointer;flex:none}
+.vh:focus-visible+.icb,.icb:focus-visible,.icb:has(+.vh:focus-visible){outline:3px solid var(--teal);outline-offset:2px}
+.icb.star.on{color:#e0a100;border-color:#e0a100}.icb.share{color:#fff;background:#1f9d55;border-color:#1f9d55}
+.tools,.twobtn:has(.icb){display:flex;flex-wrap:wrap;gap:8px;align-items:center}.tools .dictrow{margin:0;display:contents}
+.dict.icb{border-radius:14px;padding:0;min-height:0}.dict.icb.on{background:var(--red);border-color:var(--red);color:#fff}.dlang{display:none}.dict.on+.dlang{display:inline-block}
+.itbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}.itbar .icons{display:flex;gap:8px}
+.askbox{border:2px solid var(--teal)}.sec.seenl{padding:12px 16px;gap:10px;margin-bottom:16px}.seenl li b{flex:1 1 auto}.rcv{color:#8a9490;font-weight:800;letter-spacing:-5px;min-width:26px;padding-inline-end:5px;direction:ltr}.rcv.rd{color:#1f9d55}
 .pdfdoc .xitem{border-bottom:2px solid #999;padding-bottom:14px;margin-bottom:18px}.pdfdoc .xitem:last-child{border:0}
 .urgbar{display:block;background:var(--red);color:#fff;font-weight:800;text-decoration:none;border-radius:14px;padding:14px 16px;margin-bottom:14px}.urgbar[hidden]{display:none}.plbar{background:#1f6fbf;border:0;font:inherit;font-weight:800;width:100%;text-align:start;cursor:pointer}
 .plb{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0;display:grid;gap:8px}.plb.off{opacity:.7}.plb h4{margin:0;font-size:17px}
@@ -528,8 +535,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     <p>صوّر أو سجّل الآن واكتب التفاصيل لاحقاً. تبقى عندك وحدك حتى ترسلها · Take a photo or record now, write the details later. Only you see it until you send it.</p>
     <div><label for="q_dept">القسم · Department</label><select id="q_dept"></select></div>
     <div class="att"><span class="lbl">المرفقات · Attachments</span>
-      <div class="twobtn"><label class="qbtn" for="q_cam">📷 التقاط صورة · Take a photo</label><input id="q_cam" class="vh" type="file" accept="image/*" capture="environment">
-      <label class="qbtn ghost" for="q_files">📎 صورة أو PDF · Photo or PDF</label><input id="q_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
+      <div class="twobtn"><label class="icb" for="q_cam" data-ic="cam" title="التقاط صورة · Take a photo"></label><input id="q_cam" class="vh" type="file" accept="image/*" capture="environment">
+      <label class="icb" for="q_files" data-ic="clip" title="صورة أو PDF · Photo or PDF"></label><input id="q_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
       <p class="msg" id="q_fMsg" role="status"></p><div class="thumbs" id="q_flist"></div></div>
     <button type="button" class="qbtn rec" id="q_rec"><span class="dot"></span><span id="q_recT">سجّل صوتك · Record your voice</span></button>
     <div id="q_recAlt" hidden><label for="q_audio">أو اختر تسجيلاً صوتياً · Or choose a voice recording</label><input id="q_audio" type="file" accept="audio/*"></div>
@@ -560,8 +567,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <div data-g="comp" style="margin-top:12px"><label for="i_reason">لماذا كان مجانياً؟ · Why was it free?</label><select id="i_reason"></select></div>
       <label class="allergy" data-g="order" style="margin-top:12px"><input type="checkbox" id="i_allergy"><span>⚠ حساسية ضيف أو حمل <span class="en">· Guest allergy or pregnancy</span></span></label>
       <div class="att"><span class="lbl">المرفقات · Attachments</span>
-      <div class="twobtn"><label class="qbtn" for="i_cam">📷 التقاط صورة · Take a photo</label><input id="i_cam" class="vh" type="file" accept="image/*" capture="environment">
-      <label class="qbtn ghost" for="i_files">📎 صورة أو PDF · Photo or PDF</label><input id="i_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
+      <div class="twobtn"><label class="icb" for="i_cam" data-ic="cam" title="التقاط صورة · Take a photo"></label><input id="i_cam" class="vh" type="file" accept="image/*" capture="environment">
+      <label class="icb" for="i_files" data-ic="clip" title="صورة أو PDF · Photo or PDF"></label><input id="i_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
       <p class="msg" id="i_fMsg" role="status"></p><div class="thumbs" id="i_flist"></div></div>
       <button type="button" class="qbtn rec" id="i_rec" style="margin-top:12px"><span class="dot"></span><span id="i_recT">سجّل صوتك · Record your voice</span></button>
       <div id="i_recAlt" hidden style="margin-top:8px"><label for="i_audio">أو اختر تسجيلاً صوتياً · Or choose a voice recording</label><input id="i_audio" type="file" accept="audio/*"></div>
@@ -666,8 +673,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     </div>
     <div class="sec">
       <div class="att"><span class="lbl">المرفقات · Attachments</span>
-      <div class="twobtn"><label class="qbtn" for="c_cam">📷 التقاط صورة · Take a photo</label><input id="c_cam" class="vh" type="file" accept="image/*" capture="environment">
-      <label class="qbtn ghost" for="c_files">📎 صورة أو PDF · Photo or PDF</label><input id="c_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
+      <div class="twobtn"><label class="icb" for="c_cam" data-ic="cam" title="التقاط صورة · Take a photo"></label><input id="c_cam" class="vh" type="file" accept="image/*" capture="environment">
+      <label class="icb" for="c_files" data-ic="clip" title="صورة أو PDF · Photo or PDF"></label><input id="c_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
       <p class="msg" id="c_fMsg" role="status"></p><div class="thumbs" id="c_flist"></div></div>
       <p class="hint">صورة تقرير فودكس أو إيصال جهاز الشبكة · The Foodics report or the card machine slip.</p>
       <div style="margin-top:12px"><label for="c_notes">ملاحظات (اختياري) · Notes (optional)</label><textarea id="c_notes"></textarea></div>
@@ -695,8 +702,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
         <div><label for="b_paid">طريقة الدفع · Paid with</label><select id="b_paid"></select></div>
       </div>
       <div class="att" style="margin-top:12px"><span class="lbl">المرفقات: الفاتورة (مطلوبة) · Attachments: the bill (required)</span>
-      <div class="twobtn"><label class="qbtn" for="b_cam">📷 التقاط صورة · Take a photo</label><input id="b_cam" class="vh" type="file" accept="image/*" capture="environment">
-      <label class="qbtn ghost" for="b_files">📎 صورة أو PDF · Photo or PDF</label><input id="b_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
+      <div class="twobtn"><label class="icb" for="b_cam" data-ic="cam" title="التقاط صورة · Take a photo"></label><input id="b_cam" class="vh" type="file" accept="image/*" capture="environment">
+      <label class="icb" for="b_files" data-ic="clip" title="صورة أو PDF · Photo or PDF"></label><input id="b_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
       <p class="msg" id="b_fMsg" role="status"></p><div class="thumbs" id="b_flist"></div></div>
       <details class="more" style="margin-top:12px"><summary>الأصناف (اختياري) · Items (optional)</summary>
       <div id="b_items"></div>
@@ -722,8 +729,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       </div>
       <div style="margin-top:12px"><label for="p_what">ماذا حدث؟ · What happened?</label><textarea id="p_what" data-dictate></textarea></div>
       <div class="att" style="margin-top:12px"><span class="lbl">المرفقات · Attachments</span>
-      <div class="twobtn"><label class="qbtn" for="p_cam">📷 التقاط صورة · Take a photo</label><input id="p_cam" class="vh" type="file" accept="image/*" capture="environment">
-      <label class="qbtn ghost" for="p_files">📎 صورة أو PDF · Photo or PDF</label><input id="p_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
+      <div class="twobtn"><label class="icb" for="p_cam" data-ic="cam" title="التقاط صورة · Take a photo"></label><input id="p_cam" class="vh" type="file" accept="image/*" capture="environment">
+      <label class="icb" for="p_files" data-ic="clip" title="صورة أو PDF · Photo or PDF"></label><input id="p_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
       <p class="msg" id="p_fMsg" role="status"></p><div class="thumbs" id="p_flist"></div></div>
       <datalist id="empList"></datalist>
     </div>
@@ -785,8 +792,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <div class="checks" id="r_fs"></div>
     </div>
     <div class="sec"><div class="att"><span class="lbl">المرفقات · Attachments</span>
-      <div class="twobtn"><label class="qbtn" for="r_cam">📷 التقاط صورة · Take a photo</label><input id="r_cam" class="vh" type="file" accept="image/*" capture="environment">
-      <label class="qbtn ghost" for="r_files">📎 صورة أو PDF · Photo or PDF</label><input id="r_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
+      <div class="twobtn"><label class="icb" for="r_cam" data-ic="cam" title="التقاط صورة · Take a photo"></label><input id="r_cam" class="vh" type="file" accept="image/*" capture="environment">
+      <label class="icb" for="r_files" data-ic="clip" title="صورة أو PDF · Photo or PDF"></label><input id="r_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
       <p class="msg" id="r_fMsg" role="status"></p><div class="thumbs" id="r_flist"></div></div></div>
     <div class="sec" id="r_toSec"><div id="r_toBox" class="tobox" hidden><label for="r_to">يراها أيضاً (اختياري) · Also shown to (optional)</label><select id="r_to" data-raw></select><p class="hint">الإدارة تراها دائماً · Management always sees it.</p></div></div>
     <div class="send"><button class="btn" type="submit" id="rBtn">إرسال التقرير · Send report</button><span class="msg" id="rMsg" role="status"></span></div>
@@ -1058,8 +1065,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <div class="grid"><div><label for="x_status">النتيجة · Result</label><select id="x_status"></select></div></div>
       <div style="margin-top:12px"><label for="x_note">الملاحظات · Notes</label><textarea id="x_note" data-dictate rows="4"></textarea></div>
       <div class="att" style="margin-top:12px"><span class="lbl">المرفقات · Attachments</span>
-      <div class="twobtn"><label class="qbtn" for="x_cam">📷 التقاط صورة · Take a photo</label><input id="x_cam" class="vh" type="file" accept="image/*" capture="environment">
-      <label class="qbtn ghost" for="x_files">📎 صورة أو PDF · Photo or PDF</label><input id="x_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
+      <div class="twobtn"><label class="icb" for="x_cam" data-ic="cam" title="التقاط صورة · Take a photo"></label><input id="x_cam" class="vh" type="file" accept="image/*" capture="environment">
+      <label class="icb" for="x_files" data-ic="clip" title="صورة أو PDF · Photo or PDF"></label><input id="x_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
       <p class="msg" id="x_fMsg" role="status"></p><div class="thumbs" id="x_flist"></div></div>
     </div>
     <div class="send"><button class="btn" type="submit" id="xBtn">إرسال التقرير · Send report</button><span class="msg" id="xMsg" role="status"></span></div>
@@ -1108,8 +1115,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <div class="calc">الفرق بين المودع والمستلم · Difference<output id="y_diff">—</output></div>
       <div id="y_noteBox"><label for="y_note">تفسير الفرق أو ملاحظة · Explanation or note</label><textarea id="y_note" data-dictate></textarea></div>
       <div class="att" style="margin-top:12px"><span class="lbl">المرفقات: إيصال الإيداع (مطلوب) · Attachments: the deposit slip (required)</span>
-      <div class="twobtn"><label class="qbtn" for="y_cam">📷 التقاط صورة · Take a photo</label><input id="y_cam" class="vh" type="file" accept="image/*" capture="environment">
-      <label class="qbtn ghost" for="y_files">📎 صورة أو PDF · Photo or PDF</label><input id="y_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
+      <div class="twobtn"><label class="icb" for="y_cam" data-ic="cam" title="التقاط صورة · Take a photo"></label><input id="y_cam" class="vh" type="file" accept="image/*" capture="environment">
+      <label class="icb" for="y_files" data-ic="clip" title="صورة أو PDF · Photo or PDF"></label><input id="y_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
       <p class="msg" id="y_fMsg" role="status"></p><div class="thumbs" id="y_flist"></div></div>
     </div>
     <div class="send"><button class="btn" type="submit" id="yBtn">إرسال الإيداع · Send deposit</button><span class="msg" id="yMsg" role="status"></span></div>
@@ -1133,8 +1140,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       </div>
       <div style="margin-top:12px"><label for="k_note">السبب · Reason</label><textarea id="k_note" data-dictate></textarea></div>
       <div class="att" style="margin-top:12px"><span class="lbl">المرفقات · Attachments</span>
-      <div class="twobtn"><label class="qbtn" for="k_cam">📷 التقاط صورة · Take a photo</label><input id="k_cam" class="vh" type="file" accept="image/*" capture="environment">
-      <label class="qbtn ghost" for="k_files">📎 صورة أو PDF · Photo or PDF</label><input id="k_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
+      <div class="twobtn"><label class="icb" for="k_cam" data-ic="cam" title="التقاط صورة · Take a photo"></label><input id="k_cam" class="vh" type="file" accept="image/*" capture="environment">
+      <label class="icb" for="k_files" data-ic="clip" title="صورة أو PDF · Photo or PDF"></label><input id="k_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
       <p class="msg" id="k_fMsg" role="status"></p><div class="thumbs" id="k_flist"></div></div>
     </div>
     <div class="send"><button class="btn" type="submit" id="kBtn">إرسال · Send</button><span class="msg" id="kMsg" role="status"></span></div>
@@ -1186,8 +1193,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <div style="margin-top:8px"><label for="m_text">الرسالة · Message</label><textarea id="m_text" data-dictate rows="4"></textarea></div>
       <div class="grid" style="margin-top:12px">
         <div><div class="att"><span class="lbl">المرفقات · Attachments</span>
-      <div class="twobtn"><label class="qbtn" for="m_cam">📷 التقاط صورة · Take a photo</label><input id="m_cam" class="vh" type="file" accept="image/*" capture="environment">
-      <label class="qbtn ghost" for="m_files">📎 صورة أو PDF · Photo or PDF</label><input id="m_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
+      <div class="twobtn"><label class="icb" for="m_cam" data-ic="cam" title="التقاط صورة · Take a photo"></label><input id="m_cam" class="vh" type="file" accept="image/*" capture="environment">
+      <label class="icb" for="m_files" data-ic="clip" title="صورة أو PDF · Photo or PDF"></label><input id="m_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
       <p class="msg" id="m_fMsg" role="status"></p><div class="thumbs" id="m_flist"></div></div></div>
         <div><button type="button" class="qbtn rec" id="m_rec"><span class="dot"></span><span id="m_recT">سجّل رسالة صوتية · Record a voice note</span></button>
           <div id="m_recAlt" hidden style="margin-top:8px"><label for="m_audio">أو اختر تسجيلاً صوتياً · Or choose a voice recording</label><input id="m_audio" type="file" accept="audio/*"></div>

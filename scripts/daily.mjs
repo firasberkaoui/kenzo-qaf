@@ -22,9 +22,10 @@ export const DEPTS = [
 ];
 // branches and places the main user added or closed in the app (config/places); closed ones ask for no reports
 // Kenzo and Qaf are separate: cash goes to someone of the same brand, or to the people who work for both
-export const QAF = new Set(['qaf']), BOTH = ['owner', 'ceo', 'opsmgr', 'accountant', 'hr'];
+export const QAF = new Set(['qaf']), BOTH = ['owner', 'ceo', 'opsmgr', 'accountant', 'hr', 'procurement'];
+const inBoth = (role, b) => BOTH.includes(role) || (role === 'whead' && ['', 'wh'].includes(b || ''));
 const branchOfUser = u => u.branch || dept(u.dept).b || '';
-const mayTake = (u, b) => u.dep === true && !['pending', 'off'].includes(u.role) && (BOTH.includes(u.role) || (!!branchOfUser(u) && QAF.has(branchOfUser(u)) === QAF.has(b)));
+const mayTake = (u, b) => u.dep === true && !['pending', 'off'].includes(u.role) && (inBoth(u.role, branchOfUser(u)) || (!!branchOfUser(u) && QAF.has(branchOfUser(u)) === QAF.has(b)));
 export const BRANCH_IDS = ['taif', 'makkah', 'jeddah', 'qaf', 'ck'];
 export function addPlaces(v) {
   const br = Object.fromEntries((v && v.branches || []).map(b => [b.id, b])), base = { taif: ['كنزو الطائف', 'Kenzo Taif'], makkah: ['كنزو مكة', 'Kenzo Makkah'], jeddah: ['كنزو جدة', 'Kenzo Jeddah'], qaf: ['قاف الطائف', 'Qaf Taif'], ck: ['المطبخ المركزي', 'Main kitchen'], wh: ['المستودع', 'Warehouse'] };
@@ -366,7 +367,7 @@ async function main() {
       // who may receive cash and deposit it: name, job and branch
       const dep = users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role)).sort((a, b) => a.id < b.id ? -1 : 1).map(u => ({ id: u.id, name: u.name || '', role: u.role, b: u.branch || dept(u.dept).b || '' }));
       // each branch's record holds its own brand's names only, so neither brand reads the other's
-      const depFor = b => dep.filter(p => b === 'office' ? BOTH.includes(p.role) : !BOTH.includes(p.role) && !!p.b && QAF.has(p.b) === QAF.has(b));
+      const depFor = b => dep.filter(p => b === 'office' ? inBoth(p.role, p.b) : !inBoth(p.role, p.b) && !!p.b && QAF.has(p.b) === QAF.has(b));
       for (const b in dir) if (JSON.stringify(cur[b]) !== JSON.stringify(dir[b]) || JSON.stringify(curDep[b]) !== JSON.stringify(depFor(b))) await db.doc('dir/' + b).set({ list: dir[b], dep: depFor(b) });
     }
     // Closings and bills are hidden, never deleted: "h3" hides a closing from whoever sent it after 3 days (they keep the day and
