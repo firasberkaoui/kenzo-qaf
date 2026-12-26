@@ -436,7 +436,7 @@ function showGroups(){
   const g=KG.find(x=>x[0]===kGrp);
   $('i_groups').hidden=kStep!=='group';$('i_gback').hidden=kStep==='group';$('i_body').hidden=kStep!=='done';$('iBtn').style.display=kStep==='done'?'':'none';
   if(kStep!=='group'){$('i_gback').style.setProperty('--kc',g[4]);$('i_gback').innerHTML=`<span class="kgi">${kgIcon(g,22)}</span><b><span class="ar">${esc(g[1])}</span><span class="en">${esc(g[2])}</span></b><small>${esc(L('تغيير التصنيف','Change category'))}</small>`}
-  $('i_nowT').innerHTML=k==='g_safe'?'<span class="ar">عاجل أو فيه إصابة: يوصل الإدارة أيضاً</span><span class="en">Urgent, or someone is hurt: management gets it too</span>':'<span class="ar">عاجل: يحتاج تصرف الآن</span><span class="en">Urgent: needs action now</span>';
+  $('i_nowT').innerHTML=k==='g_safe'?'<span class="ar">عاجل أو فيه إصابة: ينبّه الإدارة</span><span class="en">Urgent, or someone is hurt: alerts management</span>':'<span class="ar">عاجل: يحتاج تصرف الآن</span><span class="en">Urgent: needs action now</span>';
   document.querySelectorAll('#fi [data-g]').forEach(el=>{el.hidden=!k||!G[el.dataset.g].includes(k)});
   priceHint();
 }
@@ -650,7 +650,7 @@ $('qNow').onclick=async()=>{
     const r=await save(fs.collection(`depts/${dept}/notes`).doc(),{t:'quick',now:true,date:bizDate(deptOf(dept).b),at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,memo:val('q_memo'),photos:[],files:ph.files,voice:vo.ids,status:'open',...lv});
     qPick.clear();qRec.clear();$('q_memo').value='';
     const lost=ph.lost+ph.big+vo.lost;
-    say('qMsg',r==='queued'||ph.queued||vo.queued?QUEUED:lost?'أُرسلت بدون بعض المرفقات · Sent without some attachments':lv.lv?'وصلت مدير الفرع ✓ أكمل تفاصيلها بعد الزحمة · The branch manager has it ✓ Add the details after the rush':'وصلت الإدارة ✓ أكمل تفاصيلها بعد الزحمة · Management has it ✓ Add the details after the rush',!!lost);
+    say('qMsg',r==='queued'||ph.queued||vo.queued?QUEUED:lost?'أُرسلت بدون بعض المرفقات · Sent without some attachments':lv.br?'وصلت مدير الفرع والإدارة ✓ أكمل تفاصيلها بعد الزحمة · The branch manager and management have it ✓ Add the details after the rush':'وصلت الإدارة ✓ أكمل تفاصيلها بعد الزحمة · Management has it ✓ Add the details after the rush',!!lost);
   }catch(err){say('qMsg',errText(err),1)}finally{btn.disabled=false}
 };
 function quickCard(q,mode){
@@ -767,7 +767,7 @@ const NAV=[
   {id:'home',ar:'الرئيسية',en:'Home',ok:()=>!isMgmt()&&sendDepts().length>0},
   {id:'today',ar:'التقرير اليومي',en:'Daily report',ok:()=>readsNotes()||readsMoney()},
   {id:'notes',ar:'الملاحظات والمشاكل',en:'Notes and problems',ok:readsNotes},
-  {id:'crew',ar:'ملاحظات الموظفين',en:'Staff notes',ok:()=>isMgmt()||leadBranch().length>0,b:'crew'},
+  {id:'crew',ar:'ملاحظات الموظفين',en:'Staff notes',ok:()=>leadBranch().length>0,b:'crew'},
   {id:'tasks',ar:'المهام',en:'Tasks',ok:()=>ACTIVE_ROLES.includes(role),b:'tk'},
   {id:'maint',ar:'طلبات الصيانة',en:'Maintenance requests',ok:()=>isMgmt()||isMaintP()||leadBranch().length>0,b:'mt'},
   {id:'devices',ar:'الأجهزة',en:'Devices',ok:()=>devPage()},
@@ -831,7 +831,7 @@ function drawWho(){
 }
 function updateBadges(){
   const live=c=>{const o=[];for(const d in (LIVE[c]||{}))if(!/^(mt|mo|to|br):/.test(d))LIVE[c][d].forEach(x=>o.push(x));return o};
-  const c={crew:leadBranch().length&&!viewAs?rows('notes').filter(x=>x.br===true&&leadBranch().includes(itemDept(x))&&x.status!=='done'&&!(x.seen||{})[fbUser.uid]).length:0,unread:unreadCount()+sharedNew(),dr:DRAFTS.length,tk:myTasks().length,mt:isMaintP()?rows('notes').filter(x=>isMt(x)&&['new','doing','parts'].includes(stageOf(x))).length:0,
+  const c={crew:leadBranch().length&&!viewAs?crewNotes().filter(x=>x.status!=='done'&&!(x.seen||{})[fbUser.uid]).length:0,unread:unreadCount()+sharedNew(),dr:DRAFTS.length,tk:myTasks().length,mt:isMaintP()?rows('notes').filter(x=>isMt(x)&&['new','doing','parts'].includes(stageOf(x))).length:0,
     pend:role==='owner'?Object.values(users).filter(u=>u.role==='pending').length:0,
     hand:depSendDepts().length?rows('hand').filter(x=>x.st==='sent'&&forMe(x)).length:0,rev:isAcc()?reviewDays().length:0,
     chk:isAcc()?[...live('money'),...live('buys'),...live('stock'),...live('deps')].filter(x=>!x.void&&!x.chk).length:0};
@@ -844,7 +844,7 @@ function updateBadges(){
 /* new urgent notes nobody here has opened yet: a bar on every page, for whoever receives them */
 function drawUrgBar(){
   const pg=isMgmt()?'notes':leadBranch().length?'crew':'',el=$('urgBar');
-  const n=!pg||viewAs||!fbUser||current===pg||current==='item'?0:(pg==='notes'?allItems():rows('notes').filter(x=>x.br===true&&leadBranch().includes(itemDept(x)))).filter(x=>x.t==='inc'&&urgOpen(x)&&x.uid!==fbUser.uid&&!(x.seen||{})[fbUser.uid]&&x.at>Date.now()-2*864e5).length;
+  const n=!pg||viewAs||!fbUser||current===pg||current==='item'?0:(pg==='notes'?allItems():crewNotes()).filter(x=>x.t==='inc'&&urgOpen(x)&&x.uid!==fbUser.uid&&!(x.seen||{})[fbUser.uid]&&x.at>Date.now()-2*864e5).length;
   el.hidden=!n;if(n){el.href='#'+pg;el.textContent=L(`🚨 ملاحظات عاجلة لم تفتحها: ${n}`,n===1?'🚨 1 urgent note you have not opened':`🚨 ${n} urgent notes you have not opened`)}
 }
 function drawCashBar(){
@@ -856,7 +856,6 @@ function drawCashBar(){
    Red numbers in the menu are things to do; these grey ones are only new */
 const NEW_IN={
   notes:()=>allItems().filter(x=>x.t==='inc'||x.t==='quick'),
-  crew:()=>isMgmt()?rows('notes').filter(x=>x.br===true&&x.lv==='br'):[],
   maint:()=>isMaintP()?[]:rows('notes').filter(isMt),
   today:()=>allItems().filter(x=>x.t==='rep'),
   finance:()=>isAcc()?[]:[...rows('money').filter(x=>x.t==='cash'),...rows('deps'),...rows('stock'),...rows('fin')],
@@ -917,7 +916,7 @@ function colSubs(c){
   if(c==='notes'&&!isMgmt()){
     if(isMaintP())maintDepts().forEach(d=>out.push(['mt:'+d,d,'mt']));
     else leadBranch().forEach(d=>out.push(['mt:'+d,d,'mt']));
-    leadBranch().forEach(d=>out.push(['br:'+d,d,'br']));
+    leadBranch().forEach(d=>out.push(['br:'+d,d,'br'],['bo:'+d,d,'bo']));
     if(!isMaintP())noteDepts().forEach(d=>out.push(['mo:'+d,d,'mo']));
     toDepts().forEach(d=>out.push(['to:'+d,d,'to']));
   }
@@ -940,7 +939,8 @@ function startLive(){
     const lq={h15:()=>ref.where('h15','==',false),o3:()=>ref.where('uid','==',fbUser.uid).where('h3','==',false),o15:()=>ref.where('uid','==',fbUser.uid).where('h15','==',false),cu:()=>ref.where('cashierUid','==',fbUser.uid).where('h3','==',false),
       h1:()=>ref.where('toUid','==',fbUser.uid).where('st','in',['sent','recv']),h2:()=>ref.where('toUid','==',fbUser.uid).where('date','in',days),h0:()=>ref.where('toUid','==','').where('st','in',['sent','recv'])}[m];
     if(lq){dataSubs.push(lq().limit(600).onSnapshot(META,onS,fail));return}
-    if(m==='br'){dataSubs.push(ref.where('br','==',true).limit(500).onSnapshot(META,onS,fail));return}
+    /* notes of the branch: the last 30 days, and the open ones however old */
+    if(m==='br'||m==='bo'){dataSubs.push((m==='br'?ref.where('br','==',true).where('date','in',lastDays(29)):ref.where('br','==',true).where('status','==','open')).limit(500).onSnapshot(META,onS,fail));return}
     if(m==='de'){dataSubs.push(ref.where('empUid','==',fbUser.uid).limit(400).onSnapshot(META,onS,fail));return}
     if(m==='mt'){dataSubs.push(ref.where('kind','==','equipment').limit(400).onSnapshot(META,onS,fail));return}
     if(m==='mo'){dataSubs.push(ref.where('uid','==',fbUser.uid).where('kind','==','equipment').where('status','==','open').limit(100).onSnapshot(META,onS,fail));return}
@@ -1009,7 +1009,7 @@ const peopleOf=b=>{const D=isMgmt()?dirLists(users):DIR,m=new Map();
 const toPeople=i=>{const b=deptOf($(i==='r_to'?'r_dept':'i_dept').value).b;
   return peopleOf(b).filter(p=>!fbUser||p.id!==fbUser.uid).sort((a,b)=>String(a.name).localeCompare(String(b.name)))};
 function drawTo(){
-  $('i_crew').hidden=!isCrew()||can('up');
+  $('i_crew').hidden=!staffNote().br||leadBranch().length>0;
   if(fbUser&&$('c_dept').options.length)drawCashier();if(fbUser&&$('h_dept').options.length)drawDepTo();
   ['i_to','r_to'].forEach(i=>{const l=toPeople(i),h=`<option value="">${esc(L('لا أحد غير الإدارة','Nobody besides management'))}</option>`+l.map(p=>`<option value="${esc(p.id)}">${esc(p.name+(ROLE_L[p.role]?' — '+L(...ROLE_L[p.role]):''))}</option>`).join('');
   const el=$(i),v=el.value;$(i+'Box').hidden=!l.length;if(el.dataset.h===h)return;el.dataset.h=h;el.innerHTML=h;if(v&&l.some(p=>p.id===v))el.value=v});
@@ -1028,7 +1028,7 @@ function seenHTML(x){
   if(!isMgmt()||itemCol(x)!=='notes')return '';
   const s=x.seen||{},nm=u=>(s[u]&&s[u].name)||(x.toNames||[])[(x.to||[]).indexOf(u)]||(users[u]&&users[u].name)||'—';
   /* it reached: whoever the writer chose, the branch's manager and officer for a staff note, and management unless it is still with the branch */
-  const got=Object.entries(users).filter(([,u])=>(x.lv!=='br'&&['owner','ceo','opsmgr'].includes(u.role))||(x.br===true&&['brmgr','brhead'].includes(u.role)&&userBranches(u).includes(deptOf(itemDept(x)).b))).map(([id])=>id);
+  const got=Object.entries(users).filter(([,u])=>['owner','ceo','opsmgr'].includes(u.role)||(x.br===true&&['brmgr','brhead'].includes(u.role)&&userBranches(u).includes(deptOf(itemDept(x)).b))).map(([id])=>id);
   const l=uniq([...(x.to||[]),...Object.keys(s),...got]).filter(u=>u!==x.uid).sort((a,b)=>((s[a]||{}).at||9e15)-((s[b]||{}).at||9e15));if(!l.length)return '';
   return `<ul class="sec seenl" data-raw>${l.map(u=>{const v=s[u];return `<li><span class="rcv${v?' rd':''}" role="img" aria-label="${esc(v?L('فتحها','Opened'):L('وصلته','Received'))}"><span class="sr">${v?'✓✓':'✓'}</span><svg viewBox="0 0 26 16" width="26" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.500l4.500 4.500L15.500 3"/>${v?'<path d="M11 11.500l1.500 1.500L21.500 3"/>':''}</svg></span><b>${esc(nm(u))}</b>${v?`<span class="muted">${esc(fmtDay(v.at))}</span>`:''}</li>`}).join('')}</ul>`;
 }
@@ -1074,25 +1074,22 @@ document.addEventListener('click',async e=>{
   }catch(err){b.disabled=false;bad(err&&err.code==='files'?L('تعذّر إرسال المرفقات، حاول مرة ثانية. ملاحظتك ما زالت محفوظة.','The attachments could not be sent; try again. Your note is still saved.'):errText(err))}
 });
 
-/* ---------- notes of waiters, baristas, chefs, runners and workers ----------
-   They go to the branch manager and officer ("br"). Management's list leaves them out ("lv"), unless the writer is
-   allowed to reach management, the branch sends it up, or it is an allergy, a repair, or an injury or danger ("Cleaning and safety" ticked urgent). */
-const SERIOUS=['safety','foreign','equipment'];
-function staffNote(kind,serious){
-  if(!isCrew())return {};
-  return Object.assign({br:true,bp:true},can('up')||SERIOUS.includes(kind)||serious?{}:{lv:'br'});
-}
+/* ---------- who a note reaches ----------
+   Every note from the branch, whoever wrote it, reaches the branch manager and officer ("br") and management.
+   The branch is told of each one ("bp"); management is told only of the urgent ones ("uPush").
+   What the accountant, HR and procurement write is for management only. Notes from before may carry lv "br": it no longer hides them. */
+const staffNote=()=>isMgmt()||['accountant','hr','procurement'].includes(role)?{}:{br:true,bp:true};
 const isLead=x=>itemCol(x)==='notes'&&leadBranch().includes(itemDept(x))&&(x.br===true||x.kind==='equipment');
 let crTab='open';
+/* what the others of my branch wrote */
+const crewNotes=()=>rows('notes').filter(x=>x.br===true&&leadBranch().includes(itemDept(x))&&(!fbUser||x.uid!==fbUser.uid));
 function renderCrew(){
-  const mg=isMgmt(),all=rows('notes').filter(x=>x.br===true&&(mg?x.lv==='br':leadBranch().includes(itemDept(x)))),op=x=>x.t==='quick'||x.status!=='done';
-  $('crInfo').textContent=mg?L('ملاحظات وصلت مدير الفرع ومسؤوله، ولم تُرفع لكم بعد.','Notes the branch manager and officer received, not sent up to you yet.'):L('ملاحظات فريق فرعك. افتحها لتسأل صاحبها أو ترفعها للإدارة.','Notes from your branch\'s staff. Open one to ask about it or send it to management.');
+  const all=crewNotes(),op=x=>x.t==='quick'||x.status!=='done';
+  $('crInfo').textContent=L('ملاحظات فرعك من كل الموظفين. الإدارة تشوفها أيضاً.','Every note from your branch\'s staff. Management sees them too.');
   $('crTabs').innerHTML=[['open',L('مفتوحة','Open'),all.filter(op).length],['done',L('انحلت','Solved'),all.filter(x=>!op(x)).length]].map(t=>`<button type="button" class="ntab" data-crt="${t[0]}" aria-pressed="${t[0]===crTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
-  keepTyping('crList',waiting(ready('notes'),all.filter(x=>op(x)===(crTab==='open')).sort(sortUrg).map(x=>itemRow(x,(urgOpen(x)?`<span class="tag r">${esc(L('عاجل','Urgent'))}</span> `:'')+(!viewAs&&!mg&&!(x.seen||{})[fbUser.uid]?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:'')+upTag(x))).join(''),'لا توجد ملاحظات هنا ✓ · No notes here'));
+  keepTyping('crList',waiting(ready('notes'),all.filter(x=>op(x)===(crTab==='open')).sort(sortUrg).map(x=>itemRow(x,(urgOpen(x)?`<span class="tag r">${esc(L('عاجل','Urgent'))}</span> `:'')+(!viewAs&&!(x.seen||{})[fbUser.uid]?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:''))).join(''),'لا توجد ملاحظات هنا ✓ · No notes here'));
 }
 $('crTabs').addEventListener('click',e=>{const b=e.target.closest('[data-crt]');if(b){crTab=b.dataset.crt;renderCrew()}});
-const upTag=x=>x.br!==true?'':x.lv==='br'?`<span class="tag">${esc(L('عند الفرع','With the branch'))}</span>`:`<span class="tag a">${esc(L('وصلت الإدارة','Management has it'))}</span>`;
-const upHTML=x=>isLead(x)&&x.br===true&&x.lv==='br'&&!viewAs?`<div class="sec" data-raw><h3>${esc(L('تحتاج الإدارة؟','Does management need to see it?'))}</h3><button class="btn ghost" type="button" data-itdo="up">${esc(L('ارفعها للإدارة','Send it to management'))}</button>${itMsgHTML('up')}</div>`:'';
 
 /* ---------- accounts: the CEO and the operations manager can stop one at once; only the main user deletes ---------- */
 const canStop=u=>['ceo','opsmgr'].includes(role)&&!viewAs&&!['owner','ceo','opsmgr','pending'].includes(u.role);
@@ -3124,7 +3121,7 @@ function renderItem(){
   }
   const starB=all&&!viewAs?`<button class="icb star${x.star?' on':''}" type="button" data-itdo="star" aria-pressed="${!!x.star}" aria-label="${esc(x.star?L('إزالة من المهم','Remove from Important'):L('أضف إلى المهم','Add to Important'))}" title="${esc(x.star?L('إزالة من المهم','Remove from Important'):L('أضف إلى المهم','Add to Important'))}">${icon('star',x.star)}</button>`:'';
   keepTyping('itBody',`<div class="itbar" data-raw><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a><span class="icons">${starB}${fwd?`<button class="icb" type="button" data-fwdgo aria-label="${esc(L('تحويل لشخص آخر','Forward to someone'))}" title="${esc(L('تحويل لشخص آخر','Forward to someone'))}">${icon('fwd')}</button>`:''}${takeHTML(x)}</span></div>${itMsgHTML('star')}${fwd}${card}${ask}
-    ${t.length?`<div class="sec"><h3>${esc(L('الأسئلة والأجوبة','Questions and answers'))}</h3>${talkHTML(x,true)}</div>`:''}${reviewHTML(x)}${upHTML(x)}${addsHTML(x)}${maintHTML(x)}${seenHTML(x)}
+    ${t.length?`<div class="sec"><h3>${esc(L('الأسئلة والأجوبة','Questions and answers'))}</h3>${talkHTML(x,true)}</div>`:''}${reviewHTML(x)}${addsHTML(x)}${maintHTML(x)}${seenHTML(x)}
     ${act}`);
 }
 const snapLines=x=>{
@@ -3143,7 +3140,7 @@ async function itemDo(kind){
   const ref=fs.doc(`depts/${r.d}/${r.c}/${r.id}`),now=Date.now(),me1={by:fbUser.uid,byName:myName(),at:now};
   const msg=(t,bad)=>itSay(kind,t,bad),txt=id=>($(id)&&$(id).value.trim())||'';
   /* the photos and PDFs added to this question, answer or note */
-  const pk=makePicker({ask:'tAsk',ans:'tAns',add:'tAdd',fwd:'tFwd',mt:'tMt'}[kind]||'tAsk'),has=!['star','retno','chk','up'].includes(kind)&&pk.items.length>0,ATT='📎 '+L('مرفق','Attachment');
+  const pk=makePicker({ask:'tAsk',ans:'tAns',add:'tAdd',fwd:'tFwd',mt:'tMt'}[kind]||'tAsk'),has=!['star','retno','chk'].includes(kind)&&pk.items.length>0,ATT='📎 '+L('مرفق','Attachment');
   const up=async()=>{if(!has)return [];msg(L('جاري الإرسال…','Sending…'));const f=await saveFiles(`depts/${r.d}/tfiles`,pk.items,{c:r.c,ref:r.id});if(!f.files.length||f.lost||f.big)throw Object.assign(new Error('files'),{code:'files'});return f.files};
   const inbox=(to,data,id)=>(id?fs.doc(`users/${to}/inbox/${id}`):fs.collection(`users/${to}/inbox`).doc()).set(Object.assign({from:fbUser.uid,fromName:myName(),ref:{c:r.c,d:r.d,id:r.id},at:now,read:false},data));
   try{
@@ -3173,7 +3170,6 @@ async function itemDo(kind){
       await ref.update({...(dn?{dev:dn.no,devName:dn.name}:{}),mst:st,mdue:st==='parts'?due:'',mcost:cost,mbill:txt('mt_bill'),mAt:now,mlog:[...(x.mlog||[]),Object.assign({st,text:a,files},part?{part}:{},me1)]});
       $('mt_text').value='';if($('mt_part'))$('mt_part').value='';msg(st==='fixed'?L('تم الحفظ ✓ ننتظر تأكيد المرسل','Saved ✓ Waiting for the sender to confirm'):L('تم حفظ التحديث ✓','Update saved ✓'))}
     else if(kind==='chk'){if(!canReview(x))return;await ref.update({chk:!x.chk,chkAt:x.chk?null:now,chkBy:x.chk?'':myName(),chkNote:''})}
-    else if(kind==='up'){if(!isLead(x)||x.lv!=='br')return;await ref.update({lv:'',upBy:myName(),upAt:now});note(L('وصلت الإدارة ✓','Management has it ✓'),1)}
     else if(kind==='star')await ref.update({star:!x.star,starAt:now,starBy:x.star?'':myName()});
     else if(kind==='fwd'){
       const to=$('itTo').value,q=txt('itQ'),show=$('itShow').checked;
@@ -3309,7 +3305,7 @@ $('viewExit').onclick=()=>openAs(null);
 /* "Important" at the top of every section: the starred items of that section, whatever the period or filter below */
 const STAR_IN={
   notes:()=>allItems().filter(x=>x.t==='inc'||x.t==='quick'),
-  crew:()=>rows('notes').filter(x=>x.br===true&&(isMgmt()?x.lv==='br':leadBranch().includes(itemDept(x)))),
+  crew:crewNotes,
   maint:()=>rows('notes').filter(isMt),
   today:()=>[...allItems().filter(x=>x.t==='rep'),...rows('money').filter(x=>x.t==='cash')],
   finance:()=>['money','buys','stock','deps'].flatMap(c=>rows(c)),
@@ -3826,7 +3822,7 @@ $('fi').addEventListener('submit',async e=>{
   try{
     /* who may open the attachments besides management: maintenance (its requests) and the person chosen */
     const dv=k==='equipment'?await devCheck('i_dev',dept):null;if(dv&&dv.bad){say('iMsg',dv.bad,1);$('i_dev').focus();return}
-    const share=toVal('i_to'),lv=staffNote(k,!!$('i_allergy').closest('[data-g]')&&!$('i_allergy').closest('[data-g]').hidden&&$('i_allergy').checked||k==='g_safe'&&$('i_urg').value==='high'),ex=Object.assign({},k==='equipment'?{m:true}:{},lv.br?{b:true}:{},share.to?{to:share.to}:{}),pb=`depts/${dept}/photos`;
+    const share=toVal('i_to'),lv=staffNote(),ex=Object.assign({},k==='equipment'?{m:true}:{},lv.br?{b:true}:{},share.to?{to:share.to}:{}),pb=`depts/${dept}/photos`;
     let before=ed?ed.files:[],vBefore=ed?ed.voice:[];
     if(ed&&ed.draft)before=await copyFiles(ed.files,draftBase(),pb,ex);
     else if(ed&&Object.keys(ex).some(k=>k!=='b')){before=await copyFiles(ed.files,pb,pb,ex);vBefore=(await copyFiles(ed.voice.map(id=>({id})),`depts/${dept}/voice`,`depts/${dept}/voice`,ex)).map(f=>f.id)}
@@ -3840,11 +3836,11 @@ $('fi').addEventListener('submit',async e=>{
       src:val('i_src'),staff:val('i_staff'),detail:val('i_detail'),urg:shown('i_allergy')&&$('i_allergy').checked?'high':$('i_urg').value,status:'open',photos:ed?ed.photos:[],files:[...before,...fr.files],voice:[...vBefore,...vids]};
     if(dv&&dv.no)Object.assign(doc,{dev:dv.no,devName:dv.name});
     Object.assign(doc,share);
-    /* a note already sent keeps where it went, unless it turns out to be serious */
-    if(lv.br){if(!ed||ed.draft)Object.assign(doc,lv);else if(!lv.lv)Object.assign(doc,{lv:'',bp:true})}
+    /* the branch was already told of a note sent before its details, unless it turns out to be urgent */
+    if(lv.br)Object.assign(doc,!ed||ed.draft||isUrgent(doc)?lv:{br:true});
     if(ed)doc.writtenAt=Date.now();
-    /* management is told; repairs and staff notes have their own messages */
-    if(isUrgent(doc)&&k!=='equipment'&&!lv.br&&!isMgmt())doc.uPush=true;
+    /* management is told of an urgent one; repairs have their own messages */
+    if(isUrgent(doc)&&k!=='equipment'&&!isMgmt())doc.uPush=true;
     if(shown('i_item'))Object.assign(doc,{item:val('i_item'),order:val('i_order'),table:val('i_table'),ch:val('i_ch'),action:val('i_action'),allergy:$('i_allergy').checked});
     if(shown('i_asked'))Object.assign(doc,{asked:val('i_asked'),sent:val('i_sent')});
     if(shown('i_reason'))doc.reason=val('i_reason');
@@ -3902,7 +3898,7 @@ function incCard(i,mode){
   const tags=[];
   if(i.allergy)tags.push('<span class="tag r">⚠ حساسية · Allergy</span>');
   if(i.urg!=='med'||!i.urg)tags.push(`<span class="tag ${i.urg==='high'?'r':''}">${esc(lab(URG,i.urg))}</span>`);
-  if(i.gc&&i.kind!=='complaint')tags.unshift(`<span class="tag a">${esc(L('الضيف اشتكى','The guest complained'))}</span>`);tags.unshift(kgTag(i.kind),chkTag(i));if(isMgmt()||leadBranch().length)tags.push(upTag(i));tags.push(repeatTag(i));if(isMt(i)&&i.status!=='done')tags.unshift(stageTag(i));
+  if(i.gc&&i.kind!=='complaint')tags.unshift(`<span class="tag a">${esc(L('الضيف اشتكى','The guest complained'))}</span>`);tags.unshift(kgTag(i.kind),chkTag(i));tags.push(repeatTag(i));if(isMt(i)&&i.status!=='done')tags.unshift(stageTag(i));
   const state=i.status==='done'?'<span class="tag lg ok">✓ تم الحل · Solved</span>':'<span class="tag lg a">مفتوحة · Open</span>';
   const info=[
     i.item&&['الطبق · Plate',i.item],i.order&&['رقم الطلب · Order',i.order],i.table&&['الطاولة · Table',i.table],i.ch&&['نوع الطلب · Order type',lab(CHANNELS,i.ch)],
@@ -4047,7 +4043,7 @@ function bars(rows,fmt,hot,pref){
 
 /* ---------- data ---------- */
 /* management's lists and figures leave out staff notes still with the branch ("lv"); they are in Staff notes */
-const allItems=()=>isMgmt()?rows('notes').filter(x=>x.lv!=='br'):rows('notes');
+const allItems=()=>rows('notes');
 /* departments expected to send an end-of-day report: every non-sales department of a branch that has someone running it */
 const headDepts=()=>uniq(Object.values(users).flatMap(u=>BR_ROLES.includes(u.role)&&u.branch?userBranches(u).flatMap(brDepts):u.role==='headchef'?u.depts||[]:u.role==='whead'?uniq([u.dept||'wh',...(u.depts||[])]):LEGACY_ROLES.includes(u.role)&&u.dept?[u.dept]:[]).filter(d=>!deptOf(d).sales&&!deptOf(d).off));
 /* newest first */
@@ -4154,7 +4150,7 @@ function renderTeam(){
 const savedAt={};
 /* permissions given person by person, and the jobs they can be given to */
 const PERMS=[['dep','صلاحية الإيداع في البنك','Can deposit cash in the bank',()=>[...SEE_ROLES,'execchef',...CREW_ROLES]],['cls','صلاحية إرسال تقفيل اليوم','Can send the day closing',()=>['captain','waiter','runner','hbarista','barista','worker']],
-  ['mnt','مسؤول صيانة أيضاً','Also a maintenance officer',()=>[...SEE_ROLES,'execchef',...CREW_ROLES]],['pen','صلاحية إرسال الجزاءات','Can send penalties',()=>PEN_ROLES],['xn','يشوف باقي الملاحظات (غير المطبخ)','Also reads the other notes (not only the kitchen)',()=>['execchef']],['xf','يشوف التقارير المالية (التقفيلات والفواتير، آخر 15 يوم)','Also reads the financial reports (closings and bills, last 15 days)',()=>['execchef']],['up','ملاحظاته تصل الإدارة أيضاً','Notes also go to management',()=>CREW_ROLES],['dl','تنزيل ومشاركة ما يراه من الملاحظات والتقارير','Can download and share the notes and reports they see',()=>[...SEE_ROLES,'execchef',...CREW_ROLES,'maint']]];
+  ['mnt','مسؤول صيانة أيضاً','Also a maintenance officer',()=>[...SEE_ROLES,'execchef',...CREW_ROLES]],['pen','صلاحية إرسال الجزاءات','Can send penalties',()=>PEN_ROLES],['xn','يشوف باقي الملاحظات (غير المطبخ)','Also reads the other notes (not only the kitchen)',()=>['execchef']],['xf','يشوف التقارير المالية (التقفيلات والفواتير، آخر 15 يوم)','Also reads the financial reports (closings and bills, last 15 days)',()=>['execchef']],['dl','تنزيل ومشاركة ما يراه من الملاحظات والتقارير','Can download and share the notes and reports they see',()=>[...SEE_ROLES,'execchef',...CREW_ROLES,'maint']]];
 const hasPerms=r=>SEE_ROLES.includes(r)||PERMS.some(p=>p[3]().includes(r)),permN=u=>PERMS.filter(p=>u[p[0]]===true&&p[3]().includes(u.role)).length+(SEE_ROLES.includes(u.role)&&(u.see||[]).length?1:0);
 /* why this job cannot be in this branch; empty when it can */
 function brErr(r,b){

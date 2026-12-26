@@ -458,10 +458,10 @@ async function main() {
         sent += await notify(users.filter(u => u.id === v.uid && live(u)), 'أكمل التفاصيل · Add the details', `${d.ar}: ${String(v.memo || 'ملاحظة سريعة · Quick note').slice(0, 100)}`, '#home');
         await m.ref.update({ remK: k });
       }
-      // a note from the branch's staff: to its manager and officer; management too when it was not left to the branch
+      // a note from the branch: to its manager and officer. Management sees it in the app and is told only of urgent ones (below); of all, when the branch has neither
       for (const m of (await col.where('bp', '==', true).get()).docs) {
         const v = m.data(), mg = users.filter(u => live(u) && ['opsmgr', 'ceo'].includes(u.role)), l = leadsOf(d);
-        if (v.kind !== 'equipment') sent += await notify([...l, ...(v.lv === 'br' && l.length ? [] : mg)].filter(u => u.id !== v.uid), v.urg === 'high' || v.allergy ? '🚨 ملاحظة عاجلة من موظف · Urgent note from staff' : 'ملاحظة من موظف · A note from staff', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.memo || v.item || '').slice(0, 100)}`, '#crew');
+        if (v.kind !== 'equipment') sent += await notify((l.length ? l : v.uPush ? [] : mg).filter(u => u.id !== v.uid), v.urg === 'high' || v.allergy ? '🚨 ملاحظة عاجلة في فرعك · Urgent note in your branch' : 'ملاحظة جديدة في فرعك · A new note in your branch', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.memo || v.item || '').slice(0, 100)}`, l.length ? '#crew' : '#notes');
         await m.ref.update({ bp: false });
       }
       // an urgent note: to management
@@ -580,7 +580,7 @@ async function main() {
     if (d.sales) folders.push('deps');
     for (const folder of folders) {
       const snap = await db.collection(`depts/${d.id}/${folder}`).where('date', '>=', addDays(D, -6)).get();
-      snap.docs.forEach(x => { const v = x.data(); if (v.date <= D && v.lv !== 'br') all.push({ id: x.id, ...v, ...(folder === 'buys' ? { t: 'buy' } : folder === 'drinks' ? { t: 'drink' } : {}) }); });
+      snap.docs.forEach(x => { const v = x.data(); if (v.date <= D) all.push({ id: x.id, ...v, ...(folder === 'buys' ? { t: 'buy' } : folder === 'drinks' ? { t: 'drink' } : {}) }); });
     }
   }
   let summary = buildSummary(all, users, D);
