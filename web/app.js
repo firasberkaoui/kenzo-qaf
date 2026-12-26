@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='31',box=document.getElementById('v-loading');
+  const V='32',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -4347,7 +4347,8 @@ async function signOutNow(){
   if(viewAs){openAs(null);return}
   try{sessionStorage.removeItem(VIEW_KEY)}catch(err){}
   let t='';pushFor='';try{t=localStorage.getItem('kq-push')||'';localStorage.removeItem('kq-push-uid')}catch(err){}
-  if(t&&fbUser)await Promise.race([fs.doc('users/'+fbUser.uid).update({tokens:FV.arrayRemove(t)}).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);
+  /* no internet: this phone could not be taken off the account, so it gets a new address at the next sign-in and the old one dies */
+  if(t&&fbUser){let off=false;await Promise.race([fs.doc('users/'+fbUser.uid).update({tokens:FV.arrayRemove(t)}).then(()=>{off=true}).catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);if(!off)try{localStorage.setItem('kq-push-new','1')}catch(err){}}
   auth.signOut();
 }
 $('outBtn').onclick=signOutNow;
@@ -4393,16 +4394,24 @@ async function enablePush(){
   }catch(err){note('لم نتمكن من تفعيل الإشعارات، حاول لاحقاً · Couldn\'t turn on notifications, try later')}
 }
 /* this phone already allows notifications: make sure they reach the person signed in now, on the phone's current address */
-let pushFor='';
+let pushFor='',pushAt=0;
 async function syncPush(){
   if(viewAs)return;
   const uid=fbUser&&fbUser.uid;let had='';try{had=localStorage.getItem('kq-push')||''}catch(err){}
-  if(!uid||pushFor===uid||!ACTIVE_ROLES.includes(role)||!had||!pushPossible()||Notification.permission!=='granted')return;
-  pushFor=uid;
+  /* taken off this account while the app is open (a phone found on two accounts): put it back, at most once a minute */
+  const lost=pushFor===uid&&!!had&&!((me&&me.tokens)||[]).includes(had)&&Date.now()-pushAt>60000;
+  if(!uid||(pushFor===uid&&!lost)||!ACTIVE_ROLES.includes(role)||!had||!pushPossible()||Notification.permission!=='granted')return;
+  pushFor=uid;pushAt=Date.now();
   try{
     if(!(await firebase.messaging.isSupported()))return;
     const reg=await navigator.serviceWorker.ready;messaging=messaging||firebase.messaging();
-    const token=await messaging.getToken({vapidKey:window.VAPID_KEY,serviceWorkerRegistration:reg});
+    const ask={vapidKey:window.VAPID_KEY,serviceWorkerRegistration:reg};let token=await messaging.getToken(ask),swap=false;
+    /* the address may still be on the account that used this phone before: change it, so their alerts never come here */
+    try{const was=localStorage.getItem('kq-push-uid');swap=localStorage.getItem('kq-push-new')==='1'||(!!was&&was!==uid)}catch(err){}
+    if(swap){
+      try{await messaging.deleteToken();token=await messaging.getToken(ask);localStorage.removeItem('kq-push-new')}
+      catch(err){try{localStorage.removeItem('kq-push');localStorage.removeItem('kq-push-uid')}catch(e){}updateBoxes();return}
+    }
     if(!token||!fbUser||fbUser.uid!==uid)return;
     if(!((me&&me.tokens)||[]).includes(token))await fs.doc('users/'+uid).update({tokens:FV.arrayUnion(token)});
     try{localStorage.setItem('kq-push',token);localStorage.setItem('kq-push-uid',uid)}catch(err){}

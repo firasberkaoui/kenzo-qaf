@@ -25,9 +25,7 @@ export const DEPTS = [
 export const QAF = new Set(['qaf']), BOTH = ['owner', 'ceo', 'opsmgr', 'accountant', 'hr', 'procurement'];
 const inBoth = (role, b) => BOTH.includes(role) || (role === 'whead' && ['', 'wh'].includes(b || ''));
 const branchName = d => String(d.ar).split(' — ')[0];
-const branchOfUser = u => u.branch || dept(u.dept).b || '';
 const inBr = (u, b) => u.branch === b || (u.branches || []).includes(b);
-const mayTake = (u, b) => u.dep === true && !['pending', 'off'].includes(u.role) && (inBoth(u.role, branchOfUser(u)) || (u.brands || []).includes(QAF.has(b) ? 'QAF' : 'KENZO') || (!!branchOfUser(u) && QAF.has(branchOfUser(u)) === QAF.has(b)));
 export const BRANCH_IDS = ['taif', 'makkah', 'jeddah', 'qaf', 'ck'];
 export function addPlaces(v) {
   const br = Object.fromEntries((v && v.branches || []).map(b => [b.id, b])), base = { taif: ['كنزو الطائف', 'Kenzo Taif'], makkah: ['كنزو مكة', 'Kenzo Makkah'], jeddah: ['كنزو جدة', 'Kenzo Jeddah'], qaf: ['قاف الطائف', 'Qaf Taif'], ck: ['المطبخ المركزي', 'Main kitchen'], wh: ['المستودع', 'Warehouse'] };
@@ -290,7 +288,23 @@ async function main() {
   const users = (await db.collection('users').get()).docs.map(d => ({ id: d.id, ...d.data() }));
   { const p = await db.doc('config/places').get(); addPlaces(p.exists ? p.data() : null); }
 
+  // One phone, one person. A phone that two accounts used can stay on both when a sign-out had no internet: then nobody can say
+  // whose it is, so it is taken off all of them, and the app puts it back for whoever is signed in the next time it opens.
+  {
+    const held = {};
+    for (const u of users) for (const t of new Set(u.tokens || [])) held[t] = (held[t] || 0) + 1;
+    for (const u of users) {
+      const keep = (u.tokens || []).filter(t => held[t] === 1);
+      if (keep.length !== (u.tokens || []).length) { u.tokens = keep; await db.doc('users/' + u.id).update({ tokens: keep }); }
+    }
+  }
+  // older cash handovers have only a typed name: the person with that name
+  const words = t => String(t || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const typedIs = (u, t) => words(t).length > 0 && words(t).every(k => words(u.name).includes(k));
+  const handTo = (u, v) => u.id !== v.uid && (v.toUid ? u.id === v.toUid : typedIs(u, v.toName));
+
   async function notify(list, title, body, hash) {
+    list = list.filter(u => !['pending', 'off'].includes(u.role));
     const tokens = [...new Set(list.flatMap(u => u.tokens || []))];
     if (!tokens.length) return 0;
     const webpush = { notification: { icon: APP_URL + 'icons/icon-192.png' } };
@@ -326,30 +340,34 @@ async function main() {
         await m.ref.update({ pushed: true });
       }
     }
-    // new bank deposits: to the accountant and the CEO, once
+    // new bank deposits: to the accountant, who checks them, once (the main user only when there is no accountant)
+    const working = users.filter(u => !['pending', 'off'].includes(u.role)), acc = working.filter(u => u.role === 'accountant'), checks = acc.length ? acc : working.filter(u => u.role === 'owner');
     for (const d of DEPTS.filter(v => v.sales)) {
       for (const m of (await db.collection(`depts/${d.id}/deps`).where('at', '>', Date.now() - 6 * 36e5).get()).docs) {
         const v = m.data();
         if (v.pushed || v.void) continue;
-        sent += await notify(users.filter(u => ['accountant', 'ceo', 'owner'].includes(u.role) && u.id !== v.uid), 'إيداع في البنك · Bank deposit',
+        sent += await notify(checks.filter(u => u.id !== v.uid), 'إيداع في البنك · Bank deposit',
           `${branchName(d)}: ${sar(v.amount)} ريال${num(v.diff) ? ` · فرق ${sar(v.diff)}` : ''}`, '#finance');
         await m.ref.update({ pushed: true });
       }
     }
-    // cash handed over: tell whoever may deposit, once; and tell the accountant, the CEO and the main user when the count differs
-    const receivers = (v, d) => { const l = users.filter(u => mayTake(u, d.b) && u.id !== v.uid); return l.length ? l : users.filter(u => u.role === 'owner'); };
+    // cash handed over: tell the person it was given to, once, and nobody else. If that account was stopped, tell the giver.
+    // When the count differs: the accountant, the CEO, the main user, and the person who gave it.
     for (const d of DEPTS.filter(v => v.sales)) {
       for (const m of (await db.collection(`depts/${d.id}/hand`).where('at', '>', Date.now() - 48 * 36e5).get()).docs) {
         const v = m.data();
         if (v.void) continue;
         if (!v.pushed && v.st === 'sent') {
-          const one = v.toUid ? users.filter(u => u.id === v.toUid && !['pending', 'off'].includes(u.role)) : [];
-          sent += await notify(one.length ? one : receivers(v, d), 'كاش ينتظر استلامك · Cash waiting for you', `${branchName(d)}: ${sar(v.gave)} ريال من ${v.byName || ''} · ${sar(v.gave)} SAR`, '#dep');
+          const to = working.filter(u => handTo(u, v));
+          if (!to.length) sent += await notify(users.filter(u => u.id === v.uid), 'المستلم غير متاح · The receiver is not available', `${branchName(d)}: ${sar(v.gave)} ريال. ألغِ التسليم وسجله باسم شخص آخر · Cancel it and record it for someone else`, '#hand');
+          else sent += await notify(to, 'كاش ينتظر استلامك · Cash waiting for you', `${branchName(d)}: ${sar(v.gave)} ريال من ${v.byName || ''} · ${sar(v.gave)} SAR`, '#dep');
           await m.ref.update({ pushed: true });
         }
         if (!v.pushedDiff && num(v.recv) != null && num(v.recv) !== num(v.gave)) {
           sent += await notify(users.filter(u => ['accountant', 'ceo', 'owner'].includes(u.role)), 'فرق في تسليم الكاش · Cash handover differs',
             `${branchName(d)}: سلّم ${v.byName || ''} ${sar(v.gave)}، وعدّ ${v.recvBy || ''} ${sar(v.recv)} ريال · Given ${sar(v.gave)}, counted ${sar(v.recv)} SAR`, '#finance');
+          sent += await notify(users.filter(u => u.id === v.uid && !['accountant', 'ceo', 'owner'].includes(u.role)), 'المستلم عدّ مبلغاً مختلفاً · The receiver counted a different amount',
+            `${branchName(d)}: سلّمت ${sar(v.gave)}، وعدّ ${v.recvBy || ''} ${sar(v.recv)} ريال · You gave ${sar(v.gave)}, counted ${sar(v.recv)} SAR`, '#hand');
           await m.ref.update({ pushedDiff: true });
         }
       }
@@ -462,7 +480,7 @@ async function main() {
         if (!v.mPushed) {
           up.mPushed = true;
           if (now - (v.writtenAt || v.at) < 48 * H) {
-            const l = [...new Map([...team(d), ...leadsOf(d), ...users.filter(u => ['opsmgr', 'ceo'].includes(u.role))].map(u => [u.id, u])).values()].filter(u => u.id !== v.uid);
+            const l = [...new Map([...team(d), ...leadsOf(d), ...(v.urg === 'high' ? users.filter(u => ['opsmgr', 'ceo'].includes(u.role)) : [])].map(u => [u.id, u])).values()].filter(u => u.id !== v.uid);
             sent += await notify(l, v.urg === 'high' ? '🚨 صيانة عاجلة · Urgent repair' : 'طلب صيانة جديد · New maintenance request', what, '#maint');
           }
           up.mRem = now;
@@ -514,10 +532,15 @@ async function main() {
         `${branchName(dept(d))}: لم يُرسل تقفيل اليوم بعد · Today's closing hasn't been sent yet.`, '#cash');
     }
     // end-of-day reports, to the people who send them for that department
+    const late = [];
     for (const d of [...new Set(users.flatMap(deptsOf))].filter(d => !dept(d).sales)) {
       if ((await db.collection(`depts/${d}/notes`).where('date', '==', D).get()).docs.some(x => x.data().t === 'rep')) continue;
-      sent += await notify(users.filter(u => deptsOf(u).includes(d)), 'تذكير · Reminder',
-        `لم يُرسل تقرير نهاية اليوم لـ ${dept(d).ar} · ${dept(d).en}: the end-of-day report hasn't been sent yet.`, '#report');
+      late.push(d);
+    }
+    // one reminder for each person, with only their own departments
+    for (const u of users) {
+      const l = late.filter(d => deptsOf(u).includes(d));
+      if (l.length) sent += await notify([u], 'تذكير · Reminder', `لم يُرسل تقرير نهاية اليوم: ${l.map(d => dept(d).ar).join('، ')} · End-of-day report not sent: ${l.map(d => dept(d).en).join(', ')}`, '#report');
     }
     // quick notes (photo and voice saved in rush time) that still need their details: to whoever saved them
     const quick = {};
@@ -531,10 +554,8 @@ async function main() {
       const l = (await db.collection(`depts/${d.id}/hand`).where('date', '>=', seen).get()).docs.map(x => x.data()).filter(v => !v.void && v.at < old);
       const wait = l.filter(v => v.st === 'sent'), held = {};
       l.filter(v => v.st === 'recv').forEach(v => { (held[v.recvUid] = held[v.recvUid] || []).push(v); });
-      for (const u of users.filter(u => mayTake(u, d.b) || wait.some(v => v.toUid === u.id))) {
-        // older handovers have only a typed name: remind the person with that name, nobody else
-        const typed = t => { const w = String(t || '').toLowerCase().split(/\s+/).filter(Boolean), me = String(u.name || '').toLowerCase().split(/\s+/); return w.length > 0 && w.every(k => me.includes(k)); };
-        const n = wait.filter(v => v.uid !== u.id && (v.toUid ? v.toUid === u.id : typed(v.toName))).length;
+      for (const u of users) {
+        const n = wait.filter(v => handTo(u, v)).length;
         if (n) sent += await notify([u], 'تذكير · Reminder', `${d.ar}: كاش لم يُؤكد استلامه (${n}) · Cash not confirmed yet`, '#dep');
       }
       for (const [uid, x] of Object.entries(held)) sent += await notify(users.filter(u => u.id === uid), 'تذكير · Reminder', `${d.ar}: عندك ${sar(sum(x, v => v.recv))} ريال لم تُودع · ${sar(sum(x, v => v.recv))} SAR not deposited yet`, '#dep');
