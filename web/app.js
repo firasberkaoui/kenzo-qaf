@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='28',box=document.getElementById('v-loading');
+  const V='29',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -772,6 +772,7 @@ const NAV=[
   {id:'search',hide:true,ar:'بحث',en:'Search',ok:()=>ACTIVE_ROLES.includes(role)},
   {id:'star',ar:'المهم ★',en:'Important ★',ok:()=>readsNotes()||['accountant','procurement','hr'].includes(role)},
   {id:'finance',ar:'المالية',en:'Finance',ok:()=>isAcc()||readsMoney(),b:'chk'},
+  {id:'labour',ar:'الرواتب والمشتريات %',en:'Salaries and purchases %',ok:()=>readsFin()},
   {id:'buys',ar:'المشتريات والفواتير',en:'Purchases and bills',ok:()=>fullDepts('buys').length>0},
   {id:'drinks',ar:'مشروبات ووجبات الموظفين',en:'Staff drinks and meals',ok:()=>drinkDepts().length>0},
   {id:'penalties',ar:'الجزاءات والقرارات',en:'Penalties and decisions',ok:()=>isMgmt()||isHR()},
@@ -928,7 +929,7 @@ const lastDays=(n,to)=>{const a=[];for(let i=0;i<=n;i++)a.push(addDays(to||bizDa
 const ownAll={};
 const colPath=(c,d)=>c==='fin'?'fin':`depts/${d}/${c}`;
 const docOf=(c,d)=>x=>({id:x.id,_c:c,_dept:d==='_'?'':d,...x.data()});
-function resetData(){DEVL={};DEVRDY={};devOn=false;for(const k in DEVC)delete DEVC[k];LIVE={};OLD={};RDY={};oldFrom={};oldBusyN=0;msgs=[];msgReady=false;ownInbox=[];inReady=false;DRAFTS=[];draftsReady=false;DIR={};mtOn=false;STAT=null;TASKS={};tkReady={};SHARES=[];shOn=shReady=false}
+function resetData(){PAYL=[];payOn=payRdy=payOpen=false;payM=payKey='';PMON={};$('lyForm').open=false;say('lyMsg','');DEVL={};DEVRDY={};devOn=false;for(const k in DEVC)delete DEVC[k];LIVE={};OLD={};RDY={};oldFrom={};oldBusyN=0;msgs=[];msgReady=false;ownInbox=[];inReady=false;DRAFTS=[];draftsReady=false;DIR={};mtOn=false;STAT=null;TASKS={};tkReady={};SHARES=[];shOn=shReady=false}
 function startLive(){
   const from=liveFrom(),days=lastDays(LIVE_DAYS);
   COLS.forEach(c=>{LIVE[c]={};OLD[c]={};RDY[c]={};colSubs(c).forEach(([k,d,m])=>{
@@ -2298,6 +2299,98 @@ function finalMoney(test){
   /* the day's shortages and extras stay apart when the approved total is what the closings add up to */
   return rows('fin').filter(f=>f.t==='final'&&finalOk(f)).map(f=>{const ds=daySends(f.branch,f.date),same=Math.abs(sum(ds,c=>c.diff)-(num(f.diff)||0))<.01,dept=salesDeptsOf(f.branch)[0],o=cashOps(daySends(f.branch,f.date))[0];return Object.assign({},f.v,{id:f.id,_c:'fin',_dept:'',t:'cash',dept,branch:f.branch,date:f.date,at:f.at,uid:f.uid,byName:f.lastBy||f.byName,byRole:f.byRole,card:f.card,apps:f.apps,total:f.total,foodics:f.foodics,diff:f.diff,orders:f.orders,note:f.note,ops:o?o.ops:{}},same?{_sh:sum(ds,shortOf),_ov:sum(ds,overOf)}:{})}).filter(test);
 }
+
+/* ---------- labour % and purchases %: one salary total per branch each month, written by the accountant.
+   No names and no single salaries. Read by management and the accountant only (the database rules check it too). ---------- */
+let PAYL=[],payOn=false,payRdy=false,payM='',PMON={},payKey='',payOpen=false;
+const canPay=()=>!viewAs&&(role==='owner'||isAcc());
+const PAY_SHARED=['office','مكتب الإدارة','Head office'];
+const payShared=()=>[...BRANCHES.filter(b=>isStock(b.id)&&!b.off).map(b=>[b.id,b.ar,b.en]),PAY_SHARED];
+const payName=b=>b==='office'?L(PAY_SHARED[1],PAY_SHARED[2]):brL(b);
+const payOf=(m,b)=>PAYL.find(x=>x.m===m&&x.b===b)||null;
+const monthAdd=(m,n)=>{const [y,k]=m.split('-').map(Number),t=y*12+k-1+n;return Math.floor(t/12)+'-'+String(t%12+1).padStart(2,'0')};
+const monthDays=m=>{const [y,k]=m.split('-').map(Number);return new Date(Date.UTC(y,k,0)).getUTCDate()};
+const MONTHS=[['يناير','January'],['فبراير','February'],['مارس','March'],['أبريل','April'],['مايو','May'],['يونيو','June'],['يوليو','July'],['أغسطس','August'],['سبتمبر','September'],['أكتوبر','October'],['نوفمبر','November'],['ديسمبر','December']];
+const monthL=m=>{const [y,k]=m.split('-');return L(MONTHS[k-1][0],MONTHS[k-1][1])+' '+y};
+/* "120,000", "١٢٠٠٠٠" and "120 000" are the same amount; anything else is refused, never guessed */
+function payNum(t){const s=latinD(t).replace(/[,،٬\s]/g,'').replace('٫','.');return /^\d{1,8}(\.\d{1,2})?$/.test(s)?r2(parseFloat(s)):null}
+function subPay(){
+  if(payOn||!fs||!fbUser||!readsFin())return;payOn=true;
+  dataSubs.push(fs.collection('pay').where('m','>=',monthAdd(bizDate().slice(0,7),-13)).onSnapshot(META,s=>{PAYL=s.docs.map(d=>d.data());if(!s.metadata.fromCache)payRdy=true;renderSoon()},fail));
+}
+/* the closings and bills of one month. The last week is already on the phone; the days before it are read once and kept until the app is closed */
+function payMonth(m){
+  const from=m+'-01',to=m+'-'+String(monthDays(m)).padStart(2,'0');let P=PMON[m];
+  if(!P){
+    const cut=liveFrom();P=PMON[m]={cut,rows:[],busy:0,bad:false};
+    const end=to<cut?to:addDays(cut,-1);
+    if(from<=end)[...SALES_DEPTS.map(d=>['money',d]),...ALL_DEPTS.map(d=>['buys',d])].forEach(([c,d])=>{P.busy++;
+      fs.collection(colPath(c,d)).where('date','>=',from).where('date','<=',end).get().then(s=>{P.rows=P.rows.concat(s.docs.map(docOf(c,d)))}).catch(()=>{P.bad=true}).finally(()=>{P.busy--;if(!P.busy){if(P.bad&&PMON[m]===P)setTimeout(()=>{if(PMON[m]===P)delete PMON[m]},20000);renderSoon()}})});
+  }
+  const live=[...rows('money'),...rows('buys')].filter(x=>x.date>=P.cut&&x.date>=from&&x.date<=to),all=[...P.rows,...live].filter(x=>!x.void);
+  return {busy:P.busy>0||!ready('money')||!ready('buys'),bad:P.bad,cash:all.filter(x=>x.t==='cash'),buys:all.filter(x=>x.t==='buy')};
+}
+/* salaries are for the whole month, so only the part of the days that have sales is compared with those sales */
+function payCalc(m,D){
+  const n=monthDays(m),today=bizDate(),B=x=>deptOf(itemDept(x)).b,till=m===today.slice(0,7)?+today.slice(8)-1:n;
+  const one=(b,shared,days0)=>{const c=shared?[]:D.cash.filter(x=>B(x)===b),l=D.buys.filter(x=>B(x)===b),p=payOf(m,b),days=shared?days0:uniq(c.map(x=>x.date)).length,sales=sum(c,cashSales),buy=sum(l,x=>x.amount),pay=p?p.amount:null,part=pay==null?null:pay*days/n;
+    return {b,p,pay,part,days,sales,buy,nb:l.length,lab:part==null||!sales?null:pctf(part,sales),pur:sales&&l.length?pctf(buy,sales):null}};
+  const br=BRANCHES.filter(b=>!isStock(b.id)).map(b=>Object.assign(one(b.id),{off:b.off})).filter(r=>!r.off||r.days||r.p);
+  const any=uniq(D.cash.map(x=>x.date)).length,sh=payShared().map(b=>one(b[0],true,any));
+  const all=[...br,...sh],sales=sum(br,r=>r.sales),buy=sum(all,r=>r.buy),miss=br.filter(r=>r.sales&&r.pay==null),missS=sh.filter(r=>r.pay==null);
+  const part=sum(all,r=>r.part),full=sum(all,r=>r.pay);
+  return {n,till,any,br,sh,sales,buy,full,part,miss,missS,lab:miss.length||!sales||!all.some(r=>r.p)?null:pctf(part,sales),pur:sales?pctf(buy,sales):null};
+}
+function payForm(){
+  const m=payM,l=[...BRANCHES.filter(b=>!isStock(b.id)&&(!b.off||payOf(m,b.id))).map(b=>b.id)],s=payShared().map(b=>b[0]),k=LANG+m+[...l,...s].map(b=>b+(payOf(m,b)||{}).amount).join();
+  $('lyForm').hidden=!canPay();if(!canPay())return;
+  /* what someone is typing is never replaced by a refresh */
+  if(payKey===k||(payOpen&&payKey.startsWith(LANG+m)))return;payKey=k;payOpen=false;
+  const row=b=>{const x=payOf(m,b),h=x&&x.hist&&x.hist.length?x.hist[x.hist.length-1]:null;return `<div><label for="ly_${esc(b)}">${esc(payName(b))}</label><input id="ly_${esc(b)}" data-pay="${esc(b)}" inputmode="decimal" autocomplete="off" dir="ltr" value="${x?esc(sar(x.amount)):''}">${x?`<p class="hint">${esc(L('كتبه','By'))} <bdi>${esc(x.byName||'')}</bdi> · <span dir="ltr">${esc(fmtDay(x.at))}</span>${h?' · '+esc(L('كان','was'))+` <span dir="ltr">${esc(sar(h.amount))}</span>`:''}</p>`:''}</div>`};
+  const prev=monthAdd(m,-1),can=[...l,...s].some(b=>!payOf(m,b)&&payOf(prev,b));
+  $('lyRows').innerHTML=`<p class="hint">${esc(L('مجموع رواتب كل الموظفين في الفرع لهذا الشهر، بالريال. لا تكتب أسماء ولا راتب شخص واحد.','The total salaries of everyone in the branch for this month, in SAR. No names and no single salaries.'))}</p>
+    ${can?`<button class="btn ghost small" type="button" data-lycopy>${esc(L('انسخ مبالغ '+monthL(prev),'Copy the amounts of '+monthL(prev)))}</button>`:''}
+    <div class="grid">${l.map(row).join('')}</div><h4>${esc(L('مشترك بين كل الفروع','Shared by all branches'))}</h4><div class="grid">${s.map(row).join('')}</div>`;
+  $('lyH').textContent=L('رواتب '+monthL(m),'Salaries of '+monthL(m));
+}
+function renderLabour(){
+  subPay();const now=bizDate().slice(0,7);if(!payM)payM=now;
+  const mh=Array.from({length:13},(_,i)=>monthAdd(now,-i)).map(m=>`<option value="${m}">${esc(monthL(m))}</option>`).join('');if($('ly_m').dataset.h!==mh){$('ly_m').dataset.h=mh;$('ly_m').innerHTML=mh}$('ly_m').value=payM;
+  const D=payMonth(payM),R=payCalc(payM,D),W=D.busy||!payRdy;
+  $('lyWin').hidden=!W;$('lyBad').hidden=!D.bad||D.busy;if(payRdy)payForm();else $('lyForm').hidden=true;
+  const none=L('لم تُدخل الرواتب','Salaries not entered'),pc=v=>W?'…':pfmt(v),mny=v=>W?'…':sar(Math.round(v));
+  const names=l=>l.map(r=>payName(r.b)).join(L('، ',', '));
+  $('lyFigs').innerHTML=[[pc(R.lab),'الرواتب من المبيعات · Salaries, % of sales',R.miss.length&&!W?none+': '+names(R.miss):''],[pc(R.pur),'المشتريات من المبيعات · Purchases, % of sales',''],[mny(R.sales),'المبيعات في فودكس · Sales in Foodics',''],[mny(R.full),'مجموع رواتب الشهر · Salaries of the month','']]
+    .map(f=>`<div class="fig"><span class="fl">${bi(f[1])}</span><b>${esc(f[0])}</b>${f[2]?`<small>${esc(f[2])}</small>`:''}</div>`).join('');
+  const nt=[];if(!W){
+    if(!R.any)nt.push(L('لا توجد تقفيلات في هذا الشهر.','There are no closings in this month.'));
+    else if(R.any<R.till)nt.push(L(`وصلت مبيعات ${R.any} من ${R.till} يوم. نقارن معها رواتب نفس عدد الأيام، لا رواتب الشهر كامل.`,`Sales of ${R.any} of ${R.till} days arrived. They are compared with the salaries of the same number of days, not of the whole month.`));
+    if(R.missS.length&&R.lab!=null)nt.push(L('النسبة العامة بدون رواتب: ','The overall % is without the salaries of: ')+names(R.missS));
+  }
+  $('lyNote').hidden=!nt.length;$('lyNote').textContent=nt.join(' ');
+  const kv=(a,e,v)=>`<div><span>${esc(L(a,e))}</span>${v}</div>`;
+  $('lyBr').innerHTML=R.br.map(r=>`<div class="sec lyb"><h3>${esc(payName(r.b))}</h3><div class="ly2"><div><b><bdi>${esc(pc(r.lab))}</bdi></b><span>${esc(L('الرواتب','Salaries'))}</span></div><div><b><bdi>${esc(pc(r.pur))}</bdi></b><span>${esc(L('المشتريات','Purchases'))}</span></div></div>
+    <div class="kv">${kv('المبيعات','Sales',W?'…':riyal(r.sales)+(r.days<R.till?` <small>${esc(L(`${r.days} من ${R.till} يوم`,`${r.days} of ${R.till} days`))}</small>`:''))}${kv('رواتب الشهر','Salaries of the month',W?'…':r.pay==null?esc(none):riyal(r.pay)+(r.days<R.n&&r.days?` <small>${esc(L(`لـ ${r.days} يوم: ${sar(Math.round(r.part))}`,`for ${r.days} days: ${sar(Math.round(r.part))}`))}</small>`:''))}${kv('المشتريات','Purchases',W?'…':r.nb?riyal(r.buy):esc(L('لا توجد فواتير مسجلة','No bills logged')))}</div></div>`).join('');
+  $('lySh').innerHTML=R.sh.map(r=>`<div class="sec lyb"><h3>${esc(payName(r.b))}</h3><div class="kv">${kv('رواتب الشهر','Salaries of the month',W?'…':r.pay==null?esc(none):riyal(r.pay))}${r.b==='office'?'':kv('المشتريات','Purchases',W?'…':riyal(r.buy))}</div></div>`).join('');
+}
+$('ly_m').addEventListener('change',()=>{payM=$('ly_m').value;payKey='';payOpen=false;say('lyMsg','');renderLabour()});
+$('lyForm').addEventListener('input',e=>{if(e.target.matches('[data-pay]')){payOpen=true;if($('lyMsg').dataset.tone)say('lyMsg','')}});
+$('lyForm').addEventListener('click',e=>{if(!e.target.closest('[data-lycopy]'))return;const p=monthAdd(payM,-1);
+  document.querySelectorAll('#lyRows [data-pay]').forEach(i=>{const x=payOf(p,i.dataset.pay);if(!i.value.trim()&&x)i.value=sar(x.amount)});payOpen=true;say('lyMsg','راجع المبالغ ثم احفظ · Check the amounts, then save')});
+$('flab').addEventListener('submit',async e=>{
+  e.preventDefault();if(!fs||!fbUser||!canPay())return;
+  const m=payM,todo=[],btn=$('lySave');
+  for(const i of document.querySelectorAll('#lyRows [data-pay]')){const b=i.dataset.pay,old=payOf(m,b),t=i.value.trim();if(!t&&!old)continue;
+    const v=payNum(t);if(v==null||v>1e7){say('lyMsg',L('المبلغ غير صحيح: ','This amount is not correct: ')+payName(b),1);i.focus();return}
+    if(!old||old.amount!==v)todo.push([b,v,old])}
+  if(!todo.length){say('lyMsg','لا يوجد تغيير للحفظ · Nothing changed',1);return}
+  btn.disabled=true;say('lyMsg','جاري الحفظ… · Saving…');
+  try{
+    const now=Date.now(),w=fs.batch();
+    todo.forEach(([b,amount,old])=>w.set(fs.doc('pay/'+m+'_'+b),{m,b,amount,uid:fbUser.uid,byName:myName().slice(0,80),at:now,hist:old?[...(old.hist||[]),{amount:old.amount,byName:old.byName||'',at:old.at||0}]:[]}));
+    await w.commit();payOpen=false;payKey='';say('lyMsg','تم الحفظ ✓ · Saved ✓');renderLabour();
+  }catch(err){say('lyMsg',errText(err),1)}finally{btn.disabled=false}
+});
 
 /* ---------- purchases and bills: count and total per day and department ---------- */
 ['bBranch','bDeptF','bForF'].forEach(i=>$(i).addEventListener('change',()=>renderBuys()));
@@ -4092,7 +4185,7 @@ let soon=0;
 function renderSoon(){if(!soon)soon=setTimeout(()=>{soon=0;render()},60)}
 function render(){
   updateBadges();
-  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,devices:renderDevs,device:renderDev,shares:renderShares,crew:renderCrew,tasks:renderTasks,export:renderExport,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,places:renderBranches,viewas:renderViewAs,
+  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,labour:renderLabour,devices:renderDevs,device:renderDev,shares:renderShares,crew:renderCrew,tasks:renderTasks,export:renderExport,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,places:renderBranches,viewas:renderViewAs,
     finance:renderFinance,penalties:renderPenalties,messages:renderMessages,buys:renderBuys,drinks:renderDrinks,drink:renderDrinkForm,accrep:renderAccForm}[current]||(()=>{}))();
   drawStarIn();
   PICKERS.forEach(p=>p.draw());hydratePhotos();hydrateFiles();
@@ -4113,7 +4206,7 @@ function route(){
   if(v==='search'&&moved&&!$('s_q').value)setTimeout(()=>$('s_q').focus(),50);
   $('findBtn').hidden=!allowedView('search')||v==='search';drawSelects();
   /* the quick-note button floats over pages you read; forms have their own send button at the bottom */
-  $('fab').hidden=!noteDepts().length||['quick','incident','auth','pending','config','cash','report','buy','pen','drink','accrep','team','places','item','messages','stock','dep','hand','review','search','viewas','shares','week','people','devices','device'].includes(v)||!!viewAs;
+  $('fab').hidden=!noteDepts().length||['quick','incident','auth','pending','config','cash','report','buy','pen','drink','accrep','team','places','item','messages','stock','dep','hand','review','search','viewas','shares','week','people','devices','device','labour'].includes(v)||!!viewAs;
   if(v==='pending'){
     $('pWho').textContent=[me&&me.name,fbUser&&fbUser.email].filter(Boolean).join(' · ');
     const off=role==='off';
@@ -4351,7 +4444,7 @@ else{
     editing=null;showEditing();PICKERS.forEach(p=>p.clear());qRec.clear();iRec.clear();
     mRec.clear();
     /* nothing private stays in the page for the next person on the same phone */
-    if(!u||u.uid!==draftUid){openRef=null;openDev='';['qMine','hQuick','shIn','mList','msgList','itBody','dvList','dvCard'].forEach(i=>{$(i).innerHTML=''});for(const k in fileCache)if(k.includes('/dfiles/'))delete fileCache[k]}
+    if(!u||u.uid!==draftUid){openRef=null;openDev='';['qMine','hQuick','shIn','mList','msgList','itBody','dvList','dvCard','lyFigs','lyBr','lySh','lyRows'].forEach(i=>{$(i).innerHTML=''});for(const k in fileCache)if(k.includes('/dfiles/'))delete fileCache[k]}
     if(u&&draftUid&&draftUid!==u.uid&&!viewWant())resetDrafts();
     if(u)draftUid=u.uid;
     if(!u){if(location.hash)history.replaceState(null,'',location.pathname+location.search);setRole('signedout');return}

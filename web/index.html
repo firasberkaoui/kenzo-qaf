@@ -191,6 +191,7 @@ button.fig{font:inherit;color:inherit;text-align:start;cursor:pointer;position:r
 #lightbox button{position:absolute;top:calc(14px + env(safe-area-inset-top));inset-inline-end:14px}
 #scanBox{position:fixed;inset:0;z-index:55;background:#07100e;color:#f3efe6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center}#scanBox[hidden]{display:none}#scanBox video{width:min(100%,420px);max-height:60vh;object-fit:cover;border-radius:18px;border:3px solid #8ec083}#scanBox video[hidden]{display:none}#scMsg{font-size:19px;font-weight:700;margin:0;max-width:30ch}#scanBox .btn{width:min(100%,420px)}#scanBox .btn.ghost{color:#f3efe6;border-color:#8ec083}
 .devin{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.devin>input,.devin>.lens{flex:1 1 150px;min-width:0}.devin>.btn{flex:0 1 auto}.lens{position:relative;display:block}.lens svg{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);color:var(--soft);pointer-events:none}.lens input{padding-inline-start:42px}
+.lyb{margin-bottom:12px}.ly2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 12px}.ly2 b{display:block;font:800 28px/1.2 system-ui,sans-serif}.lyb .kv .mny{display:inline;color:var(--ink,inherit);font-size:17px;font-weight:700}.ly2 span{font-weight:700}.lyb .kv small{color:var(--soft);display:block}#lyRows h4{margin:18px 0 8px}#lyRows .btn{margin:4px 0 12px}#lyForm{margin:14px 0}
 .devno{font:800 24px/1.2 system-ui,sans-serif;flex:none}.devb{margin:14px 0}.dvnew>summary{cursor:pointer;font-weight:800;font-size:18px;min-height:32px}.dvnew>form{margin-top:14px}#dvPrint{margin-top:12px}#v-device .fig b{font-size:26px}#v-device .fig b .dvdt{display:inline;font-size:21px;margin:0;white-space:nowrap}#v-device .nct+.top{margin:8px 0}#v-device .kv{margin-top:8px}#itBody .top+.irow{margin-top:10px}
 .pdfdoc .stkr{display:flex;gap:12px;padding-bottom:12px}.pdfdoc .stk{flex:0 0 calc((100% - 24px)/3);box-sizing:border-box;border:1px dashed #999;border-radius:8px;padding:8px;display:flex;gap:8px;align-items:center;min-height:134px}.pdfdoc .stk img{flex:none;width:116px;height:116px}.pdfdoc .stk div{min-width:0;display:grid;gap:3px}.pdfdoc .stk b{font-size:20px;white-space:nowrap}.pdfdoc .stk span{font-size:13px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}.pdfdoc .stk small{font-size:11px;color:#444;line-height:1.3}
 .vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -488,7 +489,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <div class="card2" id="installBox" hidden></div>
 <div class="card2" id="pushBox" hidden></div>
 
-<section class="view" id="v-loading" data-v="28">
+<section class="view" id="v-loading" data-v="29">
   <div class="sec"><h2>جاري التحميل… <span class="en">Loading…</span></h2></div>
 </section>
 
@@ -885,6 +886,26 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <details class="more" id="fRepH"><summary>تقارير المحاسب · Accountant reports</summary><div class="inmore"><a class="btn ghost small" href="#accrep" id="fNewRep">+ تقرير جديد · New report</a><div id="fRep"></div></div></details>
   <div class="chips" style="margin-top:14px"><button class="btn ghost" id="fClosePdf" type="button" hidden>كل التقفيلات PDF · All closings PDF</button>
   <button class="btn ghost" id="fCsv" type="button">تنزيل الفترة لـ Excel · Download for Excel</button></div>
+</section>
+
+<section class="view" id="v-labour" hidden>
+  <p class="hint">تراها الإدارة والمحاسب فقط · Only management and the accountant see this page.</p>
+  <div style="margin:0 0 12px"><label for="ly_m">الشهر · Month</label><select id="ly_m" data-raw></select></div>
+  <p class="hint" id="lyWin" hidden>جاري الحساب… · Calculating…</p>
+  <p class="msg" id="lyBad" data-tone="bad" hidden>لم تصل كل البيانات، فالأرقام ناقصة. تأكد من الإنترنت · Some data did not arrive, so the figures are not complete. Check the internet.</p>
+  <h3 class="h">كل الفروع مع المشترك · All branches with the shared costs</h3>
+  <div class="figs" id="lyFigs"></div>
+  <p class="dayline" id="lyNote" data-raw hidden></p>
+  <details class="sec dvnew" id="lyForm" hidden><summary>✎ أدخل الرواتب · Enter the salaries</summary>
+    <form id="flab" novalidate><h3 id="lyH" data-raw></h3><div id="lyRows" data-raw></div>
+      <div class="send2"><button class="btn" type="submit" id="lySave">حفظ · Save</button><span class="msg" id="lyMsg" role="status"></span></div></form>
+  </details>
+  <h3 class="h">كل فرع · Each branch</h3>
+  <div id="lyBr" data-raw></div>
+  <h3 class="h">مشترك بين كل الفروع · Shared by all branches</h3>
+  <p class="hint">لا تدخل في نسبة أي فرع، فقط في نسبة كل الفروع · Not counted in any branch's %, only in the overall %.</p>
+  <div id="lySh" data-raw></div>
+  <details class="more"><summary>كيف تُحسب؟ · How is it calculated?</summary><div class="inmore"><p>الرواتب ÷ مبيعات فودكس، والمشتريات ÷ مبيعات فودكس. إذا نقصت أيام من المبيعات، نأخذ من الرواتب نفس عدد الأيام فقط · Salaries ÷ Foodics sales, and purchases ÷ Foodics sales. When some days have no sales, only the same number of days of salaries is counted.</p><p>المشتريات هي الفواتير المسجلة في التطبيق فقط · Purchases are only the bills logged in the app.</p></div></details>
 </section>
 
 <section class="view" id="v-penalties" hidden>
@@ -1356,6 +1377,6 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <script src="vendor/firebase-firestore-compat.js"></script>
 <script src="vendor/firebase-messaging-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>

@@ -533,6 +533,25 @@ service cloud.firestore {
       }
     }
 
+    // Salaries: one total per branch for a month ("2026-12_taif"), and one for each shared place. No names, no single salaries.
+    // Read by management and the accountant only; written by the accountant and the main user. Every earlier amount stays in "hist".
+    match /pay/{id} {
+      function fine() {
+        return (isAccountant() || isOwner()) && mine()
+          && request.resource.data.keys().hasOnly(['m', 'b', 'amount', 'uid', 'byName', 'at', 'hist'])
+          && request.resource.data.m.matches('20[0-9]{2}-(0[1-9]|1[0-2])') && request.resource.data.b.matches('[a-z0-9]{2,20}')
+          && id == request.resource.data.m + '_' + request.resource.data.b
+          && request.resource.data.amount is number && request.resource.data.amount >= 0 && request.resource.data.amount <= 10000000
+          && request.resource.data.hist is list;
+      }
+      allow read: if isMgmt() || isAccountant();
+      allow create: if fine() && request.resource.data.hist.size() == 0;
+      allow update: if fine() && request.resource.data.hist.size() == resource.data.hist.size() + 1
+        && request.resource.data.hist.hasAll(resource.data.hist)
+        && request.resource.data.hist[resource.data.hist.size()].amount == resource.data.amount;
+      allow delete: if isOwner();
+    }
+
     // Settings everyone reads: the logos the main user uploads for payment methods and delivery apps.
     match /config/{id} {
       allow read: if signedIn();
