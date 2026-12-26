@@ -448,6 +448,8 @@ async function main() {
     const team = d => { for (const f of [u => (u.role === 'maint' && (!(u.branches || []).length || inBr(u, d.b))) || (u.role !== 'maint' && u.mnt === true), u => ['opsmgr', 'ceo'].includes(u.role), u => u.role === 'owner']) { const l = users.filter(u => live(u) && f(u)); if (l.length) return l; } return []; };
     // the branch manager and officer of a department's branch
     const leadsOf = d => users.filter(u => live(u) && ['brmgr', 'brhead'].includes(u.role) && inBr(u, d.b));
+    // a chef whose kitchen this is
+    const cook = (u, d) => ['headchef', 'execchef'].includes(u.role) && (u.dept === d.id || (u.depts || []).includes(d.id));
     const repairLate = {};
     for (const d of DEPTS) {
       const col = db.collection(`depts/${d.id}/notes`);
@@ -464,16 +466,16 @@ async function main() {
         if (v.kind !== 'equipment') sent += await notify((l.length ? l : v.uPush ? [] : mg).filter(u => u.id !== v.uid), v.urg === 'high' || v.allergy ? '🚨 ملاحظة عاجلة في فرعك · Urgent note in your branch' : 'ملاحظة جديدة في فرعك · A new note in your branch', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.memo || v.item || '').slice(0, 100)}`, l.length ? '#crew' : '#notes');
         await m.ref.update({ bp: false });
       }
-      // an urgent note: to management
+      // an urgent note: to management, and to the chefs who read it (their own kitchen, or a food note from the hall)
       for (const m of (await col.where('uPush', '==', true).get()).docs) {
         const v = m.data();
-        if (v.status !== 'done') sent += await notify(users.filter(u => live(u) && ['owner', 'opsmgr', 'ceo'].includes(u.role) && u.id !== v.uid), '🚨 ملاحظة عاجلة · Urgent note', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.item || '').slice(0, 100)}`, '#notes');
+        if (v.status !== 'done') sent += await notify(users.filter(u => live(u) && (['owner', 'opsmgr', 'ceo'].includes(u.role) || cook(u, d) || (v.toC || []).includes(u.id)) && u.id !== v.uid), '🚨 ملاحظة عاجلة · Urgent note', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.item || '').slice(0, 100)}`, '#notes');
         await m.ref.update({ uPush: false });
       }
       // shown to someone by its sender
       for (const m of (await col.where('toPush', '==', true).get()).docs) {
         const v = m.data();
-        sent += await notify(users.filter(u => (v.to || []).includes(u.id) && live(u)), 'ملاحظة وصلتك · A note was shown to you', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.notes || '').slice(0, 100)}`, '#messages');
+        sent += await notify(users.filter(u => (v.to || []).includes(u.id) && !(v.toC || []).includes(u.id) && live(u)), 'ملاحظة وصلتك · A note was shown to you', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.notes || '').slice(0, 100)}`, '#messages');
         await m.ref.update({ toPush: false });
       }
       // maintenance requests: new ones, every step, and a reminder each 24 hours until the sender confirms
@@ -484,6 +486,7 @@ async function main() {
           if (now - (v.writtenAt || v.at) < 48 * H) {
             const l = [...new Map([...team(d), ...leadsOf(d), ...(v.urg === 'high' ? users.filter(u => ['opsmgr', 'ceo'].includes(u.role)) : [])].map(u => [u.id, u])).values()].filter(u => u.id !== v.uid);
             sent += await notify(l, v.urg === 'high' ? '🚨 صيانة عاجلة · Urgent repair' : 'طلب صيانة جديد · New maintenance request', what, '#maint');
+            if (v.urg === 'high') sent += await notify(users.filter(u => live(u) && cook(u, d) && u.id !== v.uid && !l.includes(u)), '🚨 صيانة عاجلة · Urgent repair', what, '#notes');
           }
           up.mRem = now;
         } else if (v.mAt && v.mAt !== v.mSeen) {

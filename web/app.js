@@ -437,6 +437,7 @@ function showGroups(){
   $('i_groups').hidden=kStep!=='group';$('i_gback').hidden=kStep==='group';$('i_body').hidden=kStep!=='done';$('iBtn').style.display=kStep==='done'?'':'none';
   if(kStep!=='group'){$('i_gback').style.setProperty('--kc',g[4]);$('i_gback').innerHTML=`<span class="kgi">${kgIcon(g,22)}</span><b><span class="ar">${esc(g[1])}</span><span class="en">${esc(g[2])}</span></b><small>${esc(L('تغيير التصنيف','Change category'))}</small>`}
   $('i_nowT').innerHTML=k==='g_safe'?'<span class="ar">عاجل أو فيه إصابة: ينبّه الإدارة</span><span class="en">Urgent, or someone is hurt: alerts management</span>':'<span class="ar">عاجل: يحتاج تصرف الآن</span><span class="en">Urgent: needs action now</span>';
+  $('i_crew').innerHTML=k&&chefsFor(k,$('i_dept').value).length?'<span class="ar">تصل ملاحظتك إلى مدير الفرع ومسؤوله والشيف والإدارة</span><span class="en">Your note goes to the branch manager and officer, the chef, and management.</span>':'<span class="ar">تصل ملاحظتك إلى مدير الفرع ومسؤوله والإدارة</span><span class="en">Your note goes to the branch manager and officer, and to management.</span>';
   document.querySelectorAll('#fi [data-g]').forEach(el=>{el.hidden=!k||!G[el.dataset.g].includes(k)});
   priceHint();
 }
@@ -939,13 +940,13 @@ function startLive(){
     const lq={h15:()=>ref.where('h15','==',false),o3:()=>ref.where('uid','==',fbUser.uid).where('h3','==',false),o15:()=>ref.where('uid','==',fbUser.uid).where('h15','==',false),cu:()=>ref.where('cashierUid','==',fbUser.uid).where('h3','==',false),
       h1:()=>ref.where('toUid','==',fbUser.uid).where('st','in',['sent','recv']),h2:()=>ref.where('toUid','==',fbUser.uid).where('date','in',days),h0:()=>ref.where('toUid','==','').where('st','in',['sent','recv'])}[m];
     if(lq){dataSubs.push(lq().limit(600).onSnapshot(META,onS,fail));return}
+    const sub=(q,again)=>dataSubs.push(q.onSnapshot(META,onS,e=>{if(again&&e&&e.code==='failed-precondition'){ownAll[c+k]=true;again()}else fail(e)}));
     /* notes of the branch: the last 30 days, and the open ones however old */
-    if(m==='br'||m==='bo'){dataSubs.push((m==='br'?ref.where('br','==',true).where('date','in',lastDays(29)):ref.where('br','==',true).where('status','==','open')).limit(500).onSnapshot(META,onS,fail));return}
+    if(m==='br'||m==='bo'){const q=ref.where('br','==',true);sub((m==='br'?q.where('date','in',lastDays(29)):q.where('status','==','open')).limit(500),()=>sub(q.limit(500)));return}
+    if(m==='to'){const q=ref.where('to','array-contains',fbUser.uid);sub(q.where('date','in',lastDays(29)).limit(300),()=>sub(q.limit(300)));return}
     if(m==='de'){dataSubs.push(ref.where('empUid','==',fbUser.uid).limit(400).onSnapshot(META,onS,fail));return}
     if(m==='mt'){dataSubs.push(ref.where('kind','==','equipment').limit(400).onSnapshot(META,onS,fail));return}
     if(m==='mo'){dataSubs.push(ref.where('uid','==',fbUser.uid).where('kind','==','equipment').where('status','==','open').limit(100).onSnapshot(META,onS,fail));return}
-    if(m==='to'){dataSubs.push(ref.where('to','array-contains',fbUser.uid).limit(200).onSnapshot(META,onS,fail));return}
-    const sub=(q,again)=>dataSubs.push(q.onSnapshot(META,onS,e=>{if(again&&e&&e.code==='failed-precondition'){ownAll[c+k]=true;again()}else fail(e)}));
     sub(ref.where('uid','==',fbUser.uid).where('date','in',days),()=>sub(ref.where('uid','==',fbUser.uid).limit(400)));
   })});
   if(fbUser){if(viewAs)msgReady=inReady=draftsReady=true;else{subMsgs();subDrafts();subOldSent()}subLogos();subDir();subTasks()}
@@ -1016,7 +1017,7 @@ function drawTo(){
 }
 const toVal=i=>{const id=$(i).value,p=id&&toPeople(i).find(x=>x.id===id);return p?{to:[p.id],toNames:[p.name],toPush:true}:{}};
 const toMe=x=>!!fbUser&&(x.to||[]).includes(fbUser.uid);
-const sharedList=()=>isMgmt()||!fbUser?[]:rows('notes').filter(x=>toMe(x)&&x.uid!==fbUser.uid);
+const sharedList=()=>isMgmt()||!fbUser?[]:rows('notes').filter(x=>toMe(x)&&!(x.toC||[]).includes(fbUser.uid)&&x.uid!==fbUser.uid);
 const sharedNew=()=>viewAs?0:sharedList().filter(x=>!(x.seen||{})[fbUser.uid]).length;
 /* who opened it: written once, when it is really opened */
 const seenDone=new Set();
@@ -1079,6 +1080,18 @@ document.addEventListener('click',async e=>{
    The branch is told of each one ("bp"); management is told only of the urgent ones ("uPush").
    What the accountant, HR and procurement write is for management only. Notes from before may carry lv "br": it no longer hides them. */
 const staffNote=()=>isMgmt()||['accountant','hr','procurement'].includes(role)?{}:{br:true,bp:true};
+/* food notes written in the hall (orders, guests, damage) also reach the chefs of that branch: its head chef, and the executive chef.
+   They are added to the people the note is shown to, so the database rules already let them open it and nothing else.
+   "toC" says which of them are there as chefs: they are told only of urgent ones. Kitchen notes they read anyway */
+const COOK=['orders','guest','loss'];
+function chefsFor(k,dept){
+  const d=deptOf(dept);if(!staffNote().br||!COOK.includes(kgOf(k))||!['service','cafe'].includes(d.cat))return [];
+  return peopleOf(d.b).filter(p=>(p.role==='headchef'||(p.role==='execchef'&&((p.bs||[]).length||brandIs(d.b)!=='QAF')))&&(!fbUser||p.id!==fbUser.uid));
+}
+function withChefs(s,k,dept){
+  const to=s.to||[],c=chefsFor(k,dept).filter(p=>!to.includes(p.id)).slice(0,3-to.length);
+  return c.length?{...s,to:[...to,...c.map(p=>p.id)],toNames:[...(s.toNames||[]),...c.map(p=>p.name)],toC:c.map(p=>p.id)}:s;
+}
 const isLead=x=>itemCol(x)==='notes'&&leadBranch().includes(itemDept(x))&&(x.br===true||x.kind==='equipment');
 let crTab='open';
 /* what the others of my branch wrote */
@@ -3822,7 +3835,7 @@ $('fi').addEventListener('submit',async e=>{
   try{
     /* who may open the attachments besides management: maintenance (its requests) and the person chosen */
     const dv=k==='equipment'?await devCheck('i_dev',dept):null;if(dv&&dv.bad){say('iMsg',dv.bad,1);$('i_dev').focus();return}
-    const share=toVal('i_to'),lv=staffNote(),ex=Object.assign({},k==='equipment'?{m:true}:{},lv.br?{b:true}:{},share.to?{to:share.to}:{}),pb=`depts/${dept}/photos`;
+    const share=withChefs(toVal('i_to'),k,dept),lv=staffNote(),ex=Object.assign({},k==='equipment'?{m:true}:{},lv.br?{b:true}:{},share.to?{to:share.to}:{}),pb=`depts/${dept}/photos`;
     let before=ed?ed.files:[],vBefore=ed?ed.voice:[];
     if(ed&&ed.draft)before=await copyFiles(ed.files,draftBase(),pb,ex);
     else if(ed&&Object.keys(ex).some(k=>k!=='b')){before=await copyFiles(ed.files,pb,pb,ex);vBefore=(await copyFiles(ed.voice.map(id=>({id})),`depts/${dept}/voice`,`depts/${dept}/voice`,ex)).map(f=>f.id)}
