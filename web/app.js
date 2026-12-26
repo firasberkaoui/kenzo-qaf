@@ -123,10 +123,11 @@ const KINDS=[
   ['staff','مشكلة موظف','Staff issue','svc'],
   ['other','أخرى','Other','svc'],
   /* a note says only its category now; the types above are on the notes from before */
-  ['g_orders','خطأ في الطلب','Order mistake','err'],
+  ['g_orders','طلبات','Orders','err'],
   ['g_guest','شكوى ضيف','Guest complaint','svc'],
-  ['g_loss','المخزون والتلف','Stock and damage','loss'],
-  ['g_safe','النظافة والسلامة','Cleaning and safety','svc']
+  ['g_loss','المخزون والتوريد','Stock and supply','loss'],
+  ['g_safe','النظافة والسلامة','Cleaning and safety','svc'],
+  ['g_visit','زيارة رسمية','Official visit','svc']
 ];
 /* accommodation and the warehouse have no orders and no guests */
 const ORDER_CATS=new Set(['kitchen','service','cafe']);
@@ -134,10 +135,11 @@ const kgFor=dep=>{const c=deptOf(dep).cat;return KG.filter(g=>ORDER_CATS.has(c)|
 /* the categories of notes: the writer picks one and nothing else. The last item is what a new note is saved as; the types before it are on older notes */
 const KG=[
   ['guest','شكوى ضيف','Guest complaint',['complaint','comp','g_guest'],'#4f74c8','<path d="M4 20l1.400-4A8 8 0 1 1 8.500 19z"/><path d="M12 8.500v4M12 15.300v.1"/>'],
-  ['orders','خطأ في الطلب','Order mistake',['wrong','serve','mod','missing','late','quality','foreign','g_orders'],'#1d928a','<rect x="5" y="4.500" width="14" height="16.500" rx="2"/><path d="M9 4.500V3h6v1.500M9 10h6M9 13.500h6M9 17h4"/>'],
-  ['loss','المخزون والتلف','Stock and damage',['broken','damaged','wasted','void','out','g_loss'],'#c98419','<path d="M12 3l8 4.300v9.400L12 21l-8-4.300V7.300zM4 7.300l8 4.300 8-4.300M12 11.600V21"/>'],
+  ['orders','طلبات','Orders',['wrong','serve','mod','missing','late','quality','foreign','g_orders'],'#1d928a','<rect x="5" y="4.500" width="14" height="16.500" rx="2"/><path d="M9 4.500V3h6v1.500M9 10h6M9 13.500h6M9 17h4"/>'],
+  ['loss','المخزون والتوريد','Stock and supply',['broken','damaged','wasted','void','out','g_loss'],'#c98419','<path d="M12 3l8 4.300v9.400L12 21l-8-4.300V7.300zM4 7.300l8 4.300 8-4.300M12 11.600V21"/>'],
   ['care','الصيانة','Maintenance',['equipment'],'#6d7f93','<path d="M20 7.500a5 5 0 0 1-6.600 5.300L7.200 19a2.100 2.100 0 0 1-3-3l6.200-6.200A5 5 0 0 1 16.500 4L13.700 6.800l.6 2.900 2.900.6z"/>'],
   ['safe','النظافة والسلامة','Cleaning and safety',['clean','safety','g_safe'],'#8a6bb0','<path d="M12 3l7.500 2.800v5.700c0 4.500-3.100 7.800-7.500 9.500-4.400-1.700-7.500-5-7.500-9.500V5.800z"/><path d="M8.800 12l2.300 2.300 4.200-4.500"/>'],
+  ['visit','زيارة رسمية','Official visit',['g_visit'],'#a4553f','<path d="M4 20.500h16M5.500 20.500V10M10 20.500V10M14 20.500V10M18.500 20.500V10M3.500 9.500L12 4l8.500 5.500z"/>'],
   ['other','أخرى','Other',['money','staff','train','other'],'#7a746a','<path d="M5.500 12h.1M12 12h.1M18.500 12h.1" stroke-width="3.200"/>']
 ];
 const kgOf=k=>(KG.find(g=>g[3].includes(k))||KG[KG.length-1])[0];
@@ -349,8 +351,8 @@ function drawKinds(dep){
   const cur=kindVal(),list=kgFor(dep),bi2=(a,e)=>`<span class="ar">${esc(a)}</span><span class="en">${esc(e)}</span>`;
   /* each category answers one question, and no example fits two of them */
   const EX={guest:[['من الأكل','About the food'],['من الخدمة','the service'],['من الانتظار','the wait']],orders:[['طبق غلط','Wrong plate'],['نسينا صنف','forgotten item'],['تأخير','delay'],['جودة الطبق','plate quality']],
-    loss:[['صنف خلص من المخزون','Item ran out of stock'],['منتج خربان','spoiled product'],['كسر صحن','broken plate']],care:[['جهاز عطلان','Broken equipment'],['تسريب','leak'],['كهرباء','electricity']],
-    safe:[['مكان غير نظيف','Unclean area'],['إصابة','injury'],['أرضية زلقة','slippery floor']],other:[['مشكلة مالية','Money problem'],['نقص تدريب','lack of training'],['أي شيء ثاني','anything else']]};
+    loss:[['صنف خلص','Item ran out'],['توريد تأخر','late supply'],['كراسي أو صحون ما تكفي','not enough chairs or plates'],['شيء انكسر أو خرب','something broken or spoiled']],care:[['جهاز عطلان','Broken equipment'],['تسريب','leak'],['كهرباء','electricity'],['النت أو نظام الكاشير','internet or the cashier system']],
+    safe:[['مكان غير نظيف','Unclean area'],['حشرات','insects'],['إصابة','injury'],['أرضية زلقة','slippery floor']],visit:[['البلدية','Municipality'],['الدفاع المدني','civil defense'],['الغذاء والدواء','food authority']],other:[['مشكلة مالية','Money problem'],['نقص تدريب','lack of training'],['غرض ضائع','lost item'],['أي شيء ثاني','anything else']]};
   $('i_groups').innerHTML=list.map(g=>{const l=EX[g[0]];return `<button type="button" class="kg" data-kg="${g[0]}" style="--kc:${g[4]}"><span class="kgi">${kgIcon(g)}</span><span class="kgn"><b>${bi2(g[1],g[2])}</b><small>${bi2(l.map(k=>k[0]).join('، '),l.map(k=>k[1]).join(', '))}</small></span></button>`}).join('');
   $('i_kinds').innerHTML=list.map(g=>`<label><input type="radio" name="i_kind" id="ik_${kgNew(g)}" value="${kgNew(g)}"${kgNew(g)===cur?' checked':''}></label>`).join('');
   markTiles('i_kinds');showGroups();
@@ -363,7 +365,7 @@ $('i_src').innerHTML=opts(SOURCES,'',CHOOSE);
 $('i_action').innerHTML=opts(ACTIONS,'',CHOOSE);
 $('i_reason').innerHTML=opts(COMP_R,'',CHOOSE);
 $('i_urg').innerHTML=opts(URG,'med');
-$('nKind').innerHTML=opts(KG.map(g=>['g:'+g[0],g[1],g[2]]),'','كل الأقسام الستة · All categories');
+$('nKind').innerHTML=opts(KG.map(g=>['g:'+g[0],g[1],g[2]]),'','كل التصنيفات · All categories');
 $('nDept').innerHTML=opts(DEPT_O,'','كل الأقسام · All');
 $('nBranch').innerHTML=opts(BR,'','كل الفروع · All');
 $('aBranch').innerHTML=opts(BR,'','كل الفروع · All');
@@ -440,7 +442,9 @@ function showGroups(){
   $('i_groups').hidden=kStep!=='group';$('i_gback').hidden=kStep==='group';$('i_body').hidden=kStep!=='done';$('iBtn').style.display=kStep==='done'?'':'none';
   if(kStep!=='group'){$('i_gback').style.setProperty('--kc',g[4]);$('i_gback').innerHTML=`<span class="kgi">${kgIcon(g,22)}</span><b><span class="ar">${esc(g[1])}</span><span class="en">${esc(g[2])}</span></b><small>${esc(L('تغيير التصنيف','Change category'))}</small>`}
   $('i_nowT').innerHTML=k==='g_safe'?'<span class="ar">عاجل أو فيه إصابة: ينبّه الإدارة</span><span class="en">Urgent, or someone is hurt: alerts management</span>':'<span class="ar">عاجل: يحتاج تصرف الآن</span><span class="en">Urgent: needs action now</span>';
-  $('i_crew').innerHTML=k&&chefsFor(k,$('i_dept').value).length?'<span class="ar">تصل ملاحظتك إلى مدير الفرع ومسؤوله والشيف والإدارة</span><span class="en">Your note goes to the branch manager and officer, the chef, and management.</span>':'<span class="ar">تصل ملاحظتك إلى مدير الفرع ومسؤوله والإدارة</span><span class="en">Your note goes to the branch manager and officer, and to management.</span>';
+  {const w=[['مدير الفرع ومسؤوله','the branch manager and officer'],...(k&&chefsFor(k,$('i_dept').value).length?[['الشيف','the chef']]:[]),...(k&&buyersFor(k).length?[['مسؤول المشتريات','procurement']]:[]),...(k==='equipment'?[['مسؤول الصيانة','maintenance']]:[]),['الإدارة','management']];
+    $('i_crew').innerHTML=`<span class="ar">تصل ملاحظتك إلى ${w.map(x=>x[0]).join(' و')}</span><span class="en">Your note goes to ${w.map(x=>x[1]).join(', ')}.</span>`}
+  $('i_now').closest('label').hidden=k==='g_visit';$('i_visit').hidden=k!=='g_visit';$('i_penBox').hidden=kStep!=='group'||!penSendDepts().length;
   document.querySelectorAll('#fi [data-g]').forEach(el=>{el.hidden=!k||!G[el.dataset.g].includes(k)});
   priceHint();
 }
@@ -1091,9 +1095,13 @@ function chefsFor(k,dept){
   const d=deptOf(dept);if(!staffNote().br||!COOK.includes(kgOf(k))||!['service','cafe'].includes(d.cat))return [];
   return peopleOf(d.b).filter(p=>(p.role==='headchef'||(p.role==='execchef'&&((p.bs||[]).length||brandIs(d.b)!=='QAF')))&&(!fbUser||p.id!==fbUser.uid));
 }
-function withChefs(s,k,dept){
-  const to=s.to||[],c=chefsFor(k,dept).filter(p=>!to.includes(p.id)).slice(0,3-to.length);
-  return c.length?{...s,to:[...to,...c.map(p=>p.id)],toNames:[...(s.toNames||[]),...c.map(p=>p.name)],toC:c.map(p=>p.id)}:s;
+/* stock and supply: procurement is shown each one and told of it, from every branch */
+const buyersFor=k=>!staffNote().br||kgOf(k)!=='loss'?[]:((isMgmt()?dirLists(users):DIR).office||[]).filter(p=>p.role==='procurement');
+/* the rules let a note be shown to three people: whoever the writer chose comes first, then procurement, then the chefs */
+function withReaders(s,k,dept){
+  let to=[...(s.to||[])],toNames=[...(s.toNames||[])],push=!!s.toPush;const toC=[],add=(p,c)=>{if(to.includes(p.id)||to.length>=3)return;to.push(p.id);toNames.push(p.name);if(c)toC.push(p.id);else push=true};
+  buyersFor(k).forEach(p=>add(p,false));chefsFor(k,dept).forEach(p=>add(p,true));
+  return to.length?{...s,to,toNames,...(push?{toPush:true}:{}),...(toC.length?{toC}:{})}:s;
 }
 const isLead=x=>itemCol(x)==='notes'&&leadBranch().includes(itemDept(x))&&(x.br===true||x.kind==='equipment');
 let crTab='open';
@@ -3838,7 +3846,7 @@ $('fi').addEventListener('submit',async e=>{
   try{
     /* who may open the attachments besides management: maintenance (its requests) and the person chosen */
     const dv=k==='equipment'?await devCheck('i_dev',dept):null;if(dv&&dv.bad){say('iMsg',dv.bad,1);$('i_dev').focus();return}
-    const share=withChefs(toVal('i_to'),k,dept),lv=staffNote(),ex=Object.assign({},k==='equipment'?{m:true}:{},lv.br?{b:true}:{},share.to?{to:share.to}:{}),pb=`depts/${dept}/photos`;
+    const share=withReaders(toVal('i_to'),k,dept),lv=staffNote(),ex=Object.assign({},k==='equipment'?{m:true}:{},lv.br?{b:true}:{},share.to?{to:share.to}:{}),pb=`depts/${dept}/photos`;
     let before=ed?ed.files:[],vBefore=ed?ed.voice:[];
     if(ed&&ed.draft)before=await copyFiles(ed.files,draftBase(),pb,ex);
     else if(ed&&Object.keys(ex).some(k=>k!=='b')){before=await copyFiles(ed.files,pb,pb,ex);vBefore=(await copyFiles(ed.voice.map(id=>({id})),`depts/${dept}/voice`,`depts/${dept}/voice`,ex)).map(f=>f.id)}
@@ -3849,7 +3857,8 @@ $('fi').addEventListener('submit',async e=>{
     }
     const shown=id=>{const g=$(id).closest('[data-g]');return !g||!g.hidden};
     const doc={t:'inc',date:$('i_date').value||(ed?ed.date:bizDate()),at:ed?ed.at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,kind:k,
-      src:val('i_src'),staff:val('i_staff'),detail:val('i_detail'),urg:shown('i_allergy')&&$('i_allergy').checked?'high':$('i_urg').value,status:'open',photos:ed?ed.photos:[],files:[...before,...fr.files],voice:[...vBefore,...vids]};
+      src:val('i_src'),staff:val('i_staff'),detail:val('i_detail'),/* an official visit is always urgent: it can bring a fine and a deadline */
+      urg:k==='g_visit'||shown('i_allergy')&&$('i_allergy').checked?'high':$('i_urg').value,status:'open',photos:ed?ed.photos:[],files:[...before,...fr.files],voice:[...vBefore,...vids]};
     if(dv&&dv.no)Object.assign(doc,{dev:dv.no,devName:dv.name});
     Object.assign(doc,share);
     /* the branch was already told of a note sent before its details, unless it turns out to be urgent */
