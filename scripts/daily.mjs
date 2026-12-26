@@ -532,7 +532,9 @@ async function main() {
       const wait = l.filter(v => v.st === 'sent'), held = {};
       l.filter(v => v.st === 'recv').forEach(v => { (held[v.recvUid] = held[v.recvUid] || []).push(v); });
       for (const u of users.filter(u => mayTake(u, d.b) || wait.some(v => v.toUid === u.id))) {
-        const n = wait.filter(v => !v.toUid || v.toUid === u.id).length;
+        // older handovers have only a typed name: remind the person with that name, nobody else
+        const typed = t => { const w = String(t || '').toLowerCase().split(/\s+/).filter(Boolean), me = String(u.name || '').toLowerCase().split(/\s+/); return w.length > 0 && w.every(k => me.includes(k)); };
+        const n = wait.filter(v => v.uid !== u.id && (v.toUid ? v.toUid === u.id : typed(v.toName))).length;
         if (n) sent += await notify([u], 'تذكير · Reminder', `${d.ar}: كاش لم يُؤكد استلامه (${n}) · Cash not confirmed yet`, '#dep');
       }
       for (const [uid, x] of Object.entries(held)) sent += await notify(users.filter(u => u.id === uid), 'تذكير · Reminder', `${d.ar}: عندك ${sar(sum(x, v => v.recv))} ريال لم تُودع · ${sar(sum(x, v => v.recv))} SAR not deposited yet`, '#dep');

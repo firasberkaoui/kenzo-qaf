@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='30',box=document.getElementById('v-loading');
+  const V='31',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -1450,8 +1450,11 @@ const allBuys=()=>rows('buys').concat(rows('money').filter(x=>x.t==='buy'));
 const allStaff=()=>rows('staff');
 const allStock=()=>rows('stock');
 const allDeps=()=>rows('deps');
-/* cash waiting for this person: given to them by name, or an older handover without one */
-const forMe=x=>!x.void&&!!fbUser&&x.uid!==fbUser.uid&&(!x.toUid||x.toUid===fbUser.uid);
+/* cash waiting for this person: given to them by name. Older handovers have only a typed name, so they wait for the person
+   whose name it is and nobody else, the main user included */
+const typedMe=t=>{const w=norm(t).split(/\s+/).filter(Boolean),me=norm(myName()).split(/\s+/);return w.length>0&&w.every(k=>me.includes(k))};
+const forMe=x=>!x.void&&!!fbUser&&x.uid!==fbUser.uid&&(x.toUid?x.toUid===fbUser.uid:typedMe(x.toName));
+const noReceiver=()=>role==='owner'&&!viewAs?allHand().filter(x=>x.st==='sent'&&!x.toUid&&!forMe(x)).sort(sortInc):[];
 const allHand=()=>rows('hand').filter(x=>!x.void);
 const toCheck=()=>[...allCash(),...allBuys(),...allStock(),...allDeps()];
 /* everyone's inbox: messages from the main user, questions about what they sent, answers, forwarded items.
@@ -3407,6 +3410,8 @@ function renderDepPage(){
   keepTyping('dpWait',(wait.length?`<h3 class="grp todo">${esc(L('كاش ينتظر استلامك','Cash waiting for you'))} <span class="cnt">${wait.length}</span></h3>`+wait.map(x=>handCard(x,`<div class="resolve2"><label for="hr_${esc(x.id)}">${esc(L('عدّ الكاش واكتب المبلغ الفعلي','Count the cash and write the real amount'))}</label><input id="hr_${esc(x.id)}" data-hrecv type="number" inputmode="decimal" min="0" step="0.01"><label for="hn_${esc(x.id)}">${esc(L('ملاحظة (مطلوبة إذا اختلف المبلغ)','Note (required if the amount differs)'))}</label><input id="hn_${esc(x.id)}" data-hnote><button class="btn" type="button" data-hok>${esc(L('استلمت هذا المبلغ','I received this amount'))}</button><p class="msg near" data-hmsg></p></div>`)).join(''):'')
     +(held.length?`<h3 class="grp todo">${esc(L('كاش عندك، لم يُودع بعد','Cash you hold, not deposited yet'))} <span class="cnt">${held.length}</span></h3><p class="hint">${esc(L('علّم على ما ستودعه، ثم أكمل الإيداع بالأسفل.','Tick what you are depositing, then complete the deposit below.'))}</p>`+held.map(x=>handCard(x,`<label class="check"><input type="checkbox" data-hsel="${esc(x.id)}"${depSel.has(x.id)?' checked':''}><span>${esc(L('أودع هذا المبلغ الآن','Deposit this now'))}</span></label>
       <details class="more"><summary>${esc(L('أخطأت في العدّ؟','Counted it wrong?'))}</summary><div class="resolve2"><label for="hr_${esc(x.id)}">${esc(L('المبلغ الصحيح','The right amount'))}</label><input id="hr_${esc(x.id)}" data-hrecv type="number" inputmode="decimal" min="0" step="0.01"><label for="hn_${esc(x.id)}">${esc(L('السبب','Reason'))}</label><input id="hn_${esc(x.id)}" data-hnote><button class="btn ghost" type="button" data-hok>${esc(L('حفظ العدّ الجديد','Save the new count'))}</button><p class="msg near" data-hmsg></p></div></details>`)).join(''):''));
+  const nr=noReceiver();$('dpOld').hidden=!nr.length;
+  $('dpOld').innerHTML=nr.length?`<details class="more"><summary>${esc(L(`تسليمات قديمة بدون مستلم مسجل (${nr.length})`,`Old handovers without a registered receiver (${nr.length})`))}</summary><div class="inmore"><p>${esc(L('ليست لك. اسم المستلم مكتوب كتابة، قبل أن يصير الاختيار من القائمة. يلغيها من سلّمها من صفحة تسليم الكاش، ثم يسجلها من جديد ويختار المستلم من القائمة.','These are not for you. The receiver\'s name was typed, before it was chosen from the list. Whoever handed it over cancels it on the cash handover page, then records it again and chooses the receiver from the list.'))}</p>${nr.map(x=>handCard(x)).join('')}</div></details>`:'';
   linkDep();
 }
 /* ticked handovers fill the deposit form and lock what they decide */
@@ -4447,7 +4452,7 @@ else{
     editing=null;showEditing();PICKERS.forEach(p=>p.clear());qRec.clear();iRec.clear();
     mRec.clear();
     /* nothing private stays in the page for the next person on the same phone */
-    if(!u||u.uid!==draftUid){openRef=null;openDev='';['qMine','hQuick','shIn','mList','msgList','itBody','dvList','dvCard','lyFigs','lyBr','lySh','lyRows'].forEach(i=>{$(i).innerHTML=''});for(const k in fileCache)if(k.includes('/dfiles/'))delete fileCache[k]}
+    if(!u||u.uid!==draftUid){openRef=null;openDev='';['qMine','hQuick','shIn','mList','msgList','itBody','dpWait','dpOld','dvList','dvCard','lyFigs','lyBr','lySh','lyRows'].forEach(i=>{$(i).innerHTML=''});for(const k in fileCache)if(k.includes('/dfiles/'))delete fileCache[k]}
     if(u&&draftUid&&draftUid!==u.uid&&!viewWant())resetDrafts();
     if(u)draftUid=u.uid;
     if(!u){if(location.hash)history.replaceState(null,'',location.pathname+location.search);setRole('signedout');return}
