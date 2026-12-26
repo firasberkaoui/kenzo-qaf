@@ -1074,13 +1074,15 @@ function markSeen(x){
   if(viewAs||!fbUser||document.hidden||itemCol(x)!=='notes'||x.uid===fbUser.uid||!(isMgmt()||toMe(x)||isLead(x))||(x.seen||{})[fbUser.uid]||seenDone.has(fbUser.uid+x.id))return;
   seenDone.add(fbUser.uid+x.id);fs.doc(`depts/${itemDept(x)}/notes/${x.id}`).update({['seen.'+fbUser.uid]:{at:Date.now(),name:myName()}}).catch(()=>{});
 }
+/* ✓ it reached this person, ✓✓ they opened it */
+const ticks=v=>`<span class="rcv${v?' rd':''}" role="img" aria-label="${esc(v?L('فتحها','Opened'):L('وصلته','Received'))}"><span class="sr">${v?'✓✓':'✓'}</span><svg viewBox="0 0 26 16" width="26" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.500l4.500 4.500L15.500 3"/>${v?'<path d="M11 11.500l1.500 1.500L21.500 3"/>':''}</svg></span>`;
 function seenHTML(x){
   if(!isMgmt()||itemCol(x)!=='notes')return '';
   const s=x.seen||{},nm=u=>(s[u]&&s[u].name)||(x.toNames||[])[(x.to||[]).indexOf(u)]||(users[u]&&users[u].name)||'—';
   /* it reached: whoever the writer chose, the branch's manager and officer for a staff note, and management unless it is still with the branch */
   const got=Object.entries(users).filter(([,u])=>['owner','ceo','opsmgr'].includes(u.role)||(x.br===true&&['brmgr','brhead'].includes(u.role)&&userBranches(u).includes(deptOf(itemDept(x)).b))).map(([id])=>id);
   const l=uniq([...(x.to||[]),...Object.keys(s),...got]).filter(u=>u!==x.uid).sort((a,b)=>((s[a]||{}).at||9e15)-((s[b]||{}).at||9e15));if(!l.length)return '';
-  return `<ul class="sec seenl" data-raw>${l.map(u=>{const v=s[u];return `<li><span class="rcv${v?' rd':''}" role="img" aria-label="${esc(v?L('فتحها','Opened'):L('وصلته','Received'))}"><span class="sr">${v?'✓✓':'✓'}</span><svg viewBox="0 0 26 16" width="26" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.500l4.500 4.500L15.500 3"/>${v?'<path d="M11 11.500l1.500 1.500L21.500 3"/>':''}</svg></span><b>${esc(nm(u))}</b>${v?`<span class="muted">${esc(fmtDay(v.at))}</span>`:''}</li>`}).join('')}</ul>`;
+  return `<ul class="sec seenl" data-raw>${l.map(u=>{const v=s[u];return `<li>${ticks(v)}<b>${esc(nm(u))}</b>${v?`<span class="muted">${esc(fmtDay(v.at))}</span>`:''}</li>`}).join('')}</ul>`;
 }
 /* copies attachments to where a note keeps them (from a private note, or to let one more person open them) */
 async function copyFiles(files,src,dst,extra){
@@ -2604,8 +2606,9 @@ $('fm').addEventListener('submit',async e=>{
     b.set(ref,{from:fbUser.uid,fromName:myName(),to,toNames,text,files:fr.files,at,readBy:{},pushed:false});
     to.forEach(id=>b.set(fs.doc(`users/${id}/inbox/${ref.id}`),{mid:ref.id,from:fbUser.uid,fromName:myName(),text,files:fr.files,at,read:false,readAt:null}));
     const r=await commit(b);
-    $('m_text').value='';mPick.clear();mRec.clear();mSel.clear();renderCompose();
+    $('m_text').value='';mPick.clear();mRec.clear();mSel.clear();renderCompose();const okS=r!=='queued'&&!fr.queued&&!fr.lost&&!fr.big;
     say('mMsg',r==='queued'||fr.queued?QUEUED:fr.lost||fr.big?'أُرسلت الرسالة بدون بعض المرفقات · Sent without some attachments':'تم إرسال الرسالة ✓ · Message sent',!!(fr.lost||fr.big));
+    if(okS){mTab='out';say('mMsg','');renderMessages();scrollTo({top:0});note(L('تم إرسال الرسالة ✓','Message sent ✓'),1)}
   }catch(err){say('mMsg',errText(err),1)}finally{btn.disabled=false}
 });
 function commit(b){
@@ -2615,14 +2618,15 @@ function commit(b){
 function msgCard(m,mode){
   const base=`messages/${mode==='sent'?m.id:m.mid}/files`,ids=m.to||[],read=ids.filter(id=>m.readBy&&m.readBy[id]);
   const unread=mode==='in'&&!m.read;
-  const head=mode==='sent'?`<div class="meta">${esc(L('إلى','To'))}: ${esc(ids.map(id=>(m.toNames&&m.toNames[id])||'—').join('، '))}</div>`
+  const head=mode==='sent'?`<div class="meta">${esc(fmtDay(m.at))}</div>`
     :`<div class="meta">${esc(m.fromName||'')} · ${esc(fmtDay(m.at))}</div>`;
-  const st=mode==='sent'?`<div class="top"><span class="tag ${read.length===ids.length?'ok':'a'}">قرأها ${read.length} من ${ids.length} · Read by ${read.length} of ${ids.length}</span><span class="meta">${esc(fmtDay(m.at))}</span></div>${read.length?`<div class="meta">✓ ${esc(read.map(id=>(m.toNames&&m.toNames[id])||'').join('، '))}</div>`:''}`:'';
+  /* everyone it was sent to, with ✓✓ beside whoever opened it */
+  const st=mode==='sent'?`<div class="top"><span class="tag ${read.length===ids.length?'ok':'a'}">قرأها ${read.length} من ${ids.length} · Read by ${read.length} of ${ids.length}</span></div><ul class="msgto" data-raw>${[...read,...ids.filter(id=>!read.includes(id))].map(id=>`<li>${ticks(read.includes(id))}<b>${esc((m.toNames&&m.toNames[id])||'—')}</b></li>`).join('')}</ul>`:'';
   return `<article class="iss msgc${unread?' unread':''}" data-mid="${esc(m.id)}">${mode==='in'&&unread?'<div class="top"><span class="tag n">جديدة · New</span></div>':''}${head}${m.text?`<p class="txt">${esc(m.text)}</p>`:''}${filesHTML(m.files,base)}${st}</article>`;
 }
 let marking=false;
 async function markRead(){
-  if(marking||!fbUser||viewAs||document.hidden||current!=='messages')return;
+  if(marking||!fbUser||viewAs||document.hidden||current!=='messages'||(role==='owner'&&mTab!=='in'))return;
   const un=myInbox().filter(m=>!m.read);if(!un.length)return;
   marking=true;
   try{for(const m of un){const t=Date.now();
@@ -2630,16 +2634,20 @@ async function markRead(){
     /* the read receipt the main user sees */
     if(m.mid)fs.doc('messages/'+m.mid).update({['readBy.'+fbUser.uid]:t}).catch(()=>{})}}finally{marking=false}
 }
+/* the main user also writes: what came, what was sent, and a new message each have a tab */
+let mTab='in';
+$('mTabs').addEventListener('click',e=>{const b=e.target.closest('[data-mt]');if(!b)return;mTab=b.dataset.mt;renderMessages();hydratePhotos();hydrateFiles()});
 function renderMessages(){
-  const owner=role==='owner';
-  $('mCompose').hidden=!owner;
-  {const l=sharedList();$('shBox').hidden=!l.length;keepTyping('shIn',l.slice(0,60).map(x=>itemRow(x,!viewAs&&!(x.seen||{})[fbUser.uid]?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:'')).join(''))}
+  const owner=role==='owner',T=owner?mTab:'';
+  $('mTabs').hidden=!owner;if(owner)$('mTabs').innerHTML=[['in',L('وصلتني','Received'),unreadCount()+sharedNew()],['out',L('أرسلتها','Sent'),msgs.length],['new',L('+ رسالة جديدة','+ New message'),0]].map(t=>`<button type="button" class="ntab" data-mt="${t[0]}" aria-pressed="${t[0]===mTab}">${esc(t[1])}${t[2]?`<b>${t[2]}</b>`:''}</button>`).join('');
+  $('mCompose').hidden=T!=='new';$('msgTitle').hidden=owner;$('msgList').hidden=owner&&T!=='out';
+  {const l=sharedList();$('shBox').hidden=!l.length||(owner&&T!=='in');keepTyping('shIn',l.slice(0,60).map(x=>itemRow(x,!viewAs&&!(x.seen||{})[fbUser.uid]?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:'')).join(''))}
   if(owner)renderCompose();
   if(viewAs){$('msgInT').hidden=$('msgIn').hidden=true;$('msgTitle').textContent='';$('msgList').innerHTML=`<div class="empty">${esc(L('رسائل هذا الشخص خاصة ولا تظهر هنا','This person\'s messages are private and are not shown here'))}</div>`;return}
   const inb=myInbox();
-  $('msgInT').hidden=$('msgIn').hidden=!owner||!inb.length;
-  if(owner)keepTyping('msgIn',inb.map(inboxCard).join(''));
-  $('msgTitle').innerHTML=owner?'الرسائل المرسلة <span class="en">Sent messages</span>':'رسائلك: من الإدارة، أسئلة وأجوبة <span class="en">Your messages: from management, questions and answers</span>';
+  $('msgInT').hidden=true;$('msgIn').hidden=T!=='in';
+  if(owner)keepTyping('msgIn',waiting(inReady,inb.map(inboxCard).join(''),'لا توجد رسائل · No messages'));
+  $('msgTitle').innerHTML='رسائلك: من الإدارة، أسئلة وأجوبة <span class="en">Your messages: from management, questions and answers</span>';
   if(owner)$('msgList').innerHTML=waiting(msgReady,msgs.map(m=>msgCard(m,'sent')).join(''),'لم ترسل أي رسالة بعد · No messages sent yet');
   else keepTyping('msgList',waiting(msgReady,msgs.map(inboxCard).join(''),'لا توجد رسائل · No messages'));
   setTimeout(markRead,1500);

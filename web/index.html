@@ -250,7 +250,7 @@ body.menu #scrim{display:block}
 .ngb{width:100%;background:none;border:0;font:inherit;font-weight:600;font-size:15px;cursor:pointer;text-align:start}.ngb.here{box-shadow:inset 0 0 0 1.5px #35504a}.ngb[aria-expanded=true]{background:#16221f}
 .nar{width:9px;height:9px;border-inline-end:2px solid #9fb3ad;border-bottom:2px solid #9fb3ad;transform:rotate(45deg);margin:0 4px 4px}[dir=rtl] .nar{transform:rotate(-45deg)}.ngb[aria-expanded=true] .nar{transform:rotate(-135deg);margin:5px 4px 0}[dir=rtl] .ngb[aria-expanded=true] .nar{transform:rotate(135deg)}
 .ngp{display:grid;gap:2px;margin-inline-start:20px;padding-inline-start:8px;border-inline-start:2px solid #22312c}.ngp[hidden]{display:none}.nhr{border:0;border-top:1px solid #22312c;margin:8px 4px;width:auto}
-a.ntab{text-decoration:none}#famTabs .ntab[aria-current=page],#bTabs .ntab[aria-pressed=true],#tMode .ntab[aria-pressed=true]{background:var(--mint);color:#0e1615;border-color:var(--mint)}#famTabs[hidden]{display:none}#famTabs .en{font-size:inherit}
+a.ntab{text-decoration:none}#famTabs .ntab[aria-current=page],#bTabs .ntab[aria-pressed=true],#mTabs .ntab[aria-pressed=true],#tMode .ntab[aria-pressed=true]{background:var(--mint);color:#0e1615;border-color:var(--mint)}#famTabs[hidden]{display:none}#famTabs .en{font-size:inherit}
 .badge{background:var(--red);color:#fff;border-radius:99px;padding:0 8px;font-size:12px;font-weight:700;min-width:22px;text-align:center;line-height:21px}
 .sidefoot{margin-top:auto;padding:16px 6px 0;display:grid;gap:10px}
 .sidefoot .lbl{font-size:13px;color:#9fb3ad;margin:0}
@@ -378,7 +378,7 @@ body:not(.nonav) .wrap{padding-top:16px}
 .nstat{background:var(--card);border:1px solid var(--line);border-inline-start:6px solid #f0b44c;border-radius:14px;padding:12px 14px;margin-bottom:14px;font-size:16px;line-height:1.7}.nstat small{display:block;color:var(--soft);font-size:14px}
 .stackb{display:grid;gap:8px;margin-top:6px}.iss.mineonly{border-style:dashed}.tobox{margin-top:12px}#r_toSec:has(.tobox[hidden]){display:none}
 .askfix{border:2px solid var(--ok);border-radius:14px;padding:14px;display:grid;gap:10px}.askfix b{font-size:18px;line-height:1.4}.askfix label{margin:6px 0 0}
-.mtst{display:grid;gap:8px;margin-bottom:12px}.seenl{list-style:none;padding:0;margin:0;display:grid;gap:8px}.seenl li{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.msgto{list-style:none;padding:0;margin:10px 0 0;display:flex;flex-wrap:wrap;gap:8px}.msgto li{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:5px 12px 5px 10px}.mtst{display:grid;gap:8px;margin-bottom:12px}.seenl{list-style:none;padding:0;margin:0;display:grid;gap:8px}.seenl li{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 #wkPdf{margin-top:14px}.wknav{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px}.wknav b{font-size:15px;text-align:center}
 .wkc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}.wkc h3{margin:0 0 4px;font-size:19px}.wkc.best{border-inline-start:6px solid var(--teal)}.wkc.help{border-inline-start:6px solid #d38b1c}.wkc p{margin:4px 0 0}
 .wkh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.wks{font-size:30px;font-weight:800;white-space:nowrap}.wks small{font-size:15px;font-weight:600;color:var(--soft)}
@@ -1249,6 +1249,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 </section>
 
 <section class="view" id="v-messages" hidden>
+  <div class="ntabs" id="mTabs" role="group" aria-label="الرسائل · Messages" data-raw hidden></div>
   <div id="shBox" hidden><h3 class="h">ملاحظات وتقارير وصلتك <span class="en">Notes and reports shown to you</span></h3><div id="shIn"></div></div>
   <div class="sec" id="mCompose" hidden>
     <form id="fm" novalidate>
