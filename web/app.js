@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='33',box=document.getElementById('v-loading');
+  const V='34',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -123,9 +123,9 @@ const KINDS=[
   ['staff','مشكلة موظف','Staff issue','svc'],
   ['other','أخرى','Other','svc'],
   /* a note says only its category now; the types above are on the notes from before */
-  ['g_orders','الطلبات','Orders','err'],
-  ['g_guest','الضيف','Guest','svc'],
-  ['g_loss','التلف والنواقص','Damage and shortages','loss'],
+  ['g_orders','خطأ في الطلب','Order mistake','err'],
+  ['g_guest','شكوى ضيف','Guest complaint','svc'],
+  ['g_loss','المخزون والتلف','Stock and damage','loss'],
   ['g_safe','النظافة والسلامة','Cleaning and safety','svc']
 ];
 /* accommodation and the warehouse have no orders and no guests */
@@ -133,9 +133,9 @@ const ORDER_CATS=new Set(['kitchen','service','cafe']);
 const kgFor=dep=>{const c=deptOf(dep).cat;return KG.filter(g=>ORDER_CATS.has(c)||!c||!['orders','guest'].includes(g[0]))};
 /* the categories of notes: the writer picks one and nothing else. The last item is what a new note is saved as; the types before it are on older notes */
 const KG=[
-  ['orders','الطلبات','Orders',['wrong','serve','mod','missing','late','g_orders'],'#1d928a','<rect x="5" y="4.500" width="14" height="16.500" rx="2"/><path d="M9 4.500V3h6v1.500M9 10h6M9 13.500h6M9 17h4"/>'],
-  ['guest','الضيف','Guest',['complaint','quality','foreign','comp','g_guest'],'#4f74c8','<path d="M4 20l1.400-4A8 8 0 1 1 8.500 19z"/><path d="M12 8.500v4M12 15.300v.1"/>'],
-  ['loss','التلف والنواقص','Damage and shortages',['broken','damaged','wasted','void','out','g_loss'],'#c98419','<path d="M12 3l8 4.300v9.400L12 21l-8-4.300V7.300zM4 7.300l8 4.300 8-4.300M12 11.600V21"/>'],
+  ['guest','شكوى ضيف','Guest complaint',['complaint','comp','g_guest'],'#4f74c8','<path d="M4 20l1.400-4A8 8 0 1 1 8.500 19z"/><path d="M12 8.500v4M12 15.300v.1"/>'],
+  ['orders','خطأ في الطلب','Order mistake',['wrong','serve','mod','missing','late','quality','foreign','g_orders'],'#1d928a','<rect x="5" y="4.500" width="14" height="16.500" rx="2"/><path d="M9 4.500V3h6v1.500M9 10h6M9 13.500h6M9 17h4"/>'],
+  ['loss','المخزون والتلف','Stock and damage',['broken','damaged','wasted','void','out','g_loss'],'#c98419','<path d="M12 3l8 4.300v9.400L12 21l-8-4.300V7.300zM4 7.300l8 4.300 8-4.300M12 11.600V21"/>'],
   ['care','الصيانة','Maintenance',['equipment'],'#6d7f93','<path d="M20 7.500a5 5 0 0 1-6.600 5.300L7.200 19a2.100 2.100 0 0 1-3-3l6.200-6.200A5 5 0 0 1 16.500 4L13.700 6.800l.6 2.900 2.900.6z"/>'],
   ['safe','النظافة والسلامة','Cleaning and safety',['clean','safety','g_safe'],'#8a6bb0','<path d="M12 3l7.500 2.800v5.700c0 4.500-3.100 7.800-7.500 9.500-4.400-1.700-7.500-5-7.500-9.500V5.800z"/><path d="M8.800 12l2.300 2.300 4.200-4.500"/>'],
   ['other','أخرى','Other',['money','staff','train','other'],'#7a746a','<path d="M5.500 12h.1M12 12h.1M18.500 12h.1" stroke-width="3.200"/>']
@@ -144,7 +144,7 @@ const kgOf=k=>(KG.find(g=>g[3].includes(k))||KG[KG.length-1])[0];
 const kgIcon=(g,s)=>`<svg viewBox="0 0 24 24" width="${s||26}" height="${s||26}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${g[5]}</svg>`;
 const kgNew=g=>g[3][g[3].length-1];
 const kgTag=k=>{const g=KG.find(x=>x[0]===kgOf(k));return k==='other'||String(k).startsWith('g_')?'':`<span class="tag kgt" style="--kc:${g[4]}">${kgIcon(g,17)}${esc(L(g[1],g[2]))}</span>`};
-/* a guest complaint is a note in "Guest"; on older notes, that type or the tick "The guest complained" */
+/* a guest complaint is a note in "Guest complaint"; on older notes, that type or the tick "The guest complained" */
 const isCompl=i=>!!i.gc||i.kind==='complaint'||i.kind==='g_guest';
 const WASTED=['wasted','void','damaged','broken','g_loss'];
 const ERR=new Set(['wrong','serve','mod','missing','quality','foreign','g_orders']);
@@ -347,8 +347,11 @@ let kStep='',kGrp='',kLast='';
 const kindVal=()=>{const c=document.querySelector('input[name=i_kind]:checked');return c?c.value:''};
 function drawKinds(dep){
   const cur=kindVal(),list=kgFor(dep),bi2=(a,e)=>`<span class="ar">${esc(a)}</span><span class="en">${esc(e)}</span>`;
-  const no=ORDER_CATS.has(deptOf(dep).cat)||!deptOf(dep).cat?[]:['wasted','void'],nm=k=>KINDS.find(x=>x[0]===k),ex=g=>g[0]==='other'?[['','مشكلة مالية','Money problem'],['','نقص تدريب','lack of training'],['','أي شيء ثاني','anything else']]:g[0]==='care'?[['','جهاز عطلان','Broken equipment'],['','تسريب','leak'],['','كهرباء','electricity']]:g[0]==='safe'?[['','مكان غير نظيف','Unclean area'],['','إصابة','injury'],['','خطر على الموظفين أو الضيوف','danger to staff or guests']]:(g[0]==='orders'?['wrong','missing','late']:g[3].slice(0,-1)).filter(k=>k!=='staff'&&!no.includes(k)).map(nm).slice(0,3);
-  $('i_groups').innerHTML=list.map(g=>{const l=ex(g).map(k=>k[0]==='out'?['','صنف غير متوفر','Item ran out']:k);return `<button type="button" class="kg" data-kg="${g[0]}" style="--kc:${g[4]}"><span class="kgi">${kgIcon(g)}</span><span class="kgn"><b>${bi2(g[1],g[2])}</b><small>${bi2(l.map(k=>k[1]).join('، '),l.map(k=>k[2]).join(', '))}</small></span></button>`}).join('');
+  /* each category answers one question, and no example fits two of them */
+  const EX={guest:[['من الأكل','About the food'],['من الخدمة','the service'],['من الانتظار','the wait']],orders:[['طبق غلط','Wrong plate'],['نسينا صنف','forgotten item'],['تأخير','delay'],['جودة الطبق','plate quality']],
+    loss:[['صنف خلص من المخزون','Item ran out of stock'],['منتج خربان','spoiled product'],['كسر صحن','broken plate']],care:[['جهاز عطلان','Broken equipment'],['تسريب','leak'],['كهرباء','electricity']],
+    safe:[['مكان غير نظيف','Unclean area'],['إصابة','injury'],['أرضية زلقة','slippery floor']],other:[['مشكلة مالية','Money problem'],['نقص تدريب','lack of training'],['أي شيء ثاني','anything else']]};
+  $('i_groups').innerHTML=list.map(g=>{const l=EX[g[0]];return `<button type="button" class="kg" data-kg="${g[0]}" style="--kc:${g[4]}"><span class="kgi">${kgIcon(g)}</span><span class="kgn"><b>${bi2(g[1],g[2])}</b><small>${bi2(l.map(k=>k[0]).join('، '),l.map(k=>k[1]).join(', '))}</small></span></button>`}).join('');
   $('i_kinds').innerHTML=list.map(g=>`<label><input type="radio" name="i_kind" id="ik_${kgNew(g)}" value="${kgNew(g)}"${kgNew(g)===cur?' checked':''}></label>`).join('');
   markTiles('i_kinds');showGroups();
 }
@@ -3660,8 +3663,8 @@ function drillList(D){
 }
 /* how each number is worked out, in one plain sentence */
 const HOW={
-  guest:['الإشادات ÷ (الإشادات + الشكاوى). مثال: 3 إشادات و7 شكاوى = 3 من 10 = 30%. الأعداد يكتبها الكاشير في تقفيل اليوم، ومعها الملاحظات المسجلة في قسم «الضيف».','Compliments ÷ (compliments + complaints). Example: 3 compliments and 7 complaints = 3 of 10 = 30%. The counts come from the day closings, plus the notes logged under "Guest".'],
-  compl:['الشكاوى ÷ عدد الطلبات × 100. الشكاوى من تقفيل اليوم والملاحظات المسجلة في قسم «الضيف».','Complaints ÷ orders × 100. Complaints come from the day closings and the notes logged under "Guest".'],
+  guest:['الإشادات ÷ (الإشادات + الشكاوى). مثال: 3 إشادات و7 شكاوى = 3 من 10 = 30%. الأعداد يكتبها الكاشير في تقفيل اليوم، ومعها الملاحظات المسجلة في قسم «شكوى ضيف».','Compliments ÷ (compliments + complaints). Example: 3 compliments and 7 complaints = 3 of 10 = 30%. The counts come from the day closings, plus the notes logged under "Guest complaint".'],
+  compl:['الشكاوى ÷ عدد الطلبات × 100. الشكاوى من تقفيل اليوم والملاحظات المسجلة في قسم «شكوى ضيف».','Complaints ÷ orders × 100. Complaints come from the day closings and the notes logged under "Guest complaint".'],
   mistakes:['100% ناقص (أخطاء الطلبات ÷ عدد الطلبات). تُحسب فقط الأيام التي أُدخل فيها عدد الطلبات من فودكس.','100% minus (order mistakes ÷ orders). Only days with a Foodics order count are included.'],
   diff:['المبيعات الفعلية ناقص مبيعات فودكس. موجب = زيادة، سالب = عجز.','Actual sales minus Foodics sales. Plus = over, minus = short.'],
   waste:['قيمة الهدر والتالف والمكسور وانتهاء الصلاحية من الملاحظات والتقارير.','The value of waste, damage, breakage and expiry in notes and reports.'],

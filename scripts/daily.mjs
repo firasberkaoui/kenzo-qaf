@@ -48,7 +48,7 @@ const KIND = {
   complaint: ['شكوى ضيف', 'guest complaint'], money: ['مشكلة مالية', 'money problem'], equipment: ['عطل أو صيانة', 'equipment or repair'],
   staff: ['مشكلة موظف', 'staff issue'], out: ['نفد (86)', 'ran out (86)'], train: ['نقص تدريب', 'training needed'],
   clean: ['نظافة', 'cleanliness'], safety: ['سلامة', 'safety'], other: ['أخرى', 'other'],
-  g_orders: ['الطلبات', 'orders'], g_guest: ['الضيف', 'guest'], g_loss: ['التلف والنواقص', 'damage and shortages'], g_safe: ['النظافة والسلامة', 'cleaning and safety']
+  g_orders: ['خطأ في الطلب', 'order mistakes'], g_guest: ['شكوى ضيف', 'guest complaints'], g_loss: ['المخزون والتلف', 'stock and damage'], g_safe: ['النظافة والسلامة', 'cleaning and safety']
 };
 const SRC = {
   kitchen: ['المطبخ', 'the kitchen'], service: ['الصالة', 'service'], cashier: ['الكاشير', 'the cashier'], expo: ['الإكسبو', 'the expo'],
