@@ -245,6 +245,12 @@ body.menu #scrim{display:block}
 .ni[aria-current=page] .en{color:#2b3b36}
 .ng{font-size:12px;color:#8fa39d;padding:14px 12px 4px;font-weight:700}
 .ng .en{color:#8fa39d;font-size:12px}
+.nr{display:flex;gap:4px;align-items:stretch}.nr .ni{flex:1;min-width:0}.nic{flex:none;width:22px;height:22px;color:var(--mint)}.ni .nl{flex:1;min-width:0;text-align:start}.ni[aria-current=page] .nic{color:#0e1615}
+.npl{flex:none;display:grid;place-items:center;width:46px;border-radius:12px;background:#1b2825;color:var(--mint);font-size:24px;font-weight:600;text-decoration:none;position:relative}.npl:hover{background:#263733}.npl .badge{position:absolute;top:2px;inset-inline-end:2px}
+.ngb{width:100%;background:none;border:0;font:inherit;font-weight:600;font-size:15px;cursor:pointer;text-align:start}.ngb.here{box-shadow:inset 0 0 0 1.5px #35504a}.ngb[aria-expanded=true]{background:#16221f}
+.nar{width:9px;height:9px;border-inline-end:2px solid #9fb3ad;border-bottom:2px solid #9fb3ad;transform:rotate(45deg);margin:0 4px 4px}[dir=rtl] .nar{transform:rotate(-45deg)}.ngb[aria-expanded=true] .nar{transform:rotate(-135deg);margin:5px 4px 0}[dir=rtl] .ngb[aria-expanded=true] .nar{transform:rotate(135deg)}
+.ngp{display:grid;gap:2px;margin-inline-start:20px;padding-inline-start:8px;border-inline-start:2px solid #22312c}.ngp[hidden]{display:none}.nhr{border:0;border-top:1px solid #22312c;margin:8px 4px;width:auto}
+a.ntab{text-decoration:none}#famTabs .ntab[aria-current=page],#bTabs .ntab[aria-pressed=true],#tMode .ntab[aria-pressed=true]{background:var(--mint);color:#0e1615;border-color:var(--mint)}#famTabs[hidden]{display:none}#famTabs .en{font-size:inherit}
 .badge{background:var(--red);color:#fff;border-radius:99px;padding:0 8px;font-size:12px;font-weight:700;min-width:22px;text-align:center;line-height:21px}
 .sidefoot{margin-top:auto;padding:16px 6px 0;display:grid;gap:10px}
 .sidefoot .lbl{font-size:13px;color:#9fb3ad;margin:0}
@@ -382,7 +388,7 @@ body:not(.nonav) .wrap{padding-top:16px}
 .hrow{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 0;border-top:1px solid var(--line)}.hrow b,.hrow small{grid-column:1/-1}.hrow small{color:var(--soft);font-size:14px}
 .closefor{margin-top:-4px}#nList .closefor,#tBody .closefor{display:none}.closefor summary{cursor:pointer;color:var(--soft);font-size:15px;text-decoration:underline;padding:10px 0;width:fit-content}
 .hcard .deth h3{font-size:20px;margin:0}.resolve2{display:grid;gap:8px;margin-top:12px}details.more .resolve2{padding:0 14px 14px;margin:0}
-.ntabs.two{grid-template-columns:1fr 1fr}#v-places.readonly .send2,#v-places.readonly #plNew,#v-places.readonly .hint,#v-places .chips[hidden]{display:none}#v-today.nomoney #sel_tMode{display:none}.starbar .ntab{min-height:46px}.starbar[hidden],.starlist{display:none}.stx{color:#e0a100}.view.staron>:not(.starbar):not(.starlist){display:none!important}.view.staron>.starlist{display:block}.rvq{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:14px}.rvq .ntab{flex-direction:column;gap:2px}.rvq small{font-weight:500;font-size:14px}
+.ntabs.two{grid-template-columns:1fr 1fr}#v-places.readonly .send2,#v-places.readonly #plNew,#v-places.readonly .hint,#v-places .chips[hidden]{display:none}#v-today.nomoney #tMode{display:none}.starbar .ntab{min-height:46px}.starbar[hidden],.starlist{display:none}.stx{color:#e0a100}.view.staron>:not(.starbar):not(.starlist){display:none!important}.view.staron>.starlist{display:block}.rvq{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:14px}.rvq .ntab{flex-direction:column;gap:2px}.rvq small{font-weight:500;font-size:14px}
 .rvrow{display:grid;grid-template-columns:1fr 130px;gap:0 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.rvrow label{margin:0;font-size:16.5px;font-weight:700}.rvrow small{grid-row:2;color:var(--soft);font-size:14px}.rvrow input{grid-row:1/3;grid-column:2;text-align:end;font-weight:700}.rvrow.fixed1{background:light-dark(#fdf0d8,#3b2c10);margin:0 -8px;padding-inline:8px;border-radius:10px}tr.fixed1 td{background:light-dark(#fdf0d8,#3b2c10)}
 .rvbank{border:1.5px solid var(--teal);border-radius:14px;padding:12px 14px;margin:0 0 14px}.rvbank small{display:block;font-weight:700;font-size:15px;margin-top:6px}
 @media print{.rl{break-inside:avoid}}
@@ -407,8 +413,8 @@ body:not(.nonav) .wrap{padding-top:16px}
 #fileReady{position:fixed;inset-inline:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:120;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 #fileReady[hidden]{display:none}body:has(#fileReady:not([hidden])) main{padding-bottom:300px}
 tr.warnrow td{background:rgba(179,38,30,.08)}
-#tBody .pt{display:block;overflow-x:auto;white-space:nowrap;border-collapse:collapse;max-width:100%}#tBody .pt th,#tBody .pt td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:start}#tBody .pt td:not(:first-child){text-align:end}
-#tBody .pt tfoot td{font-weight:800}#tBody .pkv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}#tBody .pkv div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:grid}#tBody .pkv span{font-size:12.5px;color:var(--soft)}#tBody .neg{color:var(--redt)}
+:is(#tBody,#wkFull) .pt{display:block;overflow-x:auto;white-space:nowrap;border-collapse:collapse;max-width:100%}:is(#tBody,#wkFull) .pt th,:is(#tBody,#wkFull) .pt td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:start}:is(#tBody,#wkFull) .pt td:not(:first-child){text-align:end}
+:is(#tBody,#wkFull) .pt tfoot td{font-weight:800}:is(#tBody,#wkFull) .pkv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}:is(#tBody,#wkFull) .pkv div{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:grid}:is(#tBody,#wkFull) .pkv span{font-size:12.5px;color:var(--soft)}:is(#tBody,#wkFull) .neg{color:var(--redt)}
 .pdfdoc{color-scheme:light;position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#111;padding:28px 34px;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;box-sizing:border-box}
 .pdfdoc .ph{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:12px}.pdfdoc .ph b{font-size:20px}.pdfdoc .pbrand{font-weight:800;letter-spacing:.08em;color:#555}
 .pdfdoc h3{font-size:16px;margin:16px 0 6px;color:#111}.pdfdoc h4{font-size:14px;margin:12px 0 4px}
@@ -486,10 +492,11 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <a class="urgbar" id="urgBar" href="#notes" hidden data-raw></a>
 <a class="urgbar cashbar" id="cashBar" href="#dep" hidden data-raw></a>
 <div id="note" role="status"></div>
+<div class="ntabs two noprint" id="famTabs" role="group" aria-label="اختر · Choose" data-raw hidden></div>
 <div class="card2" id="installBox" hidden></div>
 <div class="card2" id="pushBox" hidden></div>
 
-<section class="view" id="v-loading" data-v="34">
+<section class="view" id="v-loading" data-v="35">
   <div class="sec"><h2>جاري التحميل… <span class="en">Loading…</span></h2></div>
 </section>
 
@@ -828,7 +835,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 </section>
 
 <section class="view" id="v-today" hidden>
-  <div class="chips noprint" id="tMode" role="group" aria-label="يوم أو أسبوع · Day or week"><button type="button" class="chip" data-tm="day" aria-pressed="true">يوم · Day</button><button type="button" class="chip" data-tm="week" aria-pressed="false">أسبوع · Week</button></div>
+  <div class="ntabs two noprint" id="tMode" role="group" aria-label="يوم أو أسبوع · Day or week"><button type="button" class="ntab" data-tm="day" aria-pressed="true">يوم · Day</button><button type="button" class="ntab" data-tm="week" aria-pressed="false">أسبوع · Week</button></div>
   <div class="chips noprint" id="tBranches" role="group" aria-label="الفرع · Branch"></div>
   <div class="bar noprint">
     <div><label for="tDate" id="tDateL">اليوم · Day</label><input id="tDate" type="date"></div>
@@ -879,7 +886,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <p class="hint" id="fLim" hidden>تظهر لك تقارير آخر 15 يوماً فقط · You see the last 15 days only.</p>
   <p class="hint" id="fWin" hidden>جاري تحميل الأيام الأقدم… · Loading older days…</p>
   <div class="figs" id="fFigs"></div>
-  <div class="bar"><div><label for="fType">اعرض · Show</label><select id="fType"><option value="">الكل · All</option><option value="buy">الفواتير · Bills</option><option value="cash">التقفيلات · Closings</option><option value="dep">الإيداعات · Deposits</option><option value="stock">إرجاع وهدر وانتهاء صلاحية · Returns, waste, expiry</option></select></div></div>
+  <div class="bar"><div><label for="fType">اعرض · Show</label><select id="fType"><option value="">الكل · All</option><option value="cash">التقفيلات · Closings</option><option value="dep">الإيداعات · Deposits</option></select></div></div>
   <div id="fList"></div>
   <details class="more"><summary id="fTableH">حسب الفرع · By branch</summary><div class="tablewrap" id="fTable"></div></details>
   <details class="more" id="fShortBox"><summary>العجز حسب الكاشير · Shortages by cashier</summary><div class="tablewrap" id="fShort"></div></details>
@@ -934,6 +941,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 </section>
 
 <section class="view" id="v-buys" hidden>
+  <div class="ntabs two" id="bTabs" role="group" aria-label="النوع · Type" data-raw></div>
+  <a class="btn" id="bNew" data-raw href="#buy" style="margin-bottom:14px"></a>
   <div class="bar">
     <div class="wide"><span class="lbl" id="bLbl">الفترة · Period</span><div class="chips" id="bChips" role="group" aria-labelledby="bLbl"><button type="button" class="chip" data-p="0" aria-pressed="false">اليوم · Today</button><button type="button" class="chip" data-p="1" aria-pressed="false">أمس · Yesterday</button><button type="button" class="chip" data-p="7" aria-pressed="true">7 أيام · 7 days</button><button type="button" class="chip" data-p="30" aria-pressed="false">30 يوم · 30 days</button></div></div>
     <div><label for="bFrom">من · From</label><input id="bFrom" type="date"></div>
@@ -946,7 +955,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   </div></details>
   <div class="figs" id="bFigs"></div>
   <div id="bList"></div>
-  <details class="more"><summary>المجموع حسب اليوم والقسم · Totals by day and department</summary><div class="tablewrap" id="bTable"></div></details>
+  <p class="hint" id="bKit" hidden>هدر المطابخ يُكتب في تقرير نهاية اليوم ويظهر في التقرير اليومي والتحليل · Waste written in the kitchens' end-of-day reports shows in the daily report and in Analysis.</p>
+  <details class="more" id="bDays"><summary>المجموع حسب اليوم والقسم · Totals by day and department</summary><div class="tablewrap" id="bTable"></div></details>
   <div class="chips" style="margin-top:14px"><button class="btn" id="bPdf" type="button">تقرير الموردين PDF · Suppliers report PDF</button>
   <button class="btn ghost" id="bCsv" type="button">تنزيل الفترة لـ Excel · Download for Excel</button></div>
 </section>
@@ -1284,12 +1294,11 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
     <div><label for="aTo">إلى · To</label><input id="aTo" type="date"></div>
     <div><label for="aBranch">الفرع · Branch</label><select id="aBranch"></select></div>
   </div>
-  <p class="hint" id="aWin" hidden>التطبيق يعرض آخر 35 يوماً. للفترات الأقدم استخدم ملخصات الإدارة · The app shows the last 35 days. For older periods, use the daily summaries.</p>
+  <p class="hint" id="aWin" hidden>التطبيق يعرض آخر 35 يوماً. للأيام الأقدم افتح التقرير اليومي واختر التاريخ · The app shows the last 35 days. For older days, open the daily report and choose the date.</p>
   <p class="lead" id="aLead"></p>
   <div class="figs" id="aKpis"></div>
   <div class="cols" id="aCols">
     <div class="panel"><h3>الملاحظات حسب التصنيف <span class="en">Notes by category</span></h3><div id="aGroup"></div></div>
-    <div class="panel"><h3>الملاحظات حسب النوع <span class="en">Notes by type</span></h3><div id="aKind"></div></div>
     <div class="panel"><h3>الخطأ من <span class="en">Caused by</span></h3><div id="aSrc"></div></div>
     <div class="panel"><h3>حسب القسم <span class="en">By department</span></h3><div id="aDept"></div></div>
     <div class="panel"><h3>الأخطاء حسب نوع الطلب <span class="en">Mistakes by order type</span></h3><div id="aCh"></div></div>
@@ -1308,12 +1317,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <div class="wknav" data-raw><button class="btn ghost small" type="button" id="wkPrev"></button><b id="wkLab"></b><button class="btn ghost small" type="button" id="wkNext"></button></div>
   <div id="wkBody"></div>
   <button class="btn wide ghost" type="button" id="wkPdf">⬇ تنزيل أو مشاركة PDF · Download or share as PDF</button>
-</section>
-
-<section class="view" id="v-summary" hidden>
-  <h3 class="h">ملخص الإدارة اليومي <span class="en">Daily management summary</span></h3>
-  <p class="muted">يصل كل صباح عن اليوم السابق، بالنسب والتوصيات · Arrives every morning about the day before, with percentages and recommendations.</p>
-  <div id="sList"></div>
+  <details class="more" id="wkMore"><summary>كل أرقام الأسبوع بالتفصيل · All the figures of the week</summary><div class="inmore"><label for="wkBr">الفرع · Branch</label><select id="wkBr" data-raw></select><button class="btn ghost" style="margin:12px 0" type="button" id="wkFPdf">تنزيل PDF · Download PDF</button><div id="wkFull"></div></div></details>
 </section>
 
 <section class="view" id="v-viewas" hidden>
@@ -1379,6 +1383,6 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <script src="vendor/firebase-firestore-compat.js"></script>
 <script src="vendor/firebase-messaging-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="app.js?v=34"></script>
+<script src="app.js?v=35"></script>
 </body>
 </html>

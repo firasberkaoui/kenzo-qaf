@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='34',box=document.getElementById('v-loading');
+  const V='35',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -773,31 +773,30 @@ $('langSeg').addEventListener('click',e=>{const b=e.target.closest('[data-lang]'
 const noteWriter=()=>noteDepts().length>0;
 const NAV=[
   {id:'home',ar:'الرئيسية',en:'Home',ok:()=>!isMgmt()&&sendDepts().length>0},
-  {id:'today',ar:'التقرير اليومي',en:'Daily report',ok:()=>readsNotes()||readsMoney()},
-  {id:'notes',ar:'الملاحظات والمشاكل',en:'Notes and problems',ok:readsNotes},
-  {id:'crew',ar:'ملاحظات الموظفين',en:'Staff notes',ok:()=>leadBranch().length>0,b:'crew'},
+  {id:'today',ttl:['التقرير اليومي','Daily report'],lab:()=>isMgmt()||readsMoney()?['التقرير اليومي والأسبوعي','Daily and weekly report']:['التقرير اليومي','Daily report'],ok:()=>readsNotes()||readsMoney()},
+  {id:'notes',ar:'الملاحظات والمشاكل',en:'Notes and problems',ok:readsNotes,b:'crew'},
+  {id:'crew',ar:'ملاحظات الموظفين',en:'Staff notes',ok:()=>leadBranch().length>0&&!leadBranch().every(d=>noteSee().includes(d)),b:'crew'},
   {id:'tasks',ar:'المهام',en:'Tasks',ok:()=>ACTIVE_ROLES.includes(role),b:'tk'},
   {id:'maint',ar:'طلبات الصيانة',en:'Maintenance requests',ok:()=>isMgmt()||isMaintP()||leadBranch().length>0,b:'mt'},
   {id:'devices',ar:'الأجهزة',en:'Devices',ok:()=>devPage()},
   {id:'search',hide:true,ar:'بحث',en:'Search',ok:()=>ACTIVE_ROLES.includes(role)},
-  {id:'star',ar:'المهم ★',en:'Important ★',ok:()=>readsNotes()||['accountant','procurement','hr'].includes(role)},
-  {id:'finance',ar:'المالية',en:'Finance',ok:()=>isAcc()||readsMoney(),b:'chk'},
+  /* every section has its own Important on top; this page only gathers them */
+  {id:'star',hide:true,ar:'المهم ★',en:'Important ★',ok:()=>readsNotes()||['accountant','procurement','hr'].includes(role)},
+  {id:'finance',ar:'المبيعات والتقفيل',en:'Sales and closings',ok:()=>isAcc()||readsMoney(),b:'chk'},
   {id:'labour',ar:'الرواتب والمشتريات %',en:'Salaries and purchases %',ok:()=>readsFin()},
-  {id:'buys',ar:'المشتريات والفواتير',en:'Purchases and bills',ok:()=>fullDepts('buys').length>0},
+  {id:'buys',ar:'المشتريات',en:'Purchases',ok:()=>fullDepts('buys').length>0,b:'chkb'},
   {id:'drinks',ar:'مشروبات ووجبات الموظفين',en:'Staff drinks and meals',ok:()=>drinkDepts().length>0},
   {id:'penalties',ar:'الجزاءات والقرارات',en:'Penalties and decisions',ok:()=>isMgmt()||isHR()},
   {id:'mine',ar:'ما أرسلته',en:'What I sent',ok:()=>!isMgmt()&&(noteDepts().length>0||buySendDepts().length>0||penSendDepts().length>0||depSendDepts().length>0)},
   {id:'messages',ar:'الرسائل',en:'Messages',ok:()=>ACTIVE_ROLES.includes(role),b:'unread'},
   {id:'analysis',ar:'التحليل',en:'Analysis',ok:()=>isMgmt()},
-  {id:'week',ar:'الملخص الأسبوعي',en:'Weekly summary',ok:()=>isMgmt()},
-  {id:'summary',ar:'ملخص الإدارة',en:'Daily summary',ok:()=>isMgmt()},
+  {id:'week',ar:'التقرير الأسبوعي',en:'Weekly report',ok:()=>isMgmt()},
   {id:'export',ar:'تنزيل التقارير',en:'Download reports',ok:()=>anyDown()},
   {id:'shares',ar:'سجل المشاركة والتنزيل',en:'Sharing record',ok:()=>isMgmt()},
   {id:'people',ar:'حسابات الموظفين',en:'Staff accounts',ok:()=>['ceo','opsmgr'].includes(role)},
   {id:'team',ar:'الفريق',en:'Team',ok:()=>role==='owner',b:'pend'},
   {id:'places',ar:'الفروع',en:'Branches',ok:()=>isMgmt()},
   {id:'viewas',ar:'مشاهدة كموظف',en:'View as an employee',ok:()=>role==='owner'},
-  {g:['إرسال','Send']},
   {id:'quick',ar:'ملاحظة سريعة',en:'Quick note',ok:noteWriter,b:'dr'},
   {id:'incident',ar:'ملاحظة أو مشكلة',en:'Log a note',ok:noteWriter},
   {id:'cash',ar:'التقرير اليومي للكاشير',en:'Cashier daily report',ok:()=>cashSendDepts().length>0},
@@ -821,17 +820,59 @@ function allowedView(v){
   if(v==='drill')return !!drill&&ACTIVE_ROLES.includes(role);
   return NAV.some(n=>n.id===v&&n.ok());
 }
+/* ---------- the menu: by subject ----------
+   Pages about one thing share one row. PLUS: the form that adds to a page is the + beside it.
+   FAMS: pages that belong together open with tabs on top, the open one marked. */
+const PLUS={notes:'incident',crew:'incident',maint:'incident',finance:'cash',buys:'buy',drinks:'drink',penalties:'pen',today:'report'};
+const FAMS=[{ids:['today','week'],lab:['التقرير اليومي والأسبوعي','Daily and weekly report'],tabs:[['يومي','Daily'],['أسبوعي','Weekly']]},
+  {ids:['incident','quick'],lab:['سجّل ملاحظة','Log a note'],tabs:[['ملاحظة كاملة','Full note'],['ملاحظة سريعة','Quick note']]},
+  {ids:['buy','stock'],lab:['تسجيل مشتريات','Log a purchase'],tabs:[['مشتريات','Purchase'],['إرجاع، هدر، انتهاء صلاحية','Return, waste, expiry']]},
+  {ids:['hand','dep'],lab:['الكاش والبنك','Cash and bank'],tabs:[['تسليم كاش','Hand over cash'],['استلام وإيداع','Receive and deposit']]},
+  {ids:['review','accrep'],lab:['مراجعة المحاسب','Accountant review'],tabs:[['المراجعة النهائية','Final review'],['تقرير المحاسب','Accountant report']]}];
+const I_={home:'<path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/>',tasks:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.300l2.700 2.700L16 9.500"/>',messages:'<rect x="3.500" y="5.500" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>',mine:'<path d="M4 12l16-7-6 16-3-6z"/>',
+  notes:'<path d="M6 3.500h9l3.500 3.500v13.500H6z"/><path d="M9 10h6M9 13.500h6M9 17h3"/>',maint:'<path d="M20 7.500a5 5 0 0 1-6.600 5.300L7.200 19a2.100 2.100 0 0 1-3-3l6.200-6.200A5 5 0 0 1 16.500 4L13.700 6.800l.6 2.900 2.900.6z"/>',
+  money:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.800"/><path d="M6 9.500v5M18 9.500v5"/>',buy:'<path d="M3 4.500h2.500l2.300 10.500h9.700L20 8H6.500"/><circle cx="9.500" cy="19" r="1.300"/><circle cx="16.500" cy="19" r="1.300"/>',
+  staff:'<circle cx="9" cy="8" r="3.300"/><path d="M3 20c0-3.600 2.600-6 6-6s6 2.400 6 6M15.500 5a3.300 3.300 0 0 1 0 6M17.500 14.500c2.200.7 3.500 2.700 3.500 5.500"/>',rep:'<path d="M4 20V4M4 20h16"/><path d="M8.500 16.500v-4M12.500 16.500v-8M16.500 16.500v-6"/>',
+  set:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'};
+const MENU_G=[['','','',['home','tasks','messages','mine']],['notes','الملاحظات','Notes',['notes','crew','incident','quick']],['maint','الصيانة','Maintenance',['maint','devices']],
+  ['money','المالية','Money',['finance','cash','hand','dep','review','accrep','labour']],['buy','المشتريات','Purchases',['buys','buy','stock']],
+  ['staff','الموظفون','Staff',['drinks','drink','penalties','pen','team','people']],['rep','التقارير','Reports',['today','week','report','analysis','export']],['set','الإعدادات','Settings',['places','shares','viewas']]];
+const famOf=id=>FAMS.find(f=>f.ids.includes(id)),famOn=f=>f?f.ids.filter(allowedView):[];
+/* the rows of one group for this person: {id, ids (all the pages it stands for), plus, lab} */
+function menuRows(ids){
+  const on=ids.filter(id=>NAV.some(n=>n.id===id&&!n.hide&&n.ok())),out=[],used=new Set();
+  on.forEach(id=>{if(used.has(id))return;
+    const f=famOn(famOf(id)),pl=PLUS[id],n=NAV.find(x=>x.id===id),r={id,ids:[id,...f.filter(x=>x!==id)],plus:pl&&allowedView(pl)?pl:'',lab:f.length>1&&famOf(id).lab||navLab(n)};
+    /* a repair request is a note too, but the notes row stands for the note form */
+    if(r.plus&&id!=='maint')famOn(famOf(pl)).concat(pl).forEach(x=>{if(!r.ids.includes(x))r.ids.push(x)});
+    r.ids.forEach(x=>used.add(x));out.push(r)});
+  return out;
+}
+let navOpen='',navFor='';
 function buildNav(v){
-  const items=NAV.filter(n=>n.g||(!n.hide&&n.ok())),out=[];
-  items.forEach((n,i)=>{if(!n.g||items.slice(i+1).some(x=>!x.g))out.push(n)});
-  $('nav').innerHTML=out.map(n=>{if(n.g)return `<div class="ng">${n.g[0]} · ${n.g[1]}</div>`;const l=navLab(n);
-    return `<a class="ni" href="#${n.id}"${n.id===v?' aria-current="page"':''}><span class="nl">${esc(l[0])} · ${esc(l[1])}</span><span class="navn">${NEW_IN[n.id]?`<b class="badge new" data-nw="${n.id}" hidden></b>`:''}${n.b?`<b class="badge" data-b="${n.b}" hidden></b>`:''}</span></a>`}).join('');
-  const cur=NAV.find(n=>n.id===v),cl=cur&&navLab(cur);
+  const G=MENU_G.map(([k,ar,en,ids])=>({k,ar,en,rows:menuRows(ids)})).filter(g=>g.rows.length),total=G.reduce((t,g)=>t+g.rows.length,0),fold=total>12;
+  const at=G.find(g=>g.rows.some(r=>r.ids.includes(v)));if(navFor!==v+role){navFor=v+role;navOpen=at?at.k:''}
+  const bi2=l=>`<span class="ar">${esc(l[0])}</span><span class="en">${esc(l[1])}</span>`,ic=k=>I_[k]?`<svg class="nic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I_[k]}</svg>`:'<i class="nic"></i>';
+  const B=ids=>{const bs=uniq(ids.map(id=>(NAV.find(n=>n.id===id)||{}).b).filter(b=>b&&b!=='dr'));return ids.filter(id=>NEW_IN[id]).map(id=>`<b class="badge new" data-nw="${id}" hidden></b>`).join('')+bs.map(b=>`<b class="badge" data-b="${b}" hidden></b>`).join('')};
+  const row=(r,k)=>{const add=r.plus?NAV.find(n=>n.id===r.plus):null,al=add&&(r.id==='maint'?['طلب صيانة','Maintenance request']:navLab(add));
+    return `<div class="nr"><a class="ni" href="#${r.id}"${r.ids.includes(v)?' aria-current="page"':''}>${k?ic(k):''}<span class="nl">${bi2(r.lab)}</span><span class="navn">${B(r.ids)}</span></a>${add?`<a class="npl" href="#${r.plus}"${r.id==='maint'?' data-newmt':''} aria-label="${esc(L('أضف: ','Add: ')+L(al[0],al[1]))}">+${r.ids.includes('quick')?'<b class="badge" data-b="dr" hidden></b>':''}</a>`:''}</div>`};
+  $('nav').innerHTML=G.map(g=>{
+    if(!g.k)return g.rows.map(r=>row(r,r.id)).join('')+'<hr class="nhr">';
+    if(g.rows.length===1)return row(g.rows[0],g.k);
+    if(!fold)return `<div class="ng">${bi2([g.ar,g.en])}</div>`+g.rows.map(r=>row(r)).join('');
+    const o=navOpen===g.k,all=g.rows.flatMap(r=>r.ids);
+    return `<button type="button" class="ni ngb${at===g?' here':''}" data-ng="${g.k}" aria-expanded="${o}" aria-controls="ng_${g.k}">${ic(g.k)}<span class="nl">${bi2([g.ar,g.en])}</span><span class="navn">${o?'':B(all)}<i class="nar" aria-hidden="true"></i></span></button><div class="ngp" id="ng_${g.k}"${o?'':' hidden'}>${g.rows.map(r=>row(r)).join('')}</div>`}).join('');
+  const cur=NAV.find(n=>n.id===v),cl=cur&&(cur.ttl||navLab(cur));
   $('pageTitle').textContent=cl?cl[0]+' · '+cl[1]:v==='item'||v==='drill'?'التفاصيل · Details':v==='device'?'بطاقة الجهاز · Device card':'';
-  document.body.classList.toggle('nonav',!out.some(n=>n.id));
-  if(!out.some(n=>n.id))setMenu(false);
+  /* the tabs of pages that belong together */
+  {const f=famOf(v),on=famOn(f);$('famTabs').hidden=on.length<2;if(on.length>1)$('famTabs').innerHTML=on.map(id=>{const t=f.tabs[f.ids.indexOf(id)],b=(NAV.find(n=>n.id===id)||{}).b;return `<a class="ntab" href="#${id}"${id===v?' aria-current="page"':''}>${bi2(t)}${b?`<b data-b="${b}" hidden></b>`:''}</a>`}).join('')}
+  document.body.classList.toggle('nonav',!total);
+  if(!total)setMenu(false);
   drawWho();updateBadges();
 }
+$('nav').addEventListener('click',e=>{const b=e.target.closest('[data-ng]');if(!b)return;navOpen=navOpen===b.dataset.ng?'':b.dataset.ng;buildNav(current);const n=document.querySelector(`#nav [data-ng="${b.dataset.ng}"]`);if(n){n.focus({preventScroll:true});n.scrollIntoView({block:'nearest'})}});
+/* old links and alerts still open the right page */
+const goneTo=v=>{if(v==='summary'&&isMgmt()){tMode='day';tBranch='';sumOpen=true;tPick=(sums[0]&&(sums[0].date||sums[0].id))||addDays(bizDate(),-1);return 'today'}if(v==='crew'&&!allowedView('crew')&&allowedView('notes'))return 'notes';return v};
 function drawWho(){
   const r=ROLE_L[role],show=fbUser&&r&&!['pending','off'].includes(role);
   const where=(needBr(role)||optBr(role))&&role!=='whead'&&myBranches().length?' — '+myBranches().map(brL).join(L('، ',', ')):LEGACY_ROLES.includes(role)&&myDept()?' — '+deptL(myDept()):'';
@@ -842,7 +883,8 @@ function updateBadges(){
   const c={crew:leadBranch().length&&!viewAs?crewNotes().filter(x=>x.status!=='done'&&!(x.seen||{})[fbUser.uid]).length:0,unread:unreadCount()+sharedNew(),dr:DRAFTS.length,tk:myTasks().length,mt:isMaintP()?rows('notes').filter(x=>isMt(x)&&['new','doing','parts'].includes(stageOf(x))).length:0,
     pend:role==='owner'?Object.values(users).filter(u=>u.role==='pending').length:0,
     hand:depSendDepts().length?rows('hand').filter(x=>x.st==='sent'&&forMe(x)).length:0,rev:isAcc()?reviewDays().length:0,
-    chk:isAcc()?[...live('money'),...live('buys'),...live('stock'),...live('deps')].filter(x=>!x.void&&!x.chk).length:0};
+    chk:isAcc()?[...live('money').filter(x=>x.t!=='buy'),...live('deps')].filter(x=>!x.void&&!x.chk).length:0,
+    chkb:isAcc()?[...live('money').filter(x=>x.t==='buy'),...live('buys'),...live('stock')].filter(x=>!x.void&&!x.chk).length:0};
   drawUrgBar();drawCashBar();
   for(const [i,c] of [['fClosePdf','money'],['fCsv','money'],['bPdf','buys'],['bCsv','buys'],['dCsv','drinks'],['pCsv','staff'],['tPdf','notes'],['tPrint','notes']])$(i).classList.toggle('nodl',!!viewAs||!canDown(c));
   document.querySelectorAll('[data-b]').forEach(b=>{const n=c[b.dataset.b]||0;b.hidden=!n;b.textContent=n});
@@ -851,7 +893,7 @@ function updateBadges(){
 }
 /* new urgent notes nobody here has opened yet: a bar on every page, for whoever receives them */
 function drawUrgBar(){
-  const pg=isMgmt()?'notes':leadBranch().length?'crew':'',el=$('urgBar');
+  const pg=isMgmt()?'notes':!leadBranch().length?'':allowedView('crew')?'crew':'notes',el=$('urgBar');
   const n=!pg||viewAs||!fbUser||current===pg||current==='item'?0:(pg==='notes'?allItems():crewNotes()).filter(x=>x.t==='inc'&&urgOpen(x)&&x.uid!==fbUser.uid&&!(x.seen||{})[fbUser.uid]&&x.at>Date.now()-2*864e5).length;
   el.hidden=!n;if(n){el.href='#'+pg;el.textContent=L(`🚨 ملاحظات عاجلة لم تفتحها: ${n}`,n===1?'🚨 1 urgent note you have not opened':`🚨 ${n} urgent notes you have not opened`)}
 }
@@ -866,8 +908,8 @@ const NEW_IN={
   notes:()=>allItems().filter(x=>x.t==='inc'||x.t==='quick'),
   maint:()=>isMaintP()?[]:rows('notes').filter(isMt),
   today:()=>allItems().filter(x=>x.t==='rep'),
-  finance:()=>isAcc()?[]:[...rows('money').filter(x=>x.t==='cash'),...rows('deps'),...rows('stock'),...rows('fin')],
-  buys:()=>rows('buys'),
+  finance:()=>isAcc()?[]:[...rows('money').filter(x=>x.t==='cash'),...rows('deps'),...rows('fin')],
+  buys:()=>isAcc()?[]:[...rows('buys'),...rows('stock')],
   penalties:()=>rows('staff')
 };
 let NV=null,nvUid='';
@@ -2161,12 +2203,15 @@ function branchCards(bs,d){
       ${!seesSales(b)?'':R(L('المشتريات','Purchases'),esc(x.buys.length?`${x.buys.length} · ${sar(sum(x.buys,v=>v.amount))}`:'—'))}
     </button>`}).join('')}</div>`;
 }
-let tMode='day';
+let tMode='day',sumOpen=false;
+/* the morning summary of that day: what it adds is the advice, the figures are on the cards already */
+const daySum=d=>{const s=isMgmt()&&sums.find(x=>(x.date||x.id)===d);return s?`<details class="more" id="dSum"${sumOpen?' open':''}><summary>${esc(L('ملخص الإدارة والتوصيات','Management summary and advice'))}</summary><div class="rep1">${sumBody(s)}</div></details>`:''};
 /* the day someone picked; empty: today, or yesterday until the first report of today arrives */
 let tPick='';
 const anyReport=(bs,d)=>{const inB=x=>x.date===d&&bs.includes(deptOf(x.dept).b);return allCash().some(c=>!c.void&&inB(c))||allItems().some(x=>x.t==='rep'&&inB(x))||(bs.length===1&&isStock(bs[0])&&(allBuys().some(x=>!x.void&&inB(x))||allStock().some(x=>!x.void&&inB(x))))};
 function renderToday(){
-  $('v-today').classList.toggle('nomoney',!readsMoney());if(!readsMoney())tMode='day';
+  /* management has the weekly report in the tab beside this one */
+  $('v-today').classList.toggle('nomoney',!readsMoney()||isMgmt());if(!readsMoney()||isMgmt())tMode='day';
   const bs=branchScope();if(bs.length===1)tBranch=bs[0];if(tBranch&&!bs.includes(tBranch))tBranch='';
   const now=bizDate(),scope=tBranch?[tBranch]:bs;let d=tPick||now;
   const old=tMode==='day'&&!tPick&&ready('notes')&&ready('money')&&ready('buys')&&ready('stock')&&!anyReport(scope,now);
@@ -2186,7 +2231,7 @@ function renderToday(){
   $('tPrint').hidden=!tBranch;
   if(tBranch){$('tBody').innerHTML=branchReport(tBranch,d);return}
   const urgent=allItems().filter(i=>i.t==='inc'&&i.status!=='done'&&isUrgent(i)).sort(sortInc);
-  keepTyping('tBody',branchCards(bs,d)+(urgent.length?`<h3 class="h">عاجلة ومفتوحة <span class="en">Urgent and open</span></h3>`+urgent.map(i=>incCard(i,'mgmt')).join(''):''));
+  keepTyping('tBody',branchCards(bs,d)+daySum(d)+(urgent.length?`<h3 class="h">عاجلة ومفتوحة <span class="en">Urgent and open</span></h3>`+urgent.map(i=>itemRow(i)).join(''):''));
 }
 document.addEventListener('click',e=>{const c=e.target.closest('#v-today [data-br]');if(!c)return;tBranch=c.dataset.br;renderToday();scrollTo({top:0})});
 $('tDate').addEventListener('change',()=>{tPick=$('tDate').value;renderToday();hydratePhotos()});
@@ -2216,7 +2261,7 @@ setRange('fFrom','fTo',7);setRange('pFrom','pTo',30);setRange('bFrom','bTo',7);s
 chipRange('fChips','fFrom','fTo',()=>renderFinance());chipRange('pChips','pFrom','pTo',()=>renderPenalties());chipRange('bChips','bFrom','bTo',()=>renderBuys());chipRange('dChips','dFrom','dTo',()=>renderDrinks());
 let fBranch='';
 /* every branch whose closings or bills this person reads (the main kitchen and the warehouse have bills only) */
-const finBranches=()=>isMgmt()||isAcc()?BRANCHES.map(b=>b.id):uniq(moneySee().map(d=>deptOf(d).b));
+const finBranches=()=>(isMgmt()||isAcc()?BRANCHES.map(b=>b.id):uniq(moneySee().map(d=>deptOf(d).b))).filter(b=>!isStock(b));
 ['fType'].forEach(i=>$(i).addEventListener('change',()=>renderFinance()));
 document.addEventListener('click',e=>{const c=e.target.closest('#fBranches [data-fb]');if(!c)return;fBranch=c.dataset.fb;renderFinance()});
 function renderFinance(){
@@ -2225,30 +2270,26 @@ function renderFinance(){
   $('fWin').hidden=!olderBusy();$('fLim').hidden=isMgmt()||isAcc();
   $('fBranches').innerHTML=bs.length>1?[['','كل الفروع','All branches'],...bs.map(b=>{const x=BRANCHES.find(v=>v.id===b);return [b,x.ar,x.en]})].map(c=>`<button type="button" class="chip" data-fb="${c[0]}" aria-pressed="${c[0]===fBranch}">${esc(c[1])} · ${esc(c[2])}</button>`).join(''):'';
   const inB=x=>x.date>=from&&x.date<=to&&(fBranch?deptOf(x.dept).b===fBranch:bs.includes(deptOf(x.dept).b));
-  const cash=allCash().filter(x=>inB(x)&&!x.void),buys=allBuys().filter(x=>inB(x)&&!x.void);
-  const S=k=>sum(cash,c=>c[k]),sales=sum(cash,cashSales),short=sum(cash,shortOf),over=sum(cash,overOf),osales=sum(cash.filter(c=>num(c.orders)),cashSales),purch=sum(buys,b=>b.amount),ord=sum(cash,c=>c.orders);
-  const stk=isStock(fBranch),deps=allDeps().filter(x=>inB(x)&&!x.void),stock=allStock().filter(x=>inB(x)&&!x.void),open=[...cash,...buys,...deps,...stock].filter(x=>!x.chk).length;
-  $('fFigs').innerHTML=stk?stockFigs(fBranch,from,to):fig(String(open),'بانتظار المراجعة · Waiting to be checked','',open?'warn':'good','pend')
+  const cash=allCash().filter(x=>inB(x)&&!x.void);
+  const S=k=>sum(cash,c=>c[k]),sales=sum(cash,cashSales),short=sum(cash,shortOf),over=sum(cash,overOf),osales=sum(cash.filter(c=>num(c.orders)),cashSales),ord=sum(cash,c=>c.orders);
+  const deps=allDeps().filter(x=>inB(x)&&!x.void),open=[...cash,...deps].filter(x=>!x.chk).length;
+  $('fFigs').innerHTML=fig(String(open),'بانتظار المراجعة · Waiting to be checked','',open?'warn':'good','pend')
     +fig(sar(sales),'المبيعات في فودكس · Sales in Foodics',`التقفيلات: ${cash.length} · ${cash.length} closings`,'','sales')
     +fig(sar(S('total')),'المبيعات الفعلية · Actual sales',`كاش ${sar(S('cash'))}، شبكة ${sar(S('card'))}، تطبيقات ${sar(S('apps'))} · Cash ${sar(S('cash'))}, card ${sar(S('card'))}, apps ${sar(S('apps'))}`,'','sales')
     +fig(sar(short),'عجز الكاش · Cash short',short?`مرات: ${cash.filter(c=>shortOf(c)<0).length} · Times: ${cash.filter(c=>shortOf(c)<0).length}`:'',short?'bad':'good','shortall')+fig(sar(over),'زيادة الكاش · Extra cash',over?`مرات: ${cash.filter(c=>overOf(c)>0).length} · Times: ${cash.filter(c=>overOf(c)>0).length}`:'',over?'warn':'good','overall')
     +fig(String(ord),'الطلبات · Orders',ord?`متوسط الفاتورة ${sar(osales/ord)} · Average check ${sar(osales/ord)}`:'','','sales')
-    +fig(sar(purch),'المشتريات · Purchases',`فواتير: ${buys.length} · ${buys.length} bills`,'','purch')
     +(readDepts('deps').length?fig(sar(sum(deps,x=>x.amount)),'المودع في البنك · Deposited in the bank',`كاش التقفيلات ${sar(S('cash'))} · Cash in closings ${sar(S('cash'))}`,deps.some(x=>num(x.diff))?'warn':'','deps'):'')
-    +(readsFin()?(h=>fig(sar(sum(h,x=>x.recv==null?x.gave:x.recv)),'كاش لم يُودع بعد · Cash not deposited yet',h.length?`تسليمات: ${h.length}${h.some(handDiff)?'، فيها فرق':''} · ${h.length===1?'1 handover':h.length+' handovers'}${h.some(handDiff)?', with a difference':''}`:'',h.some(handDiff)?'bad':h.length?'warn':'good','hand'))(allHand().filter(x=>inB(x)&&x.st!=='dep')):'')
-    +(stock.length?fig(String(stock.length),'إرجاع وهدر وانتهاء صلاحية · Returns, waste, expiry','','','stk'):'');
-  $('fShortBox').hidden=stk;
+    +(readsFin()?(h=>fig(sar(sum(h,x=>x.recv==null?x.gave:x.recv)),'كاش لم يُودع بعد · Cash not deposited yet',h.length?`تسليمات: ${h.length}${h.some(handDiff)?'، فيها فرق':''} · ${h.length===1?'1 handover':h.length+' handovers'}${h.some(handDiff)?', with a difference':''}`:'',h.some(handDiff)?'bad':h.length?'warn':'good','hand'))(allHand().filter(x=>inB(x)&&x.st!=='dep')):'');
   /* all branches: one row per branch; one branch: one row per day */
   const keyOf=x=>fBranch?x.date:deptOf(x.dept).b,R=new Map();
-  const row=k=>{let r=R.get(k);if(!r){r={k,n:0,cash:0,card:0,apps:0,total:0,foodics:0,short:0,over:0,orders:0,buy:0,nb:0};R.set(k,r)}return r};
+  const row=k=>{let r=R.get(k);if(!r){r={k,n:0,cash:0,card:0,apps:0,total:0,foodics:0,short:0,over:0,orders:0};R.set(k,r)}return r};
   cash.forEach(c=>{const r=row(keyOf(c));r.n++;r.cash+=num(c.cash)||0;r.card+=num(c.card)||0;r.apps+=num(c.apps)||0;r.total+=num(c.total)||0;r.foodics+=cashSales(c)||0;r.short+=shortOf(c);r.over+=overOf(c);r.orders+=num(c.orders)||0});
-  buys.forEach(b=>{const r=row(keyOf(b));r.buy+=num(b.amount)||0;r.nb++});
   const list=[...R.values()].sort((a,b)=>fBranch?(a.k<b.k?1:-1):bs.indexOf(a.k)-bs.indexOf(b.k));
-  const T=list.reduce((t,r)=>{['n','cash','card','apps','total','foodics','short','over','orders','buy','nb'].forEach(k=>t[k]+=r[k]);return t},{n:0,cash:0,card:0,apps:0,total:0,foodics:0,short:0,over:0,orders:0,buy:0,nb:0});
-  const cell=(r,k)=>k==='buy'?(r.nb?sar(r.buy):'—'):r.n?sar(r[k]):'—';
-  const nums=r=>`<td class="n w">${r.n||'—'}</td><td class="n w">${cell(r,'cash')}</td><td class="n w">${cell(r,'card')}</td><td class="n w">${cell(r,'apps')}</td><td class="n w">${cell(r,'total')}</td><td class="n">${cell(r,'foodics')}</td><td class="n ${r.short?'neg':''}">${r.n?esc(r.short?sgn(r2(r.short)):'0'):'—'}</td><td class="n">${r.n?esc(r.over?sgn(r2(r.over)):'0'):'—'}</td><td class="n w">${r.n?r.orders:'—'}</td><td class="n">${cell(r,'buy')}</td>`;
-  $('fTableH').textContent=fBranch?L('حسب اليوم','By day'):L('حسب الفرع','By branch');$('fTable').closest('details').hidden=stk;
-  $('fTable').innerHTML=list.length?`<table class="tbl"><thead><tr><th>${fBranch?'التاريخ · Date':'الفرع · Branch'}</th><th class="w">ورديات · Shifts</th><th class="w">كاش · Cash</th><th class="w">شبكة · Card</th><th class="w">تطبيقات · Apps</th><th class="w">الفعلي · Actual</th><th>فودكس · Foodics</th><th>عجز · Short</th><th>زيادة · Extra</th><th class="w">الطلبات · Orders</th><th>مشتريات · Purchases</th></tr></thead>
+  const T=list.reduce((t,r)=>{['n','cash','card','apps','total','foodics','short','over','orders'].forEach(k=>t[k]+=r[k]);return t},{n:0,cash:0,card:0,apps:0,total:0,foodics:0,short:0,over:0,orders:0});
+  const cell=(r,k)=>r.n?sar(r[k]):'—';
+  const nums=r=>`<td class="n w">${r.n||'—'}</td><td class="n w">${cell(r,'cash')}</td><td class="n w">${cell(r,'card')}</td><td class="n w">${cell(r,'apps')}</td><td class="n w">${cell(r,'total')}</td><td class="n">${cell(r,'foodics')}</td><td class="n ${r.short?'neg':''}">${r.n?esc(r.short?sgn(r2(r.short)):'0'):'—'}</td><td class="n">${r.n?esc(r.over?sgn(r2(r.over)):'0'):'—'}</td><td class="n w">${r.n?r.orders:'—'}</td>`;
+  $('fTableH').textContent=fBranch?L('حسب اليوم','By day'):L('حسب الفرع','By branch');
+  $('fTable').innerHTML=list.length?`<table class="tbl"><thead><tr><th>${fBranch?'التاريخ · Date':'الفرع · Branch'}</th><th class="w">ورديات · Shifts</th><th class="w">كاش · Cash</th><th class="w">شبكة · Card</th><th class="w">تطبيقات · Apps</th><th class="w">الفعلي · Actual</th><th>فودكس · Foodics</th><th>عجز · Short</th><th>زيادة · Extra</th><th class="w">الطلبات · Orders</th></tr></thead>
     <tbody>${list.map(r=>`<tr><td>${fBranch?`<span class="w">${esc(r.k)}</span><span class="p">${esc(r.k.slice(5))}</span>`:`<button type="button" class="linkbtn" data-fb="${esc(r.k)}">${esc(brL(r.k))}</button>`}</td>${nums(r)}</tr>`).join('')}</tbody>
     <tfoot><tr><td>${esc(L('المجموع','Total'))}</td>${nums(T)}</tr></tfoot></table>`:'<p class="muted">لا توجد بيانات في هذه الفترة · No data in this period</p>';
   $('fNewRep').hidden=!(isAcc()||role==='owner');
@@ -2259,12 +2300,11 @@ function renderFinance(){
   const reps=readsFin()?rows('fin').filter(f=>f.date>=from&&f.date<=to&&(!fBranch||f.branch===fBranch)):[];
   $('fRep').innerHTML=readsFin()?waiting(ready('fin'),reps.map(finCard).join(''),'لا توجد تقارير في هذه الفترة · No reports in this period'):'';
   $('fRepH').hidden=!readsFin();
-  const pick=toCheck().filter(inB).filter(x=>!ty||(ty==='stock'?['ret','waste','exp'].includes(x.t):x.t===ty));
-  keepTyping('fList',checkLists(pick,!ready('money')||!ready('buys')));
+  keepTyping('fList',checkLists([...allCash(),...allDeps()].filter(inB).filter(x=>!ty||x.t===ty),!ready('money')));
 }
 $('fCsv').onclick=()=>{
   const from=$('fFrom').value,to=$('fTo').value,bs=finBranches(),inB=x=>x.date>=from&&x.date<=to&&(fBranch?deptOf(x.dept).b===fBranch:bs.includes(deptOf(x.dept).b));
-  const list=toCheck().filter(inB).sort((a,b)=>a.at-b.at);
+  const list=[...allCash(),...allDeps()].filter(inB).sort((a,b)=>a.at-b.at);
   csvDownload(`kenzo-qaf-finance-${fBranch||'all'}-${from}-to-${to}.csv`,['Date','Time','Branch','Department','Type','By','Cashier','Shift','Cash (A)','Mada','Visa','Mastercard','Card (B)','Kenzo App','HungerStation','Jahez','ToYou','Keeta','The Chefz','Apps (C)','Actual (A+B+C)','Foodics','Difference','Reason','Orders','Bought for','Items','Shop','Amount (SAR)','Paid with','Notes','Manager notes','Checked','Checked by','Cancelled'],
     list.map(x=>[x.date,fmtTime(x.at),BRANCHES.find(b=>b.id===deptOf(x.dept).b)?.en,dname(x.dept),x.t==='cash'?'Cashier report':x.t==='buy'?'Purchase':{dep:'Bank deposit',ret:'Return',waste:'Waste',exp:'Expired'}[x.t],x.byName,x.cashier,x.shift?lab(SHIFTS,x.shift):'',x.cash,x.mada,x.visa,x.mc,x.card,x.kapp,x.hunger,x.jahez,x.toyou,x.keeta,x.chefz,x.apps,x.total,x.foodics,x.diff,x.note,x.orders,
       x.for?lab(BUY_FOR,x.for):'',x.what||x.item||x.bank,x.shop||x.from,x.amount,x.paid?lab(PAID,x.paid):'',x.t==='cash'?[x.opnotes,x.notes].filter(Boolean).join(' | '):x.note,x.t==='cash'?mgrNotes(x).map(m=>`${m.byName||''}: ${m.text||''}`).join(' | '):'',x.chk?'Yes':'',x.chkBy,x.void?'Yes':'']));
@@ -2435,8 +2475,19 @@ $('flab').addEventListener('submit',async e=>{
 ['bBranch','bDeptF','bForF'].forEach(i=>$(i).addEventListener('change',()=>renderBuys()));
 const buyFilter=()=>{const from=$('bFrom').value,to=$('bTo').value,br=$('bBranch').value,dp=$('bDeptF').value,fo=$('bForF').value;
   return x=>x.date>=from&&x.date<=to&&(!br||deptOf(x.dept).b===br)&&(!dp||x.dept===dp)&&(!fo||x.for===fo)};
+/* purchases in one page: the bills, and what went back, was wasted or expired */
+let bTab='bills';
+const stkFilter=()=>{const from=$('bFrom').value,to=$('bTo').value,br=$('bBranch').value,dp=$('bDeptF').value;return x=>x.date>=from&&x.date<=to&&(!br||deptOf(x.dept).b===br)&&(!dp||x.dept===dp)};
+$('bTabs').addEventListener('click',e=>{const b=e.target.closest('[data-bt]');if(b){bTab=b.dataset.bt;renderBuys();hydratePhotos();hydrateFiles()}});
 function renderBuys(){
   needFrom($('bFrom').value);
+  const two=readDepts('stock').length>0;if(!two)bTab='bills';const S=bTab==='stock';
+  $('bTabs').hidden=!two;if(two)$('bTabs').innerHTML=[['bills',L('الفواتير','Bills'),allBuys().filter(buyFilter()).filter(x=>!x.void).length],['stock',L('إرجاع، هدر، انتهاء صلاحية','Return, waste, expiry'),allStock().filter(stkFilter()).filter(x=>!x.void).length]].map(t=>`<button type="button" class="ntab" data-bt="${t[0]}" aria-pressed="${t[0]===bTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
+  $('bNew').hidden=!allowedView(S?'stock':'buy');$('bNew').href=S?'#stock':'#buy';$('bNew').textContent='+ '+(S?L('سجّل إرجاعاً أو هدراً','Log a return or waste'):L('سجّل فاتورة','Log a bill'));
+  $('bForF').closest('div').hidden=S;$('bDays').hidden=S;$('bPdf').hidden=S;$('bKit').hidden=!S;
+  if(S){const l=allStock().filter(stkFilter()),v=l.filter(x=>!x.void),o=v.filter(x=>!x.chk).length,F=(t,lab,tone,k)=>{const y=v.filter(x=>x.t===t);return fig(sar(sum(y,x=>x.amount)),lab,`العدد: ${y.length} · Count: ${y.length}`,y.length?tone:'',k)};
+    $('bFigs').innerHTML=fig(String(o),'بانتظار المراجعة · Waiting to be checked','',o?'warn':'good','pend')+F('ret','إرجاع للمورد (ريال) · Returned to suppliers (SAR)','','ret')+F('waste','الهدر (ريال) · Waste (SAR)','warn','sw')+F('exp','انتهاء صلاحية (ريال) · Expired (SAR)','bad','sx');
+    keepTyping('bList',checkLists(l,!ready('stock')));return}
   const list=allBuys().filter(buyFilter()),live=list.filter(x=>!x.void);
   const own=live.filter(x=>x.paid==='own'),open=live.filter(x=>!x.chk).length;
   $('bFigs').innerHTML=fig(String(open),'بانتظار المراجعة · Waiting to be checked','',open?'warn':'good','pend')
@@ -2449,6 +2500,9 @@ function renderBuys(){
   keepTyping('bList',checkLists(list,!ready('buys')));
 }
 $('bCsv').onclick=()=>{
+  if(bTab==='stock'){const l=allStock().filter(stkFilter()).sort((a,b)=>a.at-b.at);
+    csvDownload(`kenzo-qaf-returns-waste-${$('bFrom').value}-to-${$('bTo').value}.csv`,['Date','Time','Branch','Department','Type','By','Item','Quantity','Supplier','Purchase bill','Return bill','Value (SAR)','Reason','Checked','Checked by','Cancelled'],
+      l.map(x=>[x.date,fmtTime(x.at),(BRANCHES.find(b=>b.id===deptOf(x.dept).b)||{}).en,dname(x.dept),{ret:'Return',waste:'Waste',exp:'Expired'}[x.t],x.byName,x.item,x.qty,x.shop,x.buyNo,x.retNo,x.amount,x.note,x.chk?'Yes':'',x.chkBy,x.void?'Yes':'']));return}
   const list=allBuys().filter(buyFilter()).sort((a,b)=>a.at-b.at);
   csvDownload(`kenzo-qaf-purchases-${$('bFrom').value}-to-${$('bTo').value}.csv`,['Date','Time','Branch','Department','By','Bought for','Items','Shop','Amount (SAR)','Paid with','Note','Checked','Checked by','Cancelled'],
     list.map(x=>[x.date,fmtTime(x.at),BRANCHES.find(b=>b.id===deptOf(x.dept).b)?.en,dname(x.dept),x.byName,lab(BUY_FOR,x.for),(x.items||[]).length?x.items.map(i=>`${i.n}${i.q?' x'+i.q:''}${i.a!=null?' '+i.a:''}`).join(' | '):x.what,x.shop,x.amount,lab(PAID,x.paid),x.note,x.chk?'Yes':'',x.chkBy,x.void?'Yes':'']));
@@ -2789,12 +2843,16 @@ function weekSumHTML(from,to,pdf){
     <li>${esc(L('سلامة الغذاء لا تدخل في التقييم حتى يوجد فحص يومي لها.','Food safety is not in the score until there is a daily check.'))}</li></ul></details>`;
   return h;
 }
+const wkFull=pdf=>{const [f,t]=wkRange(wkBack);return weekHTML($('wkBr').value,f,t,!!pdf)};
+function drawWkFull(){if(!$('wkMore').open||$('wkMore').hidden)return;const o=[['',L('كل الفروع','All branches')],...branchScope().map(b=>[b,brL(b)])].map(b=>`<option value="${esc(b[0])}">${esc(b[1])}</option>`).join(''),s=$('wkBr');if(s.dataset.h!==o){const v=s.value;s.innerHTML=o;s.dataset.h=o;s.value=v;if(s.selectedIndex<0)s.value=''}$('wkFull').innerHTML=`<div class="dr">${wkFull()}</div>`}
+$('wkMore').addEventListener('toggle',drawWkFull);$('wkBr').addEventListener('change',drawWkFull);
+$('wkFPdf').onclick=()=>{const [f,t]=wkRange(wkBack);makePDF(wkFull(1),pdfName('weekly',$('wkBr').value||'all',f,t),$('wkFPdf'))};
 function renderWeek(){
   const [from,to]=wkRange(wkBack);needFrom(addDays(from,-7));
   $('wkPrev').textContent=L('‹ السابق','‹ Earlier');$('wkNext').textContent=L('التالي ›','Later ›');$('wkNext').disabled=!wkBack;$('wkPrev').disabled=wkBack>=12;
   $('wkLab').innerHTML=`<span dir="ltr">${esc(from)} → ${esc(to)}</span>`;
-  const busy=!ready('notes')||!ready('money')||olderBusy();$('wkPdf').hidden=busy;
-  const box=$('wkBody');box.dataset.raw='';keepTyping('wkBody',busy?`<div class="empty">… ${esc(L('جاري التحميل','Loading'))}</div>`:weekSumHTML(from,to));
+  const busy=!ready('notes')||!ready('money')||olderBusy();$('wkPdf').hidden=busy;$('wkMore').hidden=busy;
+  const box=$('wkBody');box.dataset.raw='';keepTyping('wkBody',busy?`<div class="empty">… ${esc(L('جاري التحميل','Loading'))}</div>`:weekSumHTML(from,to));drawWkFull();
 }
 $('wkPrev').onclick=()=>{wkBack++;renderWeek()};
 $('wkNext').onclick=()=>{if(wkBack)wkBack--;renderWeek()};
@@ -3332,8 +3390,8 @@ const STAR_IN={
   crew:crewNotes,
   maint:()=>rows('notes').filter(isMt),
   today:()=>[...allItems().filter(x=>x.t==='rep'),...rows('money').filter(x=>x.t==='cash')],
-  finance:()=>['money','buys','stock','deps'].flatMap(c=>rows(c)),
-  buys:()=>rows('buys'),
+  finance:()=>[...allCash(),...allDeps()],
+  buys:()=>[...allBuys(),...allStock()],
   penalties:()=>rows('staff')
 };
 let starIn='';
@@ -3650,9 +3708,9 @@ let drill=null;
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-dr]');if(!b)return;
   const p=current,g=(f,t)=>[$(f).value,$(t).value];let from,to,br='',flt=null;
-  if(p==='finance'){[from,to]=g('fFrom','fTo');br=fBranch}else if(p==='buys'){[from,to]=g('bFrom','bTo');flt=buyFilter()}else if(p==='penalties'){[from,to]=g('pFrom','pTo');const dp=$('pDeptF').value,ty=$('pTypeF').value,q=($('pSearch').value||'').trim().toLowerCase();flt=x=>(!dp||x.dept===dp)&&(!ty||x.type===ty)&&(!q||String(x.emp||'').toLowerCase().includes(q))}
+  if(p==='finance'){[from,to]=g('fFrom','fTo');br=fBranch}else if(p==='buys'){[from,to]=g('bFrom','bTo');flt=bTab==='stock'?stkFilter():buyFilter()}else if(p==='penalties'){[from,to]=g('pFrom','pTo');const dp=$('pDeptF').value,ty=$('pTypeF').value,q=($('pSearch').value||'').trim().toLowerCase();flt=x=>(!dp||x.dept===dp)&&(!ty||x.type===ty)&&(!q||String(x.emp||'').toLowerCase().includes(q))}
   else{[from,to]=g('aFrom','aTo');br=$('aBranch').value}
-  drill={k:b.dataset.dr,title:pickLang(b.dataset.drt||''),val:(b.querySelector('b')||{}).textContent||'',small:b.matches('.fig')?chipText(b.querySelector('small')||document.createElement('i')):'',p,from,to,br,flt,fin:p==='analysis'&&aFinal};
+  drill={k:b.dataset.dr,title:pickLang(b.dataset.drt||''),val:(b.querySelector('b')||{}).textContent||'',small:b.matches('.fig')?chipText(b.querySelector('small')||document.createElement('i')):'',p,from,to,br,flt,fin:p==='analysis'&&aFinal,st:p==='buys'&&bTab==='stock'};
   location.hash='#drill';
 });
 function drillList(D){
@@ -3665,7 +3723,7 @@ function drillList(D){
     kind:()=>inc().filter(x=>x.kind===v),kg:()=>inc().filter(x=>kgOf(x.kind)===v),src:()=>inc().filter(x=>x.src===v),dept:()=>inc().filter(x=>x.dept===v),ch:()=>inc().filter(x=>x.ch===v&&(ERR.has(x.kind)||x.kind==='late')),compr:()=>inc().filter(x=>x.kind==='comp'&&(x.reason||'other')===v),item:()=>inc().filter(x=>ERR.has(x.kind)&&norm(x.item)===norm(v)),
     mix:()=>cash().filter(x=>num(x[v])),guestk:()=>v==='praise'?op('praise'):M.compl(),lossk:()=>({comp:M.comp,wasted:()=>inc().filter(x=>WASTED.includes(x.kind)),err:()=>inc().filter(x=>!['comp',...WASTED].includes(x.kind)&&num(x.value)),waste:()=>wrep(),cash:()=>cash().filter(x=>num(x.diff)<0)}[v]||(()=>[]))(),
     ret:()=>st('ret'),swaste:()=>[...st('waste'),...wrep('waste')],sexp:()=>[...st('exp'),...wrep('exp')],deps:()=>allDeps().filter(x=>inR(x)&&!x.void),
-    hand:()=>allHand().filter(x=>inR(x)&&x.st!=='dep'),stk:()=>st(),pend:()=>[...cash(),...buys(),...st(),...allDeps().filter(x=>inR(x)&&!x.void)].filter(x=>!x.chk&&(D.p!=='buys'||x.t==='buy')),own:()=>buys().filter(x=>x.paid==='own'),day:()=>{const [a,d]=v.split('|');return buys().filter(x=>x.date===a&&x.dept===d)},short:()=>cash().filter(x=>num(x.diff)<0&&whoOf(x)===v),
+    hand:()=>allHand().filter(x=>inR(x)&&x.st!=='dep'),stk:()=>st(),sw:()=>st('waste'),sx:()=>st('exp'),pend:()=>(D.p==='buys'?D.st?st():buys():D.p==='finance'?[...cash(),...allDeps().filter(x=>inR(x)&&!x.void)]:[...cash(),...buys(),...st(),...allDeps().filter(x=>inR(x)&&!x.void)]).filter(x=>!x.chk),own:()=>buys().filter(x=>x.paid==='own'),day:()=>{const [a,d]=v.split('|');return buys().filter(x=>x.date===a&&x.dept===d)},short:()=>cash().filter(x=>num(x.diff)<0&&whoOf(x)===v),
     pen:staff,penw:()=>staff().filter(x=>['verbal','written'].includes(x.type)),pens:()=>staff().filter(x=>x.type==='suspend'),peno:()=>staff().filter(x=>!x.hr),pend2:()=>staff().filter(x=>x.type==='deduct')};
   return (M[k]?M[k]():[]).sort(sortInc);
 }
@@ -3707,7 +3765,7 @@ document.querySelectorAll('input[list]').forEach(inp=>{
   box.addEventListener('mousedown',e=>e.preventDefault());box.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)pick(b.dataset.v)});
 });
 /* rows of round buttons (period, branch, status) become one list each: it opens downwards */
-const SELS=[['fChips','fFrom','fTo'],['pChips','pFrom','pTo'],['bChips','bFrom','bTo'],['dChips','dFrom','dTo'],['aChips','aFrom','aTo'],['nChips'],['tMode'],['tBranches'],['fBranches'],['mineCats']];
+const SELS=[['fChips','fFrom','fTo'],['pChips','pFrom','pTo'],['bChips','bFrom','bTo'],['dChips','dFrom','dTo'],['aChips','aFrom','aTo'],['nChips'],['tBranches'],['fBranches'],['mineCats']];
 const chipText=c=>{const s=LANG==='en'?c.querySelector('.en'):LANG==='ar'?c.querySelector('.ar'):null;return s?s.textContent.trim():pickLang(c.textContent.trim())};
 function drawSelects(){
   SELS.forEach(([id,f,t])=>{
@@ -4041,16 +4099,17 @@ function stats(list,money,buyList){
 const ofSales=(v,st)=>{if(!st.sales)return '';const p=pfmt(pctf(v,st.sales));return `${p} من المبيعات · ${p} of sales`};
 const bi=t=>{t=String(t??'');const i=t.indexOf(' · ');return i<0?esc(t):`${esc(t.slice(0,i))}<span class="en" dir="ltr">${esc(t.slice(i+3))}</span>`};
 function fig(v,label,small,tone,key){const t=key?'button':'div';return `<${t} class="fig ${tone||''}"${key?` type="button" data-dr="${esc(key)}" data-drt="${esc(label)}"`:''}><span class="fl">${bi(label)}</span><b>${esc(v)}</b>${small?`<small>${bi(small)}</small>`:''}</${t}>`}
+/* cash, the average bill and purchases have their own pages under Money and Purchases; here only the accountant's final copy of them */
 function figCards(st){
   return fig(sar(st.sales),'المبيعات (ريال) · Sales (SAR)',st.orders?`${st.orders} طلب · ${st.orders} orders`:'','','sales')
    +(st.acc==null?fig(String(st.mistakes),'أخطاء الطلبات · Order mistakes','النسبة تظهر بعد إدخال عدد الطلبات من فودكس · The % shows once the Foodics order count is in','','mistakes')
      :fig(pfmt(st.acc),'دقة الطلبات · Order accuracy',`الأخطاء ${st.errs}، الهدف 98% · ${st.errs===1?'1 mistake':st.errs+' mistakes'}, target 98%`,st.acc<98?'bad':'good','mistakes'))
    +fig(sar(st.compV),'طلبات مجانية (ريال) · Free orders (SAR)',ofSales(st.compV,st),st.compV?'warn':'','comp')
    +fig(sar(st.wastedV+st.wasteV),'هدر وإتلاف (ريال) · Waste (SAR)',ofSales(st.wastedV+st.wasteV,st),st.wastedV+st.wasteV?'warn':'','waste')
-   +fig(sar(st.short),'عجز الكاش · Cash short','',st.short<0?'bad':'','shortall')+fig(sar(st.over),'زيادة الكاش · Extra cash','',st.over?'warn':'','overall')
-   +fig(st.orders?sar(st.osales/st.orders):'—','متوسط الفاتورة (ريال) · Average check (SAR)',st.orders?`${st.orders} طلب · ${st.orders} orders`:'','','sales')
+   +(!aFinal?'':fig(sar(st.short),'عجز الكاش · Cash short','',st.short<0?'bad':'','shortall')+fig(sar(st.over),'زيادة الكاش · Extra cash','',st.over?'warn':'','overall')
+   +fig(st.orders?sar(st.osales/st.orders):'—','متوسط الفاتورة (ريال) · Average check (SAR)',st.orders?`${st.orders} طلب · ${st.orders} orders`:'','','sales'))
    +fig(st.orders?String(Math.round(st.complO/st.orders*1000)/10):'—','شكاوى لكل 100 طلب · Complaints per 100 orders',`الشكاوى: ${st.compl} · Complaints: ${st.compl}`,st.orders&&st.complO/st.orders>.01?'warn':'','compl')
-   +fig(sar(st.purch),'المشتريات (ريال) · Purchases (SAR)',st.buys.length?`فواتير: ${st.buys.length} · Bills: ${st.buys.length}`:'',st.purch?'warn':'','purch')
+   +(!aFinal?'':fig(sar(st.purch),'المشتريات (ريال) · Purchases (SAR)',st.buys.length?`فواتير: ${st.buys.length} · Bills: ${st.buys.length}`:'',st.purch?'warn':'','purch'))
    +fig(String(st.inc.length),'ملاحظات · Notes','','','notes')
    +fig(String(st.openUrgent),'عاجلة مفتوحة · Urgent and open',st.allergy?`${st.allergy} حساسية · ${st.allergy} allergy`:'',st.openUrgent?'bad':'','urgent');
 }
@@ -4138,7 +4197,6 @@ function renderAnalysis(){
   if(!la.length){if(st.inc.length||st.rep.length){la.push('لا توجد مشاكل كبيرة في هذه الفترة.');le.push('No major problems in this period.')}else{la.push('لا توجد بيانات في هذه الفترة بعد.');le.push('No data in this period yet.')}}
   $('aLead').innerHTML=`${esc(la.join(' '))}<span class="en" dir="ltr" style="display:block;font-size:16px;margin-top:4px">${esc(le.join(' '))}</span>`;
   $('aGroup').innerHTML=bars(countRows(st.inc,i=>kgOf(i.kind),k=>lab(KG,k)),null,null,'kg');
-  $('aKind').innerHTML=bars(kindRows,null,k=>ERR.has(k),'kind');
   $('aSrc').innerHTML=bars(srcRows,null,null,'src');
   $('aDept').innerHTML=bars(countRows(st.inc,i=>i.dept,dname),null,null,'dept');
   $('aCh').innerHTML=bars(countRows(st.inc.filter(i=>i.ch&&(ERR.has(i.kind)||i.kind==='late')),i=>i.ch,k=>lab(CHANNELS,k)),null,null,'ch');
@@ -4156,15 +4214,12 @@ function renderAnalysis(){
   $('aTrend').innerHTML=`<div class="trend">${pts.map(([d,c])=>`<i class="${c?'':'z'}" style="height:${Math.max(2,c/max*100)}%" title="${d}: ${c}"><span class="sr">${d}: ${c}</span></i>`).join('')}</div><div class="tl"><span>${esc(start)}</span><span>${esc(to)}</span></div>`;
 }
 $('aMode').addEventListener('click',e=>{const b=e.target.closest('[data-am]');if(!b)return;aFinal=b.dataset.am==='final';renderAnalysis();arrBars()});
-function sumCard(s,open){
-  const k=(s.kpis||[]).map(x=>fig(String(x.v??''),(x.ar||'')+(x.en?' · '+x.en:''),'',x.tone==='bad'?'bad':x.tone==='good'?'good':'')).join('');
+/* the morning summary of one day. Its figures are on the page it opens in, so only the words are shown */
+function sumBody(s){
   const two=(ar,en)=>`<span class="ar">${esc(ar||'')}</span>${en?`<span class="en" style="display:block">${esc(en)}</span>`:''}`;
   const sec=(s.sections||[]).map(se=>`<div><h4>${esc(se.ar||'')} <span class="en">${esc(se.en||'')}</span></h4><ul>${(se.lines||[]).map(l=>typeof l==='string'?`<li>${esc(l)}</li>`:`<li>${two(l.ar,l.en)}</li>`).join('')}</ul></div>`).join('');
-  return `<details class="rep"${open?' open':''}><summary><span><b>${esc(s.date||s.id)}</b> <span class="muted" data-raw>${esc(LANG==='en'?s.headline_en||'':s.headline_ar||'')}</span></span></summary><div class="body">
-    <p class="lead">${two(s.headline_ar,s.headline_en)}</p>
-    ${k?`<div class="figs">${k}</div>`:''}${sec}</div></details>`;
+  return `<p class="lead">${two(s.headline_ar,s.headline_en)}</p>${sec}`;
 }
-function renderSummary(){$('sList').innerHTML=waiting(sumReady,sums.map((s,i)=>sumCard(s,i===0)).join(''),'أول ملخص يصل صباح الغد · The first summary arrives tomorrow morning')}
 function renderBranches(){renderHours();renderPlaces()}
 function renderTeam(){
   const keep={};
@@ -4234,7 +4289,7 @@ let soon=0;
 function renderSoon(){if(!soon)soon=setTimeout(()=>{soon=0;render()},60)}
 function render(){
   updateBadges();
-  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,labour:renderLabour,devices:renderDevs,device:renderDev,shares:renderShares,crew:renderCrew,tasks:renderTasks,export:renderExport,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,summary:renderSummary,team:renderTeam,places:renderBranches,viewas:renderViewAs,
+  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,labour:renderLabour,devices:renderDevs,device:renderDev,shares:renderShares,crew:renderCrew,tasks:renderTasks,export:renderExport,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,team:renderTeam,places:renderBranches,viewas:renderViewAs,
     finance:renderFinance,penalties:renderPenalties,messages:renderMessages,buys:renderBuys,drinks:renderDrinks,drink:renderDrinkForm,accrep:renderAccForm}[current]||(()=>{}))();
   drawStarIn();
   PICKERS.forEach(p=>p.draw());hydratePhotos();hydrateFiles();
@@ -4243,7 +4298,7 @@ function render(){
 /* ---------- routing ---------- */
 function route(){
   if(!role){document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='v-loading');document.body.classList.add('nonav');return}
-  let v=location.hash.slice(1);
+  const h0=location.hash.slice(1);let v=goneTo(h0);if(v!==h0)history.replaceState(null,'','#'+v);
   if(!allowedView(v))v=HOME[role];
   const moved=v!==current;current=v;
   document.querySelectorAll('.view').forEach(x=>x.hidden=x.id!=='v-'+v);
