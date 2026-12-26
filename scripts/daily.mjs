@@ -21,9 +21,7 @@ export const DEPTS = [
   { id: 'wh', ar: 'المستودع', en: 'Warehouse', b: 'wh', sales: false, stock: true }
 ];
 // branches and places the main user added or closed in the app (config/places); closed ones ask for no reports
-// Kenzo and Qaf are separate: cash goes to someone of the same brand, or to the people who work for both
-export const QAF = new Set(['qaf']), BOTH = ['owner', 'ceo', 'opsmgr', 'accountant', 'hr', 'procurement'];
-const inBoth = (role, b) => BOTH.includes(role) || (role === 'whead' && ['', 'wh'].includes(b || ''));
+export const QAF = new Set(['qaf']);
 const branchName = d => String(d.ar).split(' — ')[0];
 const inBr = (u, b) => u.branch === b || (u.branches || []).includes(b);
 export const BRANCH_IDS = ['taif', 'makkah', 'jeddah', 'qaf', 'ck'];
@@ -49,15 +47,16 @@ const KIND = {
   wasted: ['طلب تم إتلافه', 'order wasted'], comp: ['طلب مجاني', 'free order'], void: ['إلغاء بعد التحضير', 'cancelled after cooking'],
   complaint: ['شكوى ضيف', 'guest complaint'], money: ['مشكلة مالية', 'money problem'], equipment: ['عطل أو صيانة', 'equipment or repair'],
   staff: ['مشكلة موظف', 'staff issue'], out: ['نفد (86)', 'ran out (86)'], train: ['نقص تدريب', 'training needed'],
-  clean: ['نظافة', 'cleanliness'], safety: ['سلامة', 'safety'], other: ['أخرى', 'other']
+  clean: ['نظافة', 'cleanliness'], safety: ['سلامة', 'safety'], other: ['أخرى', 'other'],
+  g_orders: ['الطلبات', 'orders'], g_guest: ['الضيف', 'guest'], g_loss: ['التلف والنواقص', 'damage and shortages'], g_admin: ['الإدارة', 'management']
 };
 const SRC = {
   kitchen: ['المطبخ', 'the kitchen'], service: ['الصالة', 'service'], cashier: ['الكاشير', 'the cashier'], expo: ['الإكسبو', 'the expo'],
   packing: ['التغليف أو التوصيل', 'packing or delivery'], ck: ['المطبخ المركزي', 'the main kitchen'], cafe: ['المقهى', 'the café'],
   supplier: ['المورد', 'the supplier'], guest: ['الضيف', 'the guest'], unknown: ['غير معروف', 'unknown']
 };
-const WASTED = ['wasted', 'void', 'damaged', 'broken'];
-const ERR = new Set(['wrong', 'serve', 'mod', 'missing', 'quality', 'foreign']);
+const WASTED = ['wasted', 'void', 'damaged', 'broken', 'g_loss'];
+const ERR = new Set(['wrong', 'serve', 'mod', 'missing', 'quality', 'foreign', 'g_orders']);
 const dept = id => DEPTS.find(d => d.id === id) || { id, ar: id, en: id, b: '', sales: false };
 const num = v => { if (v === '' || v == null) return null; const n = parseFloat(v); return isFinite(n) ? n : null; };
 const sum = (a, f) => a.reduce((t, x) => t + (num(f(x)) || 0), 0);
@@ -126,7 +125,7 @@ export function stats(list) {
   const wasted = sum(inc.filter(i => WASTED.includes(i.kind)), i => i.value) + sum(list.filter(x => ['waste', 'exp'].includes(x.t) && !x.void), x => x.amount) + sum(rep0.flatMap(r => r.waste || []), w => w.value);
   const otherLoss = sum(inc.filter(i => !['comp', ...WASTED].includes(i.kind)), i => i.value);
   const variance = sd.reduce((t, r) => t + r.diff, 0), short = sd.reduce((t, r) => t + r.short, 0), over = sd.reduce((t, r) => t + r.over, 0);
-  const compl = maxCount(inc, rep, i => i.kind === 'complaint' || !!i.gc, 'compl'), praise = sum(rep, r => r.ops && r.ops.praise);
+  const compl = maxCount(inc, rep, i => i.kind === 'complaint' || i.kind === 'g_guest' || !!i.gc, 'compl'), praise = sum(rep, r => r.ops && r.ops.praise);
   return {
     inc, rep: rep0, cash, buys, drinks, purch: sum(buys, b => b.amount), sd, sales, orders, errs, mistakes, acc: orders ? Math.max(0, 100 - errs / orders * 100) : null, comp, wasted, otherLoss,
     loss: comp + wasted + otherLoss - short, variance, short, over, compl, praise,
@@ -378,14 +377,17 @@ async function main() {
       const CREW = ['waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker'], OFFICE = ['procurement', 'maint', 'whead', 'execchef'], dir = Object.fromEntries(['office', ...BRANCH_IDS].map(b => [b, []]));
       for (const u of users.slice().sort((a, b) => a.id < b.id ? -1 : 1)) {
         const p = { id: u.id, name: u.name || '', role: u.role };
-        if (OFFICE.includes(u.role)) dir.office.push(p);
+        // maintenance and the executive chef: the branches chosen for them (none = every branch); a warehouse officer: their warehouse
+        const bs = u.role === 'whead' ? (u.branches && u.branches.length ? u.branches : [u.branch || 'wh']) : ['maint', 'execchef'].includes(u.role) ? u.branches || [] : [];
+        if (OFFICE.includes(u.role)) dir.office.push(bs.length ? { ...p, bs } : p);
         else if (['brmgr', 'brhead', 'brsup', 'cashier', 'captain', ...CREW, 'headchef', 'supervisor', 'head'].includes(u.role)) { for (const b of new Set([u.branch || dept(u.dept).b, ...(u.branches || [])])) if (dir[b]) dir[b].push(p); }
       }
       const dd = (await db.collection('dir').get()).docs, cur = Object.fromEntries(dd.map(d => [d.id, d.data().list])), curDep = Object.fromEntries(dd.map(d => [d.id, d.data().dep]));
       // who may receive cash and deposit it: name, job and branch
-      const dep = users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role)).sort((a, b) => a.id < b.id ? -1 : 1).map(u => ({ id: u.id, name: u.name || '', role: u.role, b: u.branch || dept(u.dept).b || '', ...((u.brands || []).length ? { br: u.brands } : {}) }));
-      // each branch's record holds its own brand's names only, so neither brand reads the other's
-      const depFor = b => dep.filter(p => b === 'office' ? inBoth(p.role, p.b) : !inBoth(p.role, p.b) && ((p.br || []).includes(QAF.has(b) ? 'QAF' : 'KENZO') || (!!p.b && QAF.has(p.b) === QAF.has(b))));
+      const dep = users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role)).sort((a, b) => a.id < b.id ? -1 : 1).map(u => ({ id: u.id, name: u.name || '', role: u.role, b: u.branch || dept(u.dept).b || '', ...((u.branches || []).length ? { bs: u.branches } : {}) }));
+      // each branch's record holds its own people only, so no branch reads another's; management and the office are apart
+      const officeCash = p => ['owner', 'ceo', 'opsmgr', 'accountant', 'hr', 'procurement'].includes(p.role) || (p.role === 'whead' && ['', 'wh'].includes(p.b || '')), inPlace = (p, b) => (!!p.b && p.b === b) || (p.bs || []).includes(b);
+      const depFor = b => dep.filter(p => b === 'office' ? officeCash(p) : !officeCash(p) && inPlace(p, b));
       for (const b in dir) if (JSON.stringify(cur[b]) !== JSON.stringify(dir[b]) || JSON.stringify(curDep[b]) !== JSON.stringify(depFor(b))) await db.doc('dir/' + b).set({ list: dir[b], dep: depFor(b) });
     }
     // Closings and bills are hidden, never deleted: "h3" hides a closing from whoever sent it after 3 days (they keep the day and

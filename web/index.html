@@ -489,7 +489,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <div class="card2" id="installBox" hidden></div>
 <div class="card2" id="pushBox" hidden></div>
 
-<section class="view" id="v-loading" data-v="32">
+<section class="view" id="v-loading" data-v="33">
   <div class="sec"><h2>جاري التحميل… <span class="en">Loading…</span></h2></div>
 </section>
 
@@ -574,8 +574,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <div id="i_deptBox"><label for="i_dept">القسم · Department</label><select id="i_dept"></select></div>
       <div class="kgs" id="i_groups" role="group" aria-label="التصنيف · Category"></div>
       <button type="button" class="gback" id="i_gback" hidden></button>
-      <div class="kinds" id="i_kinds" hidden role="radiogroup" aria-label="نوع الملاحظة · Type of note"></div>
-      <button type="button" class="btn ghost small" id="i_kchange" hidden>تغيير النوع · Change type</button>
+      <div id="i_kinds" hidden></div>
     </div>
     <div class="sec" id="i_body" hidden>
       <div data-g="mt" style="margin-bottom:14px"><label for="i_dev">رقم الجهاز (اختياري) · Device number (optional)</label><div class="devin"><input id="i_dev" autocomplete="off" dir="ltr" placeholder="T-012"><button class="btn ghost" type="button" data-scan="i_dev">📷 امسح الملصق · Scan the sticker</button></div><p class="dayline" id="i_dev_n" role="status" data-raw></p></div>
@@ -584,7 +583,6 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <div data-g="value" style="margin-top:12px"><label for="i_value">قيمة الخسارة (ريال، اختياري) · Value lost (SAR, optional)</label><input id="i_value" type="number" inputmode="decimal" min="0" step="0.01"></div>
       <div data-g="comp" style="margin-top:12px"><label for="i_reason">لماذا كان مجانياً؟ · Why was it free?</label><select id="i_reason"></select></div>
       <label class="allergy" data-g="order" style="margin-top:12px"><input type="checkbox" id="i_allergy"><span>⚠ حساسية ضيف أو حمل <span class="en">· Guest allergy or pregnancy</span></span></label>
-      <label class="check" id="i_gcBox" data-g="gc" style="margin:0 0 12px"><input type="checkbox" id="i_gc"><span>الضيف اشتكى <span class="en">· The guest complained</span></span></label>
       <div class="att"><span class="lbl">المرفقات · Attachments</span>
       <div class="twobtn"><label class="icb" for="i_cam" data-ic="cam" title="التقاط صورة · Take a photo"></label><input id="i_cam" class="vh" type="file" accept="image/*" capture="environment">
       <label class="icb" for="i_files" data-ic="clip" title="صورة أو PDF · Photo or PDF"></label><input id="i_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
@@ -594,8 +592,8 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <p class="msg" id="i_recMsg" role="status"></p>
       <div class="voices" id="i_voices"></div>
       <label class="check" style="margin-top:14px"><input type="checkbox" id="i_now"><span>عاجل: يحتاج تصرف الآن · Urgent: needs action now</span></label>
-      <p class="hint" id="i_crew" hidden>تصل ملاحظتك إلى مدير الفرع ومسؤوله، والإدارة تقدر تفتحها. الإصابة والحساسية والجسم الغريب تصل الإدارة مباشرة · Your note goes to the branch manager and officer; management can open it. Injuries, allergies and foreign objects go straight to management.</p>
-      <div id="i_toBox" class="tobox" hidden><label for="i_to">يراها أيضاً (اختياري) · Also shown to (optional)</label><select id="i_to" data-raw></select><p class="hint">الإدارة تراها دائماً · Management always sees it.</p></div>
+      <p class="hint" id="i_crew" hidden>تصل ملاحظتك إلى مدير الفرع ومسؤوله، والإدارة تقدر تفتحها. الحساسية والصيانة والسلامة تصل الإدارة مباشرة · Your note goes to the branch manager and officer; management can open it. Allergies, maintenance and safety go straight to management.</p>
+      <div id="i_toBox" class="tobox" hidden><label for="i_to">يراها أيضاً (اختياري) · Also shown to (optional)</label><select id="i_to" data-raw></select><p class="hint">موظفو نفس الفرع فقط. الإدارة تراها دائماً · People of the same branch only. Management always sees it.</p></div>
       <details class="more" id="i_more">
         <summary>تفاصيل أكثر (اختياري) · More details (optional)</summary>
         <div class="grid">
@@ -1003,7 +1001,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <div id="w_brBox"><label for="w_br">المكان · Place</label><select id="w_br" data-raw></select></div></div>
       <label class="check" style="margin-top:14px"><input type="checkbox" id="w_urg"><span>عاجل · Urgent</span></label>
       <p style="margin:14px 0 6px"><b>لمن؟ · Who?</b> <button type="button" class="linkbtn" id="w_all">اختر الكل · Choose all</button></p>
-      <div class="tkl" id="w_who" data-raw></div>
+      <div class="tkl" id="w_who" data-raw></div><p class="dayline" id="w_picked" data-raw hidden></p>
       <div class="send2" style="margin-top:14px"><button class="btn" type="submit" id="wBtn">إرسال المهمة · Send the task</button><span class="msg" id="wMsg" role="status"></span></div>
     </form>
   </details>
@@ -1245,8 +1243,9 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
       <h2>رسالة جديدة <span class="en">New message</span></h2>
       <p>اكتب لأي شخص أو مجموعة، مع صورة أو PDF أو رسالة صوتية · Write to anyone or a group, with a photo, a PDF or a voice note.</p>
       <span class="lbl">إلى · To</span>
+      <div style="margin:0 0 12px"><label for="m_br">المكان · Place</label><select id="m_br" data-raw></select></div>
       <div class="chips" id="m_groups"></div>
-      <div class="people" id="m_people"></div>
+      <div class="people" id="m_people"></div><p class="dayline" id="m_picked" data-raw hidden></p>
       <p class="hint" id="m_count"></p>
       <div style="margin-top:8px"><label for="m_text">الرسالة · Message</label><textarea id="m_text" data-dictate rows="4"></textarea></div>
       <div class="grid" style="margin-top:12px">
@@ -1378,6 +1377,6 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <script src="vendor/firebase-firestore-compat.js"></script>
 <script src="vendor/firebase-messaging-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="app.js?v=32"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>
