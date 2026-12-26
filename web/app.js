@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='29',box=document.getElementById('v-loading');
+  const V='30',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -2303,6 +2303,9 @@ function finalMoney(test){
 /* ---------- labour % and purchases %: one salary total per branch each month, written by the accountant.
    No names and no single salaries. Read by management and the accountant only (the database rules check it too). ---------- */
 let PAYL=[],payOn=false,payRdy=false,payM='',PMON={},payKey='',payOpen=false;
+/* Foodics sales are written with the 15% VAT, which is not the restaurant's money: salaries are compared with sales without it.
+   Bills are written with their VAT too, so purchases are compared with sales as written: both sides the same */
+const VAT=1.15,noVat=v=>v/VAT;
 const canPay=()=>!viewAs&&(role==='owner'||isAcc());
 const PAY_SHARED=['office','مكتب الإدارة','Head office'];
 const payShared=()=>[...BRANCHES.filter(b=>isStock(b.id)&&!b.off).map(b=>[b.id,b.ar,b.en]),PAY_SHARED];
@@ -2334,12 +2337,12 @@ function payMonth(m){
 function payCalc(m,D){
   const n=monthDays(m),today=bizDate(),B=x=>deptOf(itemDept(x)).b,till=m===today.slice(0,7)?+today.slice(8)-1:n;
   const one=(b,shared,days0)=>{const c=shared?[]:D.cash.filter(x=>B(x)===b),l=D.buys.filter(x=>B(x)===b),p=payOf(m,b),days=shared?days0:uniq(c.map(x=>x.date)).length,sales=sum(c,cashSales),buy=sum(l,x=>x.amount),pay=p?p.amount:null,part=pay==null?null:pay*days/n;
-    return {b,p,pay,part,days,sales,buy,nb:l.length,lab:part==null||!sales?null:pctf(part,sales),pur:sales&&l.length?pctf(buy,sales):null}};
+    return {b,p,pay,part,days,sales,buy,nb:l.length,lab:part==null||!sales?null:pctf(part,noVat(sales)),pur:sales&&l.length?pctf(buy,sales):null}};
   const br=BRANCHES.filter(b=>!isStock(b.id)).map(b=>Object.assign(one(b.id),{off:b.off})).filter(r=>!r.off||r.days||r.p);
   const any=uniq(D.cash.map(x=>x.date)).length,sh=payShared().map(b=>one(b[0],true,any));
   const all=[...br,...sh],sales=sum(br,r=>r.sales),buy=sum(all,r=>r.buy),miss=br.filter(r=>r.sales&&r.pay==null),missS=sh.filter(r=>r.pay==null);
   const part=sum(all,r=>r.part),full=sum(all,r=>r.pay);
-  return {n,till,any,br,sh,sales,buy,full,part,miss,missS,lab:miss.length||!sales||!all.some(r=>r.p)?null:pctf(part,sales),pur:sales?pctf(buy,sales):null};
+  return {n,till,any,br,sh,sales,buy,full,part,miss,missS,lab:miss.length||!sales||!all.some(r=>r.p)?null:pctf(part,noVat(sales)),pur:sales?pctf(buy,sales):null};
 }
 function payForm(){
   const m=payM,l=[...BRANCHES.filter(b=>!isStock(b.id)&&(!b.off||payOf(m,b.id))).map(b=>b.id)],s=payShared().map(b=>b[0]),k=LANG+m+[...l,...s].map(b=>b+(payOf(m,b)||{}).amount).join();
@@ -2360,7 +2363,7 @@ function renderLabour(){
   $('lyWin').hidden=!W;$('lyBad').hidden=!D.bad||D.busy;if(payRdy)payForm();else $('lyForm').hidden=true;
   const none=L('لم تُدخل الرواتب','Salaries not entered'),pc=v=>W?'…':pfmt(v),mny=v=>W?'…':sar(Math.round(v));
   const names=l=>l.map(r=>payName(r.b)).join(L('، ',', '));
-  $('lyFigs').innerHTML=[[pc(R.lab),'الرواتب من المبيعات · Salaries, % of sales',R.miss.length&&!W?none+': '+names(R.miss):''],[pc(R.pur),'المشتريات من المبيعات · Purchases, % of sales',''],[mny(R.sales),'المبيعات في فودكس · Sales in Foodics',''],[mny(R.full),'مجموع رواتب الشهر · Salaries of the month','']]
+  $('lyFigs').innerHTML=[[pc(R.lab),'الرواتب من المبيعات · Salaries, % of sales',W?'':R.miss.length?none+': '+names(R.miss):R.lab!=null?L('من المبيعات بدون الضريبة','Of sales without VAT'):''],[pc(R.pur),'المشتريات من المبيعات · Purchases, % of sales',''],[mny(R.sales),'المبيعات في فودكس · Sales in Foodics',W||!R.sales?'':L('بدون الضريبة: ','Without VAT: ')+sar(Math.round(noVat(R.sales)))],[mny(R.full),'مجموع رواتب الشهر · Salaries of the month','']]
     .map(f=>`<div class="fig"><span class="fl">${bi(f[1])}</span><b>${esc(f[0])}</b>${f[2]?`<small>${esc(f[2])}</small>`:''}</div>`).join('');
   const nt=[];if(!W){
     if(!R.any)nt.push(L('لا توجد تقفيلات في هذا الشهر.','There are no closings in this month.'));
@@ -2370,7 +2373,7 @@ function renderLabour(){
   $('lyNote').hidden=!nt.length;$('lyNote').textContent=nt.join(' ');
   const kv=(a,e,v)=>`<div><span>${esc(L(a,e))}</span>${v}</div>`;
   $('lyBr').innerHTML=R.br.map(r=>`<div class="sec lyb"><h3>${esc(payName(r.b))}</h3><div class="ly2"><div><b><bdi>${esc(pc(r.lab))}</bdi></b><span>${esc(L('الرواتب','Salaries'))}</span></div><div><b><bdi>${esc(pc(r.pur))}</bdi></b><span>${esc(L('المشتريات','Purchases'))}</span></div></div>
-    <div class="kv">${kv('المبيعات','Sales',W?'…':riyal(r.sales)+(r.days<R.till?` <small>${esc(L(`${r.days} من ${R.till} يوم`,`${r.days} of ${R.till} days`))}</small>`:''))}${kv('رواتب الشهر','Salaries of the month',W?'…':r.pay==null?esc(none):riyal(r.pay)+(r.days<R.n&&r.days?` <small>${esc(L(`لـ ${r.days} يوم: ${sar(Math.round(r.part))}`,`for ${r.days} days: ${sar(Math.round(r.part))}`))}</small>`:''))}${kv('المشتريات','Purchases',W?'…':r.nb?riyal(r.buy):esc(L('لا توجد فواتير مسجلة','No bills logged')))}</div></div>`).join('');
+    <div class="kv">${kv('المبيعات','Sales',W?'…':riyal(r.sales)+(r.days<R.till?` <small>${esc(L(`${r.days} من ${R.till} يوم`,`${r.days} of ${R.till} days`))}</small>`:'')+(r.sales?` <small>${esc(L('بدون الضريبة: ','Without VAT: ')+sar(Math.round(noVat(r.sales))))}</small>`:''))}${kv('رواتب الشهر','Salaries of the month',W?'…':r.pay==null?esc(none):riyal(r.pay)+(r.days<R.n&&r.days?` <small>${esc(L(`لـ ${r.days} يوم: ${sar(Math.round(r.part))}`,`for ${r.days} days: ${sar(Math.round(r.part))}`))}</small>`:''))}${kv('المشتريات','Purchases',W?'…':r.nb?riyal(r.buy):esc(L('لا توجد فواتير مسجلة','No bills logged')))}</div></div>`).join('');
   $('lySh').innerHTML=R.sh.map(r=>`<div class="sec lyb"><h3>${esc(payName(r.b))}</h3><div class="kv">${kv('رواتب الشهر','Salaries of the month',W?'…':r.pay==null?esc(none):riyal(r.pay))}${r.b==='office'?'':kv('المشتريات','Purchases',W?'…':riyal(r.buy))}</div></div>`).join('');
 }
 $('ly_m').addEventListener('change',()=>{payM=$('ly_m').value;payKey='';payOpen=false;say('lyMsg','');renderLabour()});

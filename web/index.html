@@ -489,7 +489,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <div class="card2" id="installBox" hidden></div>
 <div class="card2" id="pushBox" hidden></div>
 
-<section class="view" id="v-loading" data-v="29">
+<section class="view" id="v-loading" data-v="30">
   <div class="sec"><h2>جاري التحميل… <span class="en">Loading…</span></h2></div>
 </section>
 
@@ -905,7 +905,7 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
   <h3 class="h">مشترك بين كل الفروع · Shared by all branches</h3>
   <p class="hint">لا تدخل في نسبة أي فرع، فقط في نسبة كل الفروع · Not counted in any branch's %, only in the overall %.</p>
   <div id="lySh" data-raw></div>
-  <details class="more"><summary>كيف تُحسب؟ · How is it calculated?</summary><div class="inmore"><p>الرواتب ÷ مبيعات فودكس، والمشتريات ÷ مبيعات فودكس. إذا نقصت أيام من المبيعات، نأخذ من الرواتب نفس عدد الأيام فقط · Salaries ÷ Foodics sales, and purchases ÷ Foodics sales. When some days have no sales, only the same number of days of salaries is counted.</p><p>المشتريات هي الفواتير المسجلة في التطبيق فقط · Purchases are only the bills logged in the app.</p></div></details>
+  <details class="more"><summary>كيف تُحسب؟ · How is it calculated?</summary><div class="inmore"><p>الرواتب ÷ مبيعات فودكس بعد حذف ضريبة 15%، لأن الرواتب ليس عليها ضريبة · Salaries ÷ Foodics sales after taking off the 15% VAT, because salaries have no VAT.</p><p>المشتريات ÷ مبيعات فودكس كما هي، لأن الفواتير أيضاً مكتوبة مع الضريبة · Purchases ÷ Foodics sales as written, because the bills are written with VAT too.</p><p>إذا نقصت أيام من المبيعات، نأخذ من الرواتب نفس عدد الأيام فقط · When some days have no sales, only the same number of days of salaries is counted.</p><p>المشتريات هي الفواتير المسجلة في التطبيق فقط · Purchases are only the bills logged in the app.</p></div></details>
 </section>
 
 <section class="view" id="v-penalties" hidden>
@@ -1377,6 +1377,6 @@ details.grpbox{border:1.5px solid var(--line);border-radius:14px;margin:12px 0;b
 <script src="vendor/firebase-firestore-compat.js"></script>
 <script src="vendor/firebase-messaging-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="app.js?v=29"></script>
+<script src="app.js?v=30"></script>
 </body>
 </html>
