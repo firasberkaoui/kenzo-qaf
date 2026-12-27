@@ -2615,13 +2615,17 @@ function commit(b){
   const p=b.commit();p.catch(err=>{if(err&&err.code==='permission-denied')note(errText(err))});
   return Promise.race([p.then(()=>'ok'),new Promise(r=>setTimeout(()=>r('queued'),6000))]);
 }
+/* names left open stay open when someone else reads the message */
+const msgOpen=new Set();
+$('msgList').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.mw&&d.isConnected)msgOpen[d.open?'add':'delete'](d.dataset.mw)},true);
 function msgCard(m,mode){
   const base=`messages/${mode==='sent'?m.id:m.mid}/files`,ids=m.to||[],read=ids.filter(id=>m.readBy&&m.readBy[id]);
   const unread=mode==='in'&&!m.read;
   const head=mode==='sent'?`<div class="meta">${esc(fmtDay(m.at))}</div>`
     :`<div class="meta">${esc(m.fromName||'')} · ${esc(fmtDay(m.at))}</div>`;
-  /* everyone it was sent to, with ✓✓ beside whoever opened it */
-  const st=mode==='sent'?`<div class="top"><span class="tag ${read.length===ids.length?'ok':'a'}">قرأها ${read.length} من ${ids.length} · Read by ${read.length} of ${ids.length}</span></div><ul class="msgto" data-raw>${[...read,...ids.filter(id=>!read.includes(id))].map(id=>`<li>${ticks(read.includes(id))}<b>${esc((m.toNames&&m.toNames[id])||'—')}</b></li>`).join('')}</ul>`:'';
+  /* "Read by 2 of 3" opens the names: ✓✓ and the time for whoever opened it, ✓ for the others */
+  const who=[...read].sort((a,b)=>m.readBy[a]-m.readBy[b]).concat(ids.filter(id=>!read.includes(id)));
+  const st=mode==='sent'?`<details class="msgw" data-mw="${esc(m.id)}"${msgOpen.has(m.id)?' open':''}><summary><span class="tag ${read.length===ids.length?'ok':'a'}">قرأها ${read.length} من ${ids.length} · Read by ${read.length} of ${ids.length}</span><i class="nar" aria-hidden="true"></i></summary><ul class="seenl" data-raw>${who.map(id=>{const v=read.includes(id);return `<li>${ticks(v)}<b>${esc((m.toNames&&m.toNames[id])||'—')}</b><span class="muted">${esc(v?fmtDay(m.readBy[id]):L('لم يفتحها بعد','Not opened yet'))}</span></li>`}).join('')}</ul></details>`:'';
   return `<article class="iss msgc${unread?' unread':''}" data-mid="${esc(m.id)}">${mode==='in'&&unread?'<div class="top"><span class="tag n">جديدة · New</span></div>':''}${head}${m.text?`<p class="txt">${esc(m.text)}</p>`:''}${filesHTML(m.files,base)}${st}</article>`;
 }
 let marking=false;
