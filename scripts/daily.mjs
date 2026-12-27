@@ -277,18 +277,18 @@ function readKey(raw) {
 }
 
 // The letter of a branch in its note numbers; the same as noLetter in the app.
-const NO_L = { taif: 'ط', makkah: 'م', jeddah: 'ج', qaf: 'ق', ck: 'مط', wh: 'مس' };
+const NO_L = { taif: 'T', makkah: 'M', jeddah: 'J', qaf: 'Q', ck: 'MK', wh: 'W' };
 function noLetter(b) {
   if (NO_L[b]) return NO_L[b];
   const used = new Set(Object.values(NO_L));
   let out = '';
   for (const v of BR_NEW) {
-    const n = String(v.ar || '').replace(/^(كنزو|قاف)\s+/, '').replace(/^ال/, '').replace(/\s+/g, '') || 'ف', w = v.brand === 'QAF' ? 'ق' + n : n;
+    const n = String(v.en || '').replace(/^(kenzo|qaf)\s+/i, '').toUpperCase().replace(/[^A-Z]/g, '') || 'X', w = v.brand === 'QAF' ? 'Q' + n : n;
     const l = [1, 2, 3].map(k => w.slice(0, k)).find(c => !used.has(c)) || w.slice(0, 2) + used.size;
     used.add(l);
     if (v.id === b) out = l;
   }
-  return out || 'ف';
+  return out || 'X';
 }
 
 async function main() {
@@ -471,13 +471,23 @@ async function main() {
       const s = await db.doc('stats/drafts').get();
       if (!s.exists || JSON.stringify(s.data().list) !== JSON.stringify(counts)) await db.doc('stats/drafts').set({ at: now, list: counts });
     }
-    // Every note has a number: the first letter of its branch and a count, "ط-15". The app takes it from counters/{branch} when it sends;
+    // Every note has a number: the first English letter of its branch and a count, "T15". The app takes it from counters/{branch} when it sends;
     // a note sent with no internet, and every note from before 27 December 2026, gets it here. The oldest first.
     // The first time, notes management had already marked as reviewed are closed too, since the two are now one thing (repairs are left alone).
     {
       const mark = db.doc('stats/notes37'), first = !(await mark.get()).exists, todo = [];
+      // For a few hours the letters were Arabic ("ط-15"): the counts and those notes change over once, keeping their number.
+      const latin = db.doc('stats/notes38'), change = !(await latin.get()).exists;
+      if (change) for (const b of new Set(DEPTS.map(d => d.b))) {
+        const c = db.doc('counters/' + b);
+        await db.runTransaction(async x => { const s = await x.get(c); if (s.exists && !/^[A-Z]/.test(s.data().l)) x.set(c, { ...s.data(), l: noLetter(b) }); });
+      }
       for (const d of DEPTS) {
         const q = db.collection(`depts/${d.id}/notes`);
+        if (change) for (const m of (await q.get()).docs) {
+          const v = m.data(), n = v.no && !/^[A-Z]+\d+$/.test(v.no) && /\d+$/.exec(v.no);
+          if (n && ['inc', 'quick'].includes(v.t)) await m.ref.update({ no: noLetter(d.b) + n[0] });
+        }
         for (const m of (await (first ? q : q.where('no', '==', '')).get()).docs) {
           const v = m.data();
           if (!['inc', 'quick'].includes(v.t)) continue;
@@ -491,10 +501,11 @@ async function main() {
         await db.runTransaction(async x => {
           const s = await x.get(c), o = s.exists ? s.data() : null, n = o ? o.n + 1 : 1, l = o ? o.l : noLetter(t.b);
           x.set(c, { n, l, at: Date.now() });
-          x.update(t.ref, { no: l + '-' + n });
+          x.update(t.ref, { no: l + n });
         });
       }
       if (first) await mark.set({ at: Date.now() });
+      if (change) { await latin.set({ at: Date.now() }); console.log('note letters are English now'); }
       if (todo.length) console.log(`numbered ${todo.length} notes`);
     }
     const team = d => { for (const f of [u => (u.role === 'maint' && (!(u.branches || []).length || inBr(u, d.b))) || (u.role !== 'maint' && u.mnt === true), u => ['opsmgr', 'ceo'].includes(u.role), u => u.role === 'owner']) { const l = users.filter(u => live(u) && f(u)); if (l.length) return l; } return []; };

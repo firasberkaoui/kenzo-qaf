@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='37',box=document.getElementById('v-loading');
+  const V='38',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -1707,18 +1707,19 @@ $('rsList').addEventListener('click',async e=>{
   try{const l=REPX.filter(v=>v.id!==q.id);await saveRepX(l);REPX=l;if(rsEdit===q.id)rsFill(null);renderRepSet();say('rsMsg','حُذف ✓ التقارير القديمة تبقى كما هي · Removed ✓ Older reports stay as they are')}catch(err){say('rsMsg',errText(err),1)}
 });
 
-/* ---------- the number of a note: "ط-15" ----------
+/* ---------- the number of a note: "T15", the same in Arabic and English ----------
+   No dash: "T-015" is how a device is numbered.
    Each branch has its own count in counters/{branch}. With no internet the note goes without a number, and the server gives it one */
-const NO_L={taif:'ط',makkah:'م',jeddah:'ج',qaf:'ق',ck:'مط',wh:'مس'};
+const NO_L={taif:'T',makkah:'M',jeddah:'J',qaf:'Q',ck:'MK',wh:'W'};
 function noLetter(b){
   const used=new Set(Object.values(NO_L));if(NO_L[b])return NO_L[b];let out='';
-  for(const v of BRANCHES.filter(x=>!NO_L[x.id])){const n=String(v.ar||'').replace(/^(كنزو|قاف)\s+/,'').replace(/^ال/,'').replace(/\s+/g,'')||'ف',w=v.brand==='QAF'?'ق'+n:n;let l=[1,2,3].map(k=>w.slice(0,k)).find(c=>!used.has(c))||w.slice(0,2)+used.size;used.add(l);if(v.id===b)out=l}
-  return out||'ف';
+  for(const v of BRANCHES.filter(x=>!NO_L[x.id])){const n=String(v.en||'').replace(/^(kenzo|qaf)\s+/i,'').toUpperCase().replace(/[^A-Z]/g,'')||'X',w=v.brand==='QAF'?'Q'+n:n;let l=[1,2,3].map(k=>w.slice(0,k)).find(c=>!used.has(c))||w.slice(0,2)+used.size;used.add(l);if(v.id===b)out=l}
+  return out||'X';
 }
 async function takeNo(dept){
   const b=deptOf(dept).b;if(!b||!fs||navigator.onLine===false)return '';
   const ref=fs.doc('counters/'+b);
-  const p=fs.runTransaction(async t=>{const s=await t.get(ref),o=s.exists?s.data():null,n=o?o.n+1:1,l=o?o.l:noLetter(b);t.set(ref,{n,l,at:Date.now()});return l+'-'+n}).catch(()=>'');
+  const p=fs.runTransaction(async t=>{const s=await t.get(ref),o=s.exists?s.data():null,n=o?o.n+1:1,l=o?o.l:noLetter(b);t.set(ref,{n,l,at:Date.now()});return l+n}).catch(()=>'');
   return Promise.race([p,new Promise(r=>setTimeout(()=>r(''),5000))]);
 }
 const cPick=makePicker('c'),bPick=makePicker('b'),mPick=makePicker('m'),xPick=makePicker('x'),iPick=makePicker('i'),qPick=makePicker('q'),rPick=makePicker('r'),pPick=makePicker('p'),yPick=makePicker('y'),kPick=makePicker('k'),hPick=makePicker('h');
@@ -4081,7 +4082,7 @@ function noteTop(x,title,state,tags){
   const d=deptOf(x.dept),rl=ROLE_L[x.byRole],F=(a,e,v)=>`<div><dt>${esc(L(a,e))}</dt><dd>${v}</dd></div>`;
   return `<div class="nct"><h3>${esc(title)} ${noTag(x)}</h3>${state}</div>${tags?`<div class="top">${tags}</div>`:''}
     <dl class="ncf" data-raw>${F('المكان','Place',esc(d.b?brL(d.b):x.dept||'—'))}${F('القسم','Department',esc(d.cat?lab(CATS,d.cat):'—'))}
-    ${F('سجّلها','Written by',`${esc(x.byName||'—')}${rl?`<small>${esc(L(rl[0],rl[1]))}</small>`:''}`)}${F('الوقت','When',`<span dir="ltr">${esc(x.date||'')}</span><small>${esc(fmtTime(x.at))}</small>`)}</dl>`;
+    ${F('سجّلها','Written by',`${esc(x.byName||'—')}${rl?`<small>${esc(L(rl[0],rl[1]))}</small>`:''}`)}${F('الوقت','When',`<span dir="ltr">${esc(noteDay(x))}</span><small>${esc(fmtTime(x.at))}</small>`)}</dl>`;
 }
 const noteSecH=(a,e,h)=>h?`<div class="ncs"><h4>${esc(L(a,e))}</h4>${h}</div>`:'';
 /* reviewing a note closes it: the branch manager or officer, or management, never whoever wrote it (the main user has nobody above).
@@ -4097,8 +4098,10 @@ function closeHTML(i){
   if(!can)return `<div class="wait">${esc(L('بانتظار المراجعة من مدير الفرع أو الإدارة','Waiting to be reviewed by the branch manager or management'))}</div>`;
   return `<div class="closebox"><details class="solve"><summary>${esc(L('اكتب ما تم عمله (اختياري)','Write what was done (optional)'))}</summary><div class="grid">${F}<div><label>${esc(L('السبب الأساسي','Root cause'))}</label><input data-cause data-keep="cause" value="${esc(i.cause||'')}"></div><div><label>${esc(L('لمنع تكراره','To stop it happening again'))}</label><input data-prev data-keep="prev" value="${esc(i.prevent||'')}"></div></div></details><button class="btn wide" type="button" data-solve>✓ ${esc(L('تمت المراجعة','Reviewed'))}</button></div>`;
 }
-/* the number of a note: the first letter of its branch, then a count that never repeats */
-const noTag=x=>x.no?`<bdi class="nno">${esc(x.no)}</bdi>`:'';
+/* the number of a note: the first English letter of its branch, then a count that never repeats */
+const noTag=x=>x.no?`<bdi class="nno">${esc(String(x.no).replace('-',''))}</bdi>`:'';
+/* the real day beside the hour: a note written at 01:01 belongs to the evening before, but it is dated the day it was written */
+const noteDay=x=>x.at&&x.date===ksaDay(x.at-dayStart(deptOf(x.dept).b)*36e5)?ksaDay(x.at):x.date||'';
 /* one note in a list: only what is needed to know it. Everything else is inside */
 const unseen=x=>!viewAs&&!!fbUser&&x.uid!==fbUser.uid&&x.status!=='done'&&!(x.seen||{})[fbUser.uid]&&Date.now()-(x.at||0)<3*864e5;
 function noteMini(x){
@@ -4106,7 +4109,7 @@ function noteMini(x){
   return `<article class="iss ncard ${q?'quick ':''}${urgOpen(x)?'high':x.status==='done'?'done':''}" data-dept="${esc(itemDept(x))}" data-id="${esc(x.id||'')}"><button type="button" class="ncb" data-raw data-open="notes|${esc(itemDept(x))}|${esc(x.id)}">
     <span class="nc1">${q?`<b class="nck">${esc(L('ملاحظة سريعة','Quick note'))}</b>`:`<b class="nck" style="--kc:${g[4]}">${kgIcon(g,20)}${esc(L(g[1],g[2]))}</b>`}${noTag(x)}${x.status==='done'?`<span class="tag ok">✓ ${esc(L('تمت المراجعة','Reviewed'))}</span>`:unseen(x)?`<span class="tag n">${esc(L('جديدة','New'))}</span>`:''}</span>
     <span class="nct2">${esc(txt.slice(0,400)||L('صورة أو تسجيل، افتحها','A photo or a recording; open it'))}</span>
-    <span class="nc3"><b>${esc(brL(deptOf(x.dept).b))}</b> · ${esc(x.byName||'—')} · <span dir="ltr">${esc(x.date||'')} ${esc(fmtTime(x.at))}</span></span></button></article>`;
+    <span class="nc3"><b>${esc(brL(deptOf(x.dept).b))}</b> · ${esc(x.byName||'—')} · <span dir="ltr">${esc(noteDay(x))} ${esc(fmtTime(x.at))}</span></span></button></article>`;
 }
 /* urgent notes nobody has reviewed yet have their own box above the list, and are not repeated in it */
 const urgOpened={};
@@ -4293,7 +4296,7 @@ const redrawNotes=()=>{renderNotes();langify($('v-notes'))};
 {let t=0;$('nBy').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(redrawNotes,180)})}
 $('nMore').onclick=()=>{$('nMoreBox').hidden=!$('nMoreBox').hidden;$('nMore').setAttribute('aria-expanded',!$('nMoreBox').hidden)};
 $('nClear').onclick=()=>{$('nTo').value=bizDate();$('nFrom').value=addDays(bizDate(),-29);document.querySelector('#nChips [data-s=open]').click()};
-/* "ط-15", "ط15" and "15" all find note 15; anything else is a name */
+/* "T15", "t-15" and "15" all find note 15; anything else is a name */
 const noKey=s=>fold(s).replace(/[^\p{L}\p{N}]/gu,'');
 const byOrNo=(x,q)=>/\d/.test(q)?!!x.no&&(noKey(x.no)===q||(/^\d+$/.test(q)&&noKey(x.no).replace(/^\p{L}+/u,'')===q)):noKey(x.byName).includes(q);
 function renderNotes(){
