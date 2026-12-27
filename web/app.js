@@ -980,7 +980,7 @@ const lastDays=(n,to)=>{const a=[];for(let i=0;i<=n;i++)a.push(addDays(to||bizDa
 const ownAll={};
 const colPath=(c,d)=>c==='fin'?'fin':`depts/${d}/${c}`;
 const docOf=(c,d)=>x=>({id:x.id,_c:c,_dept:d==='_'?'':d,...x.data()});
-function resetData(){PAYL=[];payOn=payRdy=payOpen=false;payM=payKey='';PMON={};$('lyForm').open=false;say('lyMsg','');DEVL={};DEVRDY={};devOn=false;for(const k in DEVC)delete DEVC[k];LIVE={};OLD={};RDY={};oldFrom={};oldBusyN=0;msgs=[];msgReady=false;ownInbox=[];inReady=false;DRAFTS=[];draftsReady=false;DIR={};mtOn=false;STAT=null;TASKS={};tkReady={};SHARES=[];shOn=shReady=false}
+function resetData(){mTab='in';mSel.clear();msgOpen.clear();ownInbox=[];PAYL=[];payOn=payRdy=payOpen=false;payM=payKey='';PMON={};$('lyForm').open=false;say('lyMsg','');DEVL={};DEVRDY={};devOn=false;for(const k in DEVC)delete DEVC[k];LIVE={};OLD={};RDY={};oldFrom={};oldBusyN=0;msgs=[];msgReady=false;ownInbox=[];inReady=false;DRAFTS=[];draftsReady=false;DIR={};mtOn=false;STAT=null;TASKS={};tkReady={};SHARES=[];shOn=shReady=false}
 function startLive(){
   const from=liveFrom(),days=lastDays(LIVE_DAYS);
   COLS.forEach(c=>{LIVE[c]={};OLD[c]={};RDY[c]={};colSubs(c).forEach(([k,d,m])=>{
@@ -1036,14 +1036,16 @@ function subOldSent(){OLDSENT=[];if(cashSendDepts().length&&!isMgmt())dataSubs.p
 function subDrafts(){dataSubs.push(fs.collection(`users/${fbUser.uid}/drafts`).onSnapshot(META,s=>{DRAFTS=s.docs.map(x=>({id:x.id,...x.data()})).sort(sortInc);if(!s.metadata.fromCache)draftsReady=true;renderSoon()},fail))}
 /* names and jobs of colleagues a note can be shown to: the same branch, and the office */
 let DEPB={};
-function subDir(){DEPB={};if(isMgmt())return;const l=OFFICE_ROLES.includes(role)||['whead','execchef'].includes(role)?['office']:uniq(['office',...myBranches()]);l.forEach(b=>dataSubs.push(fs.doc('dir/'+b).onSnapshot(s=>{DIR[b]=s.exists?s.data().list||[]:[];DEPB[b]=s.exists?s.data().dep||[]:[];{const m=new Map();Object.values(DEPB).flat().forEach(p=>m.set(p.id,p));DEPL=[...m.values()]}drawTo()},()=>{})))}
+function subDir(){DEPB={};if(isMgmt())return;const l=role==='hr'?['office','mgmt']:OFFICE_ROLES.includes(role)||['whead','execchef'].includes(role)?['office']:uniq(['office',...myBranches()]);l.forEach(b=>dataSubs.push(fs.doc('dir/'+b).onSnapshot(s=>{DIR[b]=s.exists?s.data().list||[]:[];DEPB[b]=s.exists?s.data().dep||[]:[];{const m=new Map();Object.values(DEPB).flat().forEach(p=>m.set(p.id,p));DEPL=[...m.values()]}drawTo()},()=>{})))}
 const DIR_OFFICE=['procurement','maint','whead','execchef'];
 /* maintenance and the executive chef: the branches chosen for them, none = every branch. A warehouse officer: their warehouse */
 const officeBr=u=>u.role==='whead'?(u.branches&&u.branches.length?u.branches:[u.branch||'wh']):['maint','execchef'].includes(u.role)?u.branches||[]:[];
 function dirLists(us){
-  const out={office:[]};BRANCHES.forEach(b=>{if(b.id!=='wh')out[b.id]=[]});
+  /* "mgmt" is read by HR alone: only they, the CEO and operations may write to management */
+  const out={office:[],mgmt:[]};BRANCHES.forEach(b=>{if(b.id!=='wh')out[b.id]=[]});
   Object.entries(us).sort((a,b)=>a[0]<b[0]?-1:1).forEach(([id,u])=>{const p={id,name:u.name||'',role:u.role};
-    if(DIR_OFFICE.includes(u.role)){const bs=officeBr(u);out.office.push(bs.length?{...p,bs}:p)}
+    if(['owner','ceo','opsmgr'].includes(u.role))out.mgmt.push(p);
+    else if(DIR_OFFICE.includes(u.role)){const bs=officeBr(u);out.office.push(bs.length?{...p,bs}:p)}
     else if([...BR_ROLES,'headchef',...STAFF_ROLES,...LEGACY_ROLES].includes(u.role))userBranches(u).forEach(b=>{if(out[b])out[b].push(p)})});
   return out;
 }
@@ -1538,15 +1540,21 @@ const noReceiver=()=>role==='owner'&&!viewAs?allHand().filter(x=>x.st==='sent'&&
 const allHand=()=>rows('hand').filter(x=>!x.void);
 const toCheck=()=>[...allCash(),...allBuys(),...allStock(),...allDeps()];
 /* everyone's inbox: messages from the main user, questions about what they sent, answers, forwarded items.
-   The main user also sees the messages they sent. */
-const myInbox=()=>role==='owner'?ownInbox:msgs;
+   Whoever may send also sees what they sent, and nobody else's. */
+const myInbox=()=>ownInbox;
 const unreadCount=()=>!fbUser?0:myInbox().filter(m=>!m.read).length;
+const MSG_SENDERS=['owner','ceo','opsmgr','hr','brmgr','brhead'],canSend=()=>!viewAs&&MSG_SENDERS.includes(role);
+const SENT={};
 function subMsgs(){
-  const inbox=fs.collection(`users/${fbUser.uid}/inbox`).orderBy('at','desc').limit(150);
-  if(role==='owner'){
-    dataSubs.push(fs.collection('messages').orderBy('at','desc').limit(150).onSnapshot(META,s=>{msgs=s.docs.map(x=>({id:x.id,...x.data()}));if(!s.metadata.fromCache)msgReady=true;renderSoon()},fail));
-    dataSubs.push(inbox.onSnapshot(META,s=>{ownInbox=s.docs.map(x=>({id:x.id,...x.data()}));if(!s.metadata.fromCache)inReady=true;renderSoon()},fail));
-  }else dataSubs.push(inbox.onSnapshot(META,s=>{msgs=s.docs.map(x=>({id:x.id,...x.data()}));if(!s.metadata.fromCache)msgReady=inReady=true;renderSoon()},fail));
+  const got=(k,s)=>{SENT[k]=s.docs.map(x=>({id:x.id,...x.data()}));const m=new Map();Object.values(SENT).forEach(l=>l.forEach(x=>{if(x.from===fbUser.uid)m.set(x.id,x)}));msgs=[...m.values()].sort((a,b)=>b.at-a.at);if(!s.metadata.fromCache)msgReady=true;renderSoon()};
+  for(const k in SENT)delete SENT[k];
+  if(canSend()){
+    /* what I sent in the last four months; messages from before had no month and all came from the main user */
+    const mine=fs.collection('messages').where('from','==',fbUser.uid),mo=[0,1,2,3].map(n=>{const d=new Date(bizDate().slice(0,7)+'-15T12:00:00Z');d.setUTCMonth(d.getUTCMonth()-n);return d.toISOString().slice(0,7)});
+    dataSubs.push(mine.where('mo','in',mo).limit(300).onSnapshot(META,s=>got('new',s),fail));
+    if(role==='owner')dataSubs.push(mine.limit(100).onSnapshot(META,s=>got('old',s),fail));
+  }else msgReady=true;
+  dataSubs.push(fs.collection(`users/${fbUser.uid}/inbox`).orderBy('at','desc').limit(150).onSnapshot(META,s=>{ownInbox=s.docs.map(x=>({id:x.id,...x.data()}));if(!s.metadata.fromCache)inReady=true;renderSoon()},fail));
 }
 const fileCache={},pdfUrl={};
 
@@ -2564,25 +2572,36 @@ $('pCsv').onclick=()=>{
     list.map(x=>[x.date,dname(x.dept),x.emp,x.t==='hr'?'HR decision':'Penalty',lab(PEN,x.type),x.amount,x.days,x.what,x.byName,x.hr?(x.hrBy||'Yes'):'',x.hrNote]));
 };
 
-/* ---------- messages from the main user ---------- */
+/* ---------- messages ---------- */
 const mSel=new Set();
-const GROUPS=[['all','الكل','Everyone',()=>true],['mgmt','الإدارة','Management',u=>['ceo','opsmgr'].includes(u.role)],['brmgr','مديرو الفروع','Branch managers',u=>u.role==='brmgr'],
+const GROUPS=[['all','الكل','Everyone',()=>true],['mgmt','الإدارة','Management',u=>['owner','ceo','opsmgr'].includes(u.role)],['brmgr','مديرو الفروع','Branch managers',u=>u.role==='brmgr'],
   ['brteam','مسؤولو ومشرفو الفروع','Branch officers and supervisors',u=>['brhead','brsup',...CHEFS,...LEGACY_ROLES].includes(u.role)],['cashier','الكاشير والكباتن','Cashiers and captains',u=>['cashier','captain'].includes(u.role)],['crew','الويتر والباريستا والشيف والعمال','Waiters, baristas, chefs, workers',u=>CREW_ROLES.includes(u.role)],
   ['office','المحاسب والمشتريات والمستودع والموارد البشرية','Accountant, procurement, warehouse, HR',u=>['accountant','procurement','whead','maint','hr'].includes(u.role)]];
-const ROLE_ORDER=['ceo','opsmgr','brmgr','brhead','brsup',...CHEFS,'cashier','captain',...CREW_ROLES,'accountant','whead','procurement','maint','hr',...LEGACY_ROLES];
-const msgPeople=()=>Object.entries(users).filter(([id,u])=>id!==(fbUser&&fbUser.uid)&&ROLE_ORDER.includes(u.role))
-  .sort((a,b)=>ROLE_ORDER.indexOf(a[1].role)-ROLE_ORDER.indexOf(b[1].role)||DEPTS.findIndex(d=>d.id===a[1].dept)-DEPTS.findIndex(d=>d.id===b[1].dept)||String(a[1].name||'').localeCompare(String(b[1].name||'')));
+const ROLE_ORDER=['owner','ceo','opsmgr','brmgr','brhead','brsup',...CHEFS,'cashier','captain',...CREW_ROLES,'accountant','whead','procurement','maint','hr',...LEGACY_ROLES];
+/* who I may write to. The main user, the CEO and operations: everyone. HR: management.
+   A branch manager or officer: their own branch only, never management; the officer also reaches the branch manager.
+   The database rules check the same thing */
+function msgPeople(){
+  const me1=fbUser&&fbUser.uid;let l;
+  if(isMgmt())l=Object.entries(users);
+  else if(role==='hr')l=(DIR.mgmt||[]).map(p=>[p.id,{name:p.name,role:p.role}]);
+  else if(TASK_DOWN[role]){const may=[...TASK_DOWN[role],...(role==='brhead'?['brmgr']:[])],m=new Map();
+    myBranches().forEach(b=>(DIR[b]||[]).filter(p=>may.includes(p.role)).forEach(p=>{const u=m.get(p.id)||{name:p.name,role:p.role,branches:[]};u.branches.push(b);m.set(p.id,u)}));l=[...m]}
+  else l=[];
+  return l.filter(([id,u])=>id!==me1&&ROLE_ORDER.includes(u.role)).sort((a,b)=>ROLE_ORDER.indexOf(a[1].role)-ROLE_ORDER.indexOf(b[1].role)||DEPTS.findIndex(d=>d.id===a[1].dept)-DEPTS.findIndex(d=>d.id===b[1].dept)||String(a[1].name||'').localeCompare(String(b[1].name||'')));
+}
 const roleText=u=>{const r=ROLE_L[u.role]||[u.role,u.role];return L(r[0],r[1])+(userBranches(u).length&&u.role!=='head'?' — '+userBranches(u).map(brL).join(L('، ',', ')):u.dept?' — '+deptS(u.dept):'')};
 const msgHere=()=>{const b=$('m_br').value;return msgPeople().filter(([,u])=>!b||placesOf(u).includes(b))};
 function renderCompose(){
   fillPlace('m_br',placeOpts(msgPeople(),([,u])=>placesOf(u)));
-  const ppl=msgHere();
-  [...mSel].forEach(id=>{if(!users[id])mSel.delete(id)});
+  $('mWho').textContent=isMgmt()?L('اكتب لأي شخص أو مجموعة، مع صورة أو PDF أو رسالة صوتية.','Write to anyone or a group, with a photo, a PDF or a voice note.'):role==='hr'?L('رسائلك من هنا للإدارة فقط.','From here you write to management only.'):L('لموظفي فرعك فقط. الأمور اللي تخص الإدارة سجّلها كملاحظة.','To your branch\'s staff only. Log anything for management as a note.');
+  const all=new Map(msgPeople()),ppl=msgHere();$('m_br').closest('div').hidden=$('m_br').options.length<3;
+  [...mSel].forEach(id=>{if(!all.has(id))mSel.delete(id)});
   $('m_groups').innerHTML=GROUPS.filter(g=>g[0]==='all'?ppl.length:ppl.some(([,u])=>g[3](u))).map(g=>`<button type="button" class="chip" data-grp="${g[0]}">${g[1]} · ${g[2]}</button>`).join('')+(mSel.size?'<button type="button" class="chip" data-grp="none">مسح · Clear</button>':'');
   $('m_people').innerHTML=ppl.length?ppl.map(([id,u])=>`<label class="pick" data-raw><input type="checkbox" value="${esc(id)}"${mSel.has(id)?' checked':''}><span><b>${esc(u.name||u.email||'')}</b><small>${esc(roleText(u))}</small></span></label>`).join('')
     :`<div class="empty" data-raw>${esc(L('لا يوجد أحد في الفريق بعد','Nobody in the team yet'))}</div>`;
   $('m_count').textContent=L(`المختارون: ${mSel.size}`,`${mSel.size} chosen`);
-  drawPicked('m_picked',[...mSel].filter(id=>!ppl.some(p=>p[0]===id)).map(id=>users[id].name||users[id].email||''));
+  drawPicked('m_picked',[...mSel].filter(id=>!ppl.some(p=>p[0]===id)).map(id=>all.get(id).name||all.get(id).email||''));
 }
 $('m_br').addEventListener('change',renderCompose);
 $('m_groups').addEventListener('click',e=>{const c=e.target.closest('[data-grp]');if(!c)return;const g=GROUPS.find(x=>x[0]===c.dataset.grp);
@@ -2590,9 +2609,9 @@ $('m_groups').addEventListener('click',e=>{const c=e.target.closest('[data-grp]'
 $('m_people').addEventListener('change',e=>{const i=e.target.closest('input');if(!i)return;if(i.checked)mSel.add(i.value);else mSel.delete(i.value);$('m_count').textContent=L(`المختارون: ${mSel.size}`,`${mSel.size} chosen`)});
 $('fm').addEventListener('submit',async e=>{
   e.preventDefault();
-  if(role!=='owner'||!fs)return;
+  if(!canSend()||!fs)return;
   if(mRec.busy()){say('mMsg','أوقف التسجيل أولاً · Stop the recording first',1);return}
-  const to=[...mSel].filter(id=>users[id]);
+  const all=new Map(msgPeople()),to=[...mSel].filter(id=>all.has(id));
   if(!to.length){say('mMsg','اختر من ترسل له · Choose who to send it to',1);return}
   if(!val('m_text')&&!mPick.items.length&&!mRec.clips.length){say('mMsg','اكتب رسالة أو أرفق ملفاً · Write a message or attach a file',1);return}
   const btn=$('mBtn');btn.disabled=true;say('mMsg','جاري الإرسال… · Sending…');
@@ -2600,12 +2619,11 @@ $('fm').addEventListener('submit',async e=>{
     const ref=fs.collection('messages').doc(),base=`messages/${ref.id}/files`;
     const fr=await saveFiles(base,mPick.items);
     for(const c of mRec.clips){try{const f=fs.collection(base).doc();if(await save(f,{data:c.data,kind:'audio',name:'voice',secs:c.secs,uid:fbUser.uid,at:Date.now()})==='queued')fr.queued=true;fr.files.push({id:f.id,kind:'audio',name:'voice',secs:c.secs});fileCache[base+'/'+f.id]=c.data}catch(err){fr.lost++}}
-    const toNames={},at=Date.now(),text=val('m_text');to.forEach(id=>{toNames[id]=users[id].name||users[id].email||''});
-    /* the message for the main user, and a copy in each person's inbox */
-    const b=fs.batch();
-    b.set(ref,{from:fbUser.uid,fromName:myName(),to,toNames,text,files:fr.files,at,readBy:{},pushed:false});
-    to.forEach(id=>b.set(fs.doc(`users/${id}/inbox/${ref.id}`),{mid:ref.id,from:fbUser.uid,fromName:myName(),text,files:fr.files,at,read:false,readAt:null}));
-    const r=await commit(b);
+    const toNames={},at=Date.now(),text=val('m_text');to.forEach(id=>{toNames[id]=all.get(id).name||all.get(id).email||''});
+    /* the message for whoever sent it, and a copy in each person's inbox. Outside management each copy goes on its own, since the rules look up every person */
+    const head={mo:bizDate().slice(0,7),from:fbUser.uid,fromName:myName(),to,toNames,text,files:fr.files,at,readBy:{},pushed:false},copy={mid:ref.id,from:fbUser.uid,fromName:myName(),text,files:fr.files,at,read:false,readAt:null},box=id=>fs.doc(`users/${id}/inbox/${ref.id}`);let r;
+    if(isMgmt()){const b=fs.batch();b.set(ref,head);to.forEach(id=>b.set(box(id),copy));r=await commit(b)}
+    else{r=await save(ref,head);const q=await Promise.all(to.map(id=>save(box(id),copy)));if(q.includes('queued'))r='queued'}
     $('m_text').value='';mPick.clear();mRec.clear();mSel.clear();renderCompose();const okS=r!=='queued'&&!fr.queued&&!fr.lost&&!fr.big;
     say('mMsg',r==='queued'||fr.queued?QUEUED:fr.lost||fr.big?'أُرسلت الرسالة بدون بعض المرفقات · Sent without some attachments':'تم إرسال الرسالة ✓ · Message sent',!!(fr.lost||fr.big));
     if(okS){mTab='out';say('mMsg','');renderMessages();scrollTo({top:0});note(L('تم إرسال الرسالة ✓','Message sent ✓'),1)}
@@ -2630,19 +2648,19 @@ function msgCard(m,mode){
 }
 let marking=false;
 async function markRead(){
-  if(marking||!fbUser||viewAs||document.hidden||current!=='messages'||(role==='owner'&&mTab!=='in'))return;
+  if(marking||!fbUser||viewAs||document.hidden||current!=='messages'||(canSend()&&mTab!=='in'))return;
   const un=myInbox().filter(m=>!m.read);if(!un.length)return;
   marking=true;
   try{for(const m of un){const t=Date.now();
     try{await fs.doc(`users/${fbUser.uid}/inbox/${m.id}`).update({read:true,readAt:t})}catch(err){continue}
-    /* the read receipt the main user sees */
+    /* the read receipt the sender sees */
     if(m.mid)fs.doc('messages/'+m.mid).update({['readBy.'+fbUser.uid]:t}).catch(()=>{})}}finally{marking=false}
 }
-/* the main user also writes: what came, what was sent, and a new message each have a tab */
+/* whoever may send: what came, what was sent, and a new message each have a tab */
 let mTab='in';
 $('mTabs').addEventListener('click',e=>{const b=e.target.closest('[data-mt]');if(!b)return;mTab=b.dataset.mt;renderMessages();hydratePhotos();hydrateFiles()});
 function renderMessages(){
-  const owner=role==='owner',T=owner?mTab:'';
+  const owner=canSend(),T=owner?mTab:'';
   $('mTabs').hidden=!owner;if(owner)$('mTabs').innerHTML=[['in',L('وصلتني','Received'),unreadCount()+sharedNew()],['out',L('أرسلتها','Sent'),msgs.length],['new',L('+ رسالة جديدة','+ New message'),0]].map(t=>`<button type="button" class="ntab" data-mt="${t[0]}" aria-pressed="${t[0]===mTab}">${esc(t[1])}${t[2]?`<b>${t[2]}</b>`:''}</button>`).join('');
   $('mCompose').hidden=T!=='new';$('msgTitle').hidden=owner;$('msgList').hidden=owner&&T!=='out';
   {const l=sharedList();$('shBox').hidden=!l.length||(owner&&T!=='in');keepTyping('shIn',l.slice(0,60).map(x=>itemRow(x,!viewAs&&!(x.seen||{})[fbUser.uid]?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:'')).join(''))}
@@ -2653,7 +2671,7 @@ function renderMessages(){
   if(owner)keepTyping('msgIn',waiting(inReady,inb.map(inboxCard).join(''),'لا توجد رسائل · No messages'));
   $('msgTitle').innerHTML='رسائلك: من الإدارة، أسئلة وأجوبة <span class="en">Your messages: from management, questions and answers</span>';
   if(owner)$('msgList').innerHTML=waiting(msgReady,msgs.map(m=>msgCard(m,'sent')).join(''),'لم ترسل أي رسالة بعد · No messages sent yet');
-  else keepTyping('msgList',waiting(msgReady,msgs.map(inboxCard).join(''),'لا توجد رسائل · No messages'));
+  else keepTyping('msgList',waiting(inReady,inb.map(inboxCard).join(''),'لا توجد رسائل · No messages'));
   setTimeout(markRead,1500);
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)markRead()});

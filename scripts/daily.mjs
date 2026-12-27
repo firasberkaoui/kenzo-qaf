@@ -319,13 +319,21 @@ async function main() {
   }
 
   if (mode === 'messages') {
-    // New messages from the main user: tell each person they have one, once.
+    // New messages: tell each person they have one, once. Only people the sender may write to (the rules check each copy too).
+    const brs = u => [u.branch || dept(u.dept).b, ...(u.branches || [])].filter(Boolean);
+    const mayWrite = (s, u) => {
+      if (['pending', 'off'].includes(u.role)) return false;
+      if (!s || ['owner', 'ceo', 'opsmgr'].includes(s.role)) return true;
+      if (s.role === 'hr') return ['owner', 'ceo', 'opsmgr'].includes(u.role);
+      const low = ['brsup', 'headchef', 'cashier', 'captain', 'waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker'];
+      return ['brmgr', 'brhead'].includes(s.role) && brs(s).some(b => brs(u).includes(b)) && (low.includes(u.role) || u.role === (s.role === 'brmgr' ? 'brhead' : 'brmgr'));
+    };
     const snap = await db.collection('messages').where('pushed', '==', false).limit(50).get();
     let sent = 0;
     for (const m of snap.docs) {
-      const v = m.data(), to = users.filter(u => (v.to || []).includes(u.id));
+      const v = m.data(), by = users.find(u => u.id === v.from), to = users.filter(u => (v.to || []).includes(u.id) && mayWrite(by, u));
       const text = String(v.text || '').split('\n')[0].slice(0, 120) || 'رسالة جديدة · New message';
-      sent += await notify(to, 'رسالة جديدة من الإدارة · New message from management', text, '#messages');
+      sent += await notify(to, by && !['owner', 'ceo', 'opsmgr'].includes(by.role) ? `رسالة من ${by.name || ''} · Message from ${by.name || ''}` : 'رسالة جديدة من الإدارة · New message from management', text, '#messages');
       await m.ref.update({ pushed: true });
     }
     // questions about a report, answers and forwarded items of the last hours: tell each person once
@@ -374,12 +382,13 @@ async function main() {
     const live = u => !['pending', 'off'].includes(u.role), today = businessDay(), H = 36e5, now = Date.now();
     // the names and jobs people can choose from to show a note to (their branch and the office); written only when they change
     {
-      const CREW = ['waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker'], OFFICE = ['procurement', 'maint', 'whead', 'execchef'], dir = Object.fromEntries(['office', ...BRANCH_IDS].map(b => [b, []]));
+      const CREW = ['waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker'], OFFICE = ['procurement', 'maint', 'whead', 'execchef'], dir = Object.fromEntries(['office', 'mgmt', ...BRANCH_IDS].map(b => [b, []]));
       for (const u of users.slice().sort((a, b) => a.id < b.id ? -1 : 1)) {
         const p = { id: u.id, name: u.name || '', role: u.role };
         // maintenance and the executive chef: the branches chosen for them (none = every branch); a warehouse officer: their warehouse
         const bs = u.role === 'whead' ? (u.branches && u.branches.length ? u.branches : [u.branch || 'wh']) : ['maint', 'execchef'].includes(u.role) ? u.branches || [] : [];
-        if (OFFICE.includes(u.role)) dir.office.push(bs.length ? { ...p, bs } : p);
+        if (['owner', 'ceo', 'opsmgr'].includes(u.role)) dir.mgmt.push(p); // read by HR alone, who may write to them
+        else if (OFFICE.includes(u.role)) dir.office.push(bs.length ? { ...p, bs } : p);
         else if (['brmgr', 'brhead', 'brsup', 'cashier', 'captain', ...CREW, 'headchef', 'supervisor', 'head'].includes(u.role)) { for (const b of new Set([u.branch || dept(u.dept).b, ...(u.branches || [])])) if (dir[b]) dir[b].push(p); }
       }
       const dd = (await db.collection('dir').get()).docs, cur = Object.fromEntries(dd.map(d => [d.id, d.data().list])), curDep = Object.fromEntries(dd.map(d => [d.id, d.data().dep]));

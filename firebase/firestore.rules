@@ -170,6 +170,25 @@ service cloud.firestore {
         && request.resource.data.ref.c in ['notes', 'money', 'buys', 'staff', 'stock', 'deps']
         && request.resource.data.text is string && request.resource.data.text.size() < 3000;
     }
+    // Messages. The main user, the CEO and operations write to anyone; HR to management only; a branch manager or officer
+    // to the people of their own branch, never to management. The officer also reaches the branch manager.
+    function msgSender() { return isMgmt() || role() in ['hr', 'brmgr', 'brhead']; }
+    function sharesBranch(u) {
+      return inBranch(u.get('branch', '')) || inBranch(branchOf(u.get('dept', ''))) || (myBranch() != '' && myBranch() in u.get('branches', []))
+        || profile().get('branches', []).hasAny(u.get('branches', []));
+    }
+    function mayWriteTo(u) {
+      return (role() == 'hr' && u.role in ['owner', 'ceo', 'opsmgr'])
+        || (role() in ['brmgr', 'brhead'] && sharesBranch(u)
+            && (u.role in ['cashier', 'captain', 'waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker', 'headchef', 'brsup']
+              || (role() == 'brmgr' && u.role == 'brhead') || (role() == 'brhead' && u.role == 'brmgr')));
+    }
+    function msgOk(to, mid) {
+      return active() && request.resource.data.mid == mid && request.resource.data.from == request.auth.uid
+        && request.resource.data.keys().hasOnly(['mid', 'from', 'fromName', 'text', 'files', 'at', 'read', 'readAt'])
+        && request.resource.data.text is string && request.resource.data.text.size() < 5000
+        && (isMgmt() || mayWriteTo(get(/databases/$(database)/documents/users/$(to)).data));
+    }
     // A question to the person who sent a note or report, from someone who reads it.
     function askOk(to) {
       return request.resource.data.kind == 'ask' && msgBase()
@@ -213,7 +232,7 @@ service cloud.firestore {
       // Each person's inbox: messages from the main user, questions about what they sent, answers, forwarded items.
       match /inbox/{mid} {
         allow read: if isOwner() || (request.auth.uid == uid && active());
-        allow create: if (isOwner() && request.resource.data.mid == mid) || askOk(uid) || replyOk(uid) || fwdOk(mid);
+        allow create: if msgOk(uid, mid) || askOk(uid) || replyOk(uid) || fwdOk(mid);
         allow update: if active() && ((request.auth.uid == uid && onlyChanged(['read', 'readAt', 'answers']))
           || (resource.data.get('kind', '') == 'fwd' && fwdOk(mid)));
         allow delete: if isOwner();
@@ -238,7 +257,7 @@ service cloud.firestore {
 
     // Names and jobs only (no email or phone), to choose who else sees a note: your own branch and the office.
     match /dir/{b} {
-      allow read: if isMgmt() || (active() && (b == 'office' || inBranch(b)));
+      allow read: if isMgmt() || (active() && (b == 'office' || inBranch(b) || (b == 'mgmt' && isHR())));
       allow write: if isOwner();
     }
     // How many saved notes people have not sent for more than 3 days: the number, never the content. Written by the scheduled job.
@@ -609,18 +628,21 @@ service cloud.firestore {
       allow delete: if isOwner();
     }
 
-    // Messages from the main user. Only the main user reads this folder; each person gets
+    // Messages. Whoever sent one reads it here, with who opened it; each person gets
     // their copy in users/{uid}/inbox, and can only mark it read here.
     match /messages/{mid} {
-      allow read, create, delete: if isOwner();
+      allow read: if isOwner() || (active() && resource.data.from == request.auth.uid);
+      allow create: if msgSender() && request.resource.data.from == request.auth.uid && request.resource.data.to is list
+        && request.resource.data.to.size() > 0 && request.resource.data.pushed == false && request.resource.data.readBy.size() == 0;
+      allow delete: if isOwner();
       allow update: if isOwner()
         || (signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)/inbox/$(mid))
             && onlyChanged(['readBy'])
             && request.resource.data.readBy.diff(resource.data.readBy).affectedKeys().hasOnly([request.auth.uid]));
       match /files/{fid} {
-        allow read: if isOwner()
+        allow read: if isOwner() || (active() && resource.data.uid == request.auth.uid)
           || (signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)/inbox/$(mid)));
-        allow create: if isOwner() && mine() && smallFile();
+        allow create: if msgSender() && mine() && smallFile();
         allow delete: if isOwner();
       }
     }
