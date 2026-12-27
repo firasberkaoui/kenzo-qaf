@@ -25,7 +25,9 @@ export const QAF = new Set(['qaf']);
 const branchName = d => String(d.ar).split(' — ')[0];
 const inBr = (u, b) => u.branch === b || (u.branches || []).includes(b);
 export const BRANCH_IDS = ['taif', 'makkah', 'jeddah', 'qaf', 'ck'];
+let BR_NEW = [];
 export function addPlaces(v) {
+  BR_NEW = v && v.branches || [];
   const br = Object.fromEntries((v && v.branches || []).map(b => [b.id, b])), base = { taif: ['كنزو الطائف', 'Kenzo Taif'], makkah: ['كنزو مكة', 'Kenzo Makkah'], jeddah: ['كنزو جدة', 'Kenzo Jeddah'], qaf: ['قاف الطائف', 'Qaf Taif'], ck: ['المطبخ المركزي', 'Main kitchen'], wh: ['المستودع', 'Warehouse'] };
   for (const b of Object.values(br)) if (b.brand === 'QAF') QAF.add(b.id);
   for (const id of Object.keys(br)) if (!BRANCH_IDS.includes(id)) BRANCH_IDS.push(id);
@@ -274,6 +276,21 @@ function readKey(raw) {
   throw new Error('The secret FIREBASE_SERVICE_ACCOUNT is not the key file. Open the downloaded .json file as text and paste all of it, from { to }.');
 }
 
+// The letter of a branch in its note numbers; the same as noLetter in the app.
+const NO_L = { taif: 'ط', makkah: 'م', jeddah: 'ج', qaf: 'ق', ck: 'مط', wh: 'مس' };
+function noLetter(b) {
+  if (NO_L[b]) return NO_L[b];
+  const used = new Set(Object.values(NO_L));
+  let out = '';
+  for (const v of BR_NEW) {
+    const n = String(v.ar || '').replace(/^(كنزو|قاف)\s+/, '').replace(/^ال/, '').replace(/\s+/g, '') || 'ف', w = v.brand === 'QAF' ? 'ق' + n : n;
+    const l = [1, 2, 3].map(k => w.slice(0, k)).find(c => !used.has(c)) || w.slice(0, 2) + used.size;
+    used.add(l);
+    if (v.id === b) out = l;
+  }
+  return out || 'ف';
+}
+
 async function main() {
   const mode = process.argv[2] || 'summary';
   if (!process.env.FIREBASE_SERVICE_ACCOUNT) { console.log('FIREBASE_SERVICE_ACCOUNT is not set yet; nothing to do.'); return; }
@@ -454,6 +471,32 @@ async function main() {
       const s = await db.doc('stats/drafts').get();
       if (!s.exists || JSON.stringify(s.data().list) !== JSON.stringify(counts)) await db.doc('stats/drafts').set({ at: now, list: counts });
     }
+    // Every note has a number: the first letter of its branch and a count, "ط-15". The app takes it from counters/{branch} when it sends;
+    // a note sent with no internet, and every note from before 27 December 2026, gets it here. The oldest first.
+    // The first time, notes management had already marked as reviewed are closed too, since the two are now one thing (repairs are left alone).
+    {
+      const mark = db.doc('stats/notes37'), first = !(await mark.get()).exists, todo = [];
+      for (const d of DEPTS) {
+        const q = db.collection(`depts/${d.id}/notes`);
+        for (const m of (await (first ? q : q.where('no', '==', '')).get()).docs) {
+          const v = m.data();
+          if (!['inc', 'quick'].includes(v.t)) continue;
+          if (first && v.t === 'inc' && v.chk === true && v.status !== 'done' && v.kind !== 'equipment') await m.ref.update({ status: 'done', doneAt: v.chkAt || Date.now(), doneBy: v.chkBy || '' });
+          if (!v.no) todo.push({ ref: m.ref, b: d.b, at: v.at || 0 });
+        }
+      }
+      todo.sort((a, b) => a.at - b.at);
+      for (const t of todo) {
+        const c = db.doc('counters/' + t.b);
+        await db.runTransaction(async x => {
+          const s = await x.get(c), o = s.exists ? s.data() : null, n = o ? o.n + 1 : 1, l = o ? o.l : noLetter(t.b);
+          x.set(c, { n, l, at: Date.now() });
+          x.update(t.ref, { no: l + '-' + n });
+        });
+      }
+      if (first) await mark.set({ at: Date.now() });
+      if (todo.length) console.log(`numbered ${todo.length} notes`);
+    }
     const team = d => { for (const f of [u => (u.role === 'maint' && (!(u.branches || []).length || inBr(u, d.b))) || (u.role !== 'maint' && u.mnt === true), u => ['opsmgr', 'ceo'].includes(u.role), u => u.role === 'owner']) { const l = users.filter(u => live(u) && f(u)); if (l.length) return l; } return []; };
     // the branch manager and officer of a department's branch
     const leadsOf = d => users.filter(u => live(u) && ['brmgr', 'brhead'].includes(u.role) && inBr(u, d.b));
@@ -472,13 +515,13 @@ async function main() {
       // a note from the branch: to its manager and officer. Management sees it in the app and is told only of urgent ones (below); of all, when the branch has neither
       for (const m of (await col.where('bp', '==', true).get()).docs) {
         const v = m.data(), mg = users.filter(u => live(u) && ['opsmgr', 'ceo'].includes(u.role)), l = leadsOf(d);
-        if (v.kind !== 'equipment') sent += await notify((l.length ? l : v.uPush ? [] : mg).filter(u => u.id !== v.uid), v.urg === 'high' || v.allergy ? '🚨 ملاحظة عاجلة في فرعك · Urgent note in your branch' : 'ملاحظة جديدة في فرعك · A new note in your branch', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.memo || v.item || '').slice(0, 100)}`, l.length ? '#crew' : '#notes');
+        if (v.kind !== 'equipment') sent += await notify((l.length ? l : v.uPush ? [] : mg).filter(u => u.id !== v.uid), v.urg === 'high' || v.allergy ? '🚨 ملاحظة عاجلة في فرعك · Urgent note in your branch' : 'ملاحظة جديدة في فرعك · A new note in your branch', `${v.no ? v.no + ' · ' : ''}${v.byName || ''} · ${d.ar}: ${String(v.detail || v.memo || v.item || '').slice(0, 100)}`, l.length ? '#crew' : '#notes');
         await m.ref.update({ bp: false });
       }
       // an urgent note: to management, and to the chefs who read it (their own kitchen, or a food note from the hall)
       for (const m of (await col.where('uPush', '==', true).get()).docs) {
         const v = m.data();
-        if (v.status !== 'done') sent += await notify(users.filter(u => live(u) && (['owner', 'opsmgr', 'ceo'].includes(u.role) || cook(u, d) || (v.toC || []).includes(u.id)) && u.id !== v.uid), '🚨 ملاحظة عاجلة · Urgent note', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.item || '').slice(0, 100)}`, '#notes');
+        if (v.status !== 'done') sent += await notify(users.filter(u => live(u) && (['owner', 'opsmgr', 'ceo'].includes(u.role) || cook(u, d) || (v.toC || []).includes(u.id)) && u.id !== v.uid), '🚨 ملاحظة عاجلة · Urgent note', `${v.no ? v.no + ' · ' : ''}${v.byName || ''} · ${d.ar}: ${String(v.detail || v.item || '').slice(0, 100)}`, '#notes');
         await m.ref.update({ uPush: false });
       }
       // shown to someone by its sender

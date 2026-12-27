@@ -295,7 +295,9 @@ service cloud.firestore {
         && mine() && request.resource.data.dept == dept
         && request.resource.data.get('to', []) is list && request.resource.data.get('to', []).size() <= 3
         && !request.resource.data.keys().hasAny(['mlog', 'mst', 'seen']) && request.resource.data.get('chk', false) == false
-        && request.resource.data.get('dev', '').matches('(T-[0-9]{3,5})?') && request.resource.data.get('devName', '').size() <= 80;
+        && request.resource.data.get('dev', '').matches('(T-[0-9]{3,5})?') && request.resource.data.get('devName', '').size() <= 80
+        && request.resource.data.get('no', '') is string && request.resource.data.get('no', '').size() <= 14
+        && request.resource.data.get('xq', []) is list && request.resource.data.get('xq', []).size() <= 30;
       // Whoever sent it writes up a quick note, sends their own end-of-day report again, marks a note solved,
       // adds notes and answers questions. A sent note cannot be rewritten, and nobody replaces a colleague's report.
       allow update: if isOwner()
@@ -304,9 +306,11 @@ service cloud.firestore {
             && request.resource.data.get('chk', false) == false
             && ((resource.data.t == 'quick' && request.resource.data.t == 'inc')
               || (resource.data.t == 'rep' && request.resource.data.t == 'rep' && request.resource.data.date == resource.data.date)))
-        || (author() && onlyChanged(['status', 'solution', 'cause', 'prevent', 'doneAt', 'doneBy']))
-        // The branch manager and officer, and management, close a note that reached them and open it again.
-        || ((isMgmt() || leadItem(dept, resource.data) || (leads(dept) && seesNotes(dept))) && resource.data.t in ['inc', 'quick'] && request.resource.data.status in ['open', 'done']
+        // Whoever wrote it says a repair is solved, or opens a note again. Nobody reviews their own note.
+        || (author() && (resource.data.get('kind', '') == 'equipment' || request.resource.data.status == 'open')
+            && onlyChanged(['status', 'solution', 'cause', 'prevent', 'doneAt', 'doneBy']))
+        // The branch manager and officer, and management, review a note that reached them (which closes it) and open it again.
+        || (!author() && (isMgmt() || leadItem(dept, resource.data) || (leads(dept) && seesNotes(dept))) && resource.data.t in ['inc', 'quick'] && request.resource.data.status in ['open', 'done']
             && onlyChanged(['status', 'solution', 'cause', 'prevent', 'doneAt', 'doneBy']))
         || (author() && (addNote() || talkAdd()))
         // Management marks a note or a report as reviewed, never their own.
@@ -441,6 +445,13 @@ service cloud.firestore {
       allow delete: if isOwner();
     }
 
+    // Photos and PDFs of a cash handover: whoever sent it, whoever receives it ("to"), management and the accountant.
+    match /depts/{dept}/hfiles/{id} {
+      allow read: if isMgmt() || isAccountant() || own() || (active() && resource.data.get('to', '') == request.auth.uid);
+      allow create: if closesFor(dept) && mine() && smallFile() && request.resource.data.to is string;
+      allow delete: if isOwner();
+    }
+
     // Cash handed over (t "hand"): the giver writes the amount, whoever may deposit counts it and confirms, then deposits it.
     // Nobody can change the giver's amount, not even the main user, and every count stays in "log".
     match /depts/{dept}/hand/{id} {
@@ -484,6 +495,8 @@ service cloud.firestore {
       allow create: if closesFor(dept) && mine() && request.resource.data.dept == dept && request.resource.data.t == 'hand'
         && request.resource.data.st == 'sent' && request.resource.data.get('void', true) == false
         && request.resource.data.gave is number && request.resource.data.gave > 0 && mayReceive(request.resource.data.toUid)
+        && request.resource.data.get('files', []) is list && request.resource.data.get('files', []).size() <= 6
+        && (!('from' in request.resource.data) || (request.resource.data.from is string && request.resource.data.from <= request.resource.data.date))
         && !request.resource.data.keys().hasAny(['recv', 'recvUid', 'log', 'dep']);
       allow update: if counts() || deposited()
         || (author() && resource.data.st == 'sent' && onlyChanged(['void', 'voidAt']));
@@ -577,7 +590,19 @@ service cloud.firestore {
     // Settings everyone reads: the logos the main user uploads for payment methods and delivery apps.
     match /config/{id} {
       allow read: if signedIn();
+      // The items of the end-of-day report are management's to add; every other setting is the main user's.
       allow write: if isOwner();
+      allow create, update: if id == 'report' && isMgmt() && request.resource.data.keys().hasOnly(['items', 'at', 'by'])
+        && request.resource.data.items is list && request.resource.data.items.size() <= 30;
+    }
+
+    // The count behind the note numbers of each branch: it only goes up, one at a time.
+    match /counters/{b} {
+      function next() { return request.resource.data.keys().hasOnly(['n', 'l', 'at']) && request.resource.data.n is int; }
+      allow get: if active();
+      allow create: if active() && b.matches('[a-z0-9]{2,12}') && next() && request.resource.data.n == 1
+        && request.resource.data.l is string && request.resource.data.l.size() >= 1 && request.resource.data.l.size() <= 4;
+      allow update: if active() && next() && request.resource.data.n == resource.data.n + 1 && request.resource.data.l == resource.data.l;
     }
 
     // Devices (ovens, fridges, machines): each has a number that is on its QR sticker. Name, place and serial number only;

@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='36',box=document.getElementById('v-loading');
+  const V='37',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -365,7 +365,6 @@ $('i_src').innerHTML=opts(SOURCES,'',CHOOSE);
 $('i_action').innerHTML=opts(ACTIONS,'',CHOOSE);
 $('i_reason').innerHTML=opts(COMP_R,'',CHOOSE);
 $('i_urg').innerHTML=opts(URG,'med');
-$('nKind').innerHTML=opts(KG.map(g=>['g:'+g[0],g[1],g[2]]),'','كل التصنيفات · All categories');
 $('aBranch').innerHTML=opts(BR,'','كل الفروع · All');
 {const t=bizDate();$('tDate').value=t;$('nFrom').value=addDays(t,-29);$('nTo').value=t;$('aFrom').value=addDays(t,-6);$('aTo').value=t;}
 
@@ -483,11 +482,11 @@ $('fr').addEventListener('change',e=>{const t=e.target,row=t.closest('.row');if(
 function toggleSales(){
   const dp=deptOf($('r_dept').value),s=dp.sales;
   document.querySelectorAll('#fr [data-svc]').forEach(el=>el.hidden=!s);
-  document.querySelectorAll('#fr [data-kit]').forEach(el=>el.hidden=dp.cat!=='kitchen');
+  drawRepX();
   document.querySelectorAll('#fr [data-ord]').forEach(el=>el.hidden=!ORDER_CATS.has(dp.cat)||STOCK_DEPTS.includes(dp.id));
   document.querySelectorAll('#fr [data-nostock]').forEach(el=>el.hidden=STOCK_DEPTS.includes(dp.id));$('r_stockLink').hidden=!STOCK_DEPTS.includes(dp.id);
 }
-/* the kitchen's daily food-safety checks, as in chain restaurants' HACCP logs */
+/* food-safety checks were part of the kitchen's report until 27 December 2026: only for showing those reports */
 const FS_CHECKS=[['temp','درجات حرارة الثلاجات والفريزرات مسجّلة','Fridge and freezer temperatures logged'],['clean','جدول التنظيف منفّذ','Cleaning schedule done'],
   ['label','الأكل ملصّق ومؤرّخ (الأقدم أولاً)','Food labelled and dated (first in, first out)'],['recv','الطلبيات فُحصت عند الاستلام','Deliveries checked on arrival'],['hand','مغاسل الأيدي مجهزة','Hand-wash stations stocked']];
 /* the payment fields of the cash report */
@@ -653,7 +652,7 @@ $('qNow').onclick=async()=>{
   if(!noteDepts().includes(dept)){say('qMsg','اختر القسم · Choose the department',1);return}btn.disabled=true;say('qMsg','جاري الإرسال… · Sending…');
   try{
     const lv=staffNote(),fx=lv.br?{b:true}:{},ph=await saveFiles(`depts/${dept}/photos`,qPick.items,fx),vo=await saveVoice(dept,qRec.clips,fx);
-    const r=await save(fs.collection(`depts/${dept}/notes`).doc(),{t:'quick',now:true,date:bizDate(deptOf(dept).b),at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,memo:val('q_memo'),photos:[],files:ph.files,voice:vo.ids,status:'open',...lv});
+    const no=await takeNo(dept),r=await save(fs.collection(`depts/${dept}/notes`).doc(),{t:'quick',no,now:true,date:bizDate(deptOf(dept).b),at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,memo:val('q_memo'),photos:[],files:ph.files,voice:vo.ids,status:'open',...lv});
     qPick.clear();qRec.clear();$('q_memo').value='';
     const lost=ph.lost+ph.big+vo.lost;
     say('qMsg',r==='queued'||ph.queued||vo.queued?QUEUED:lost?'أُرسلت بدون بعض المرفقات · Sent without some attachments':lv.br?'وصلت مدير الفرع والإدارة ✓ أكمل تفاصيلها بعد الزحمة · The branch manager and management have it ✓ Add the details after the rush':'وصلت الإدارة ✓ أكمل تفاصيلها بعد الزحمة · Management has it ✓ Add the details after the rush',!!lost);
@@ -662,7 +661,7 @@ $('qNow').onclick=async()=>{
 function quickCard(q,mode){
   const dept=q._dept||q.dept;
   return `<article class="iss quick" data-dept="${esc(dept)}" data-id="${esc(q.id||'')}">
-    ${noteTop(q,L('ملاحظة سريعة','Quick note'),q.status==='done'?'<span class="tag lg ok">✓ مقفلة · Closed</span>':'<span class="tag lg a">بانتظار التفاصيل · Details to come</span>',q.now?'<span class="tag r">عاجلة · Urgent</span>':'')}
+    ${noteTop(q,L('ملاحظة سريعة','Quick note'),q.status==='done'?'<span class="tag lg ok">✓ تمت المراجعة · Reviewed</span>':'<span class="tag lg a">بانتظار التفاصيل · Details to come</span>',q.now?'<span class="tag r">عاجلة · Urgent</span>':'')}
     ${noteSecH('ماذا حدث','What happened',(q.memo?`<p class="txt">${esc(q.memo)}</p>`:'')+voicesHTML(q.voice,dept,q.vtext))}
     ${noteSecH('الصور والملفات','Photos and files',thumbsHTML(q.photos,dept)+filesHTML(q.files,`depts/${dept}/photos`))}
     ${fbUser&&q.uid===fbUser.uid&&q.status!=='done'?'<div class="chips"><button class="btn small" type="button" data-finish>اكتب التفاصيل · Write the details</button><button class="btn ghost small" type="button" data-discard>حذف · Delete</button></div>':''}
@@ -670,7 +669,7 @@ function quickCard(q,mode){
   ${xfoot(q,mode)}</article>`;
 }
 function startFinish(q){
-  editing={id:q.id,draft:!!q.draft,dept:q.dept,at:q.at,date:q.date,photos:q.photos||[],files:q.files||[],voice:q.voice||[]};
+  editing={id:q.id,draft:!!q.draft,no:q.no||'',dept:q.dept,at:q.at,date:q.date,photos:q.photos||[],files:q.files||[],voice:q.voice||[]};
   $('i_date').value=q.date;
   if(q.memo&&!val('i_detail'))$('i_detail').value=q.memo;
   $('i_dept').value=q.dept;
@@ -795,6 +794,7 @@ const NAV=[
   {id:'people',ar:'حسابات الموظفين',en:'Staff accounts',ok:()=>['ceo','opsmgr'].includes(role)},
   {id:'team',ar:'الفريق',en:'Team',ok:()=>role==='owner',b:'pend'},
   {id:'places',ar:'الفروع',en:'Branches',ok:()=>isMgmt()},
+  {id:'repset',ar:'بنود تقرير نهاية اليوم',en:'End-of-day report items',ok:()=>isMgmt()},
   {id:'viewas',ar:'مشاهدة كموظف',en:'View as an employee',ok:()=>role==='owner'},
   {id:'quick',ar:'ملاحظة سريعة',en:'Quick note',ok:noteWriter,b:'dr'},
   {id:'incident',ar:'ملاحظة أو مشكلة',en:'Log a note',ok:noteWriter},
@@ -835,7 +835,7 @@ const I_={home:'<path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/>',tasks:'<rect x="4" y=
   set:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'};
 const MENU_G=[['','','',['home','tasks','messages','mine']],['notes','الملاحظات','Notes',['notes','crew','incident','quick']],['maint','الصيانة','Maintenance',['maint','devices']],
   ['money','المالية','Money',['finance','cash','hand','dep','review','accrep','labour']],['buy','المشتريات','Purchases',['buys','buy','stock']],
-  ['staff','الموظفون','Staff',['drinks','drink','penalties','pen','team','people']],['rep','التقارير','Reports',['today','week','report','analysis','export']],['set','الإعدادات','Settings',['places','shares','viewas']]];
+  ['staff','الموظفون','Staff',['drinks','drink','penalties','pen','team','people']],['rep','التقارير','Reports',['today','week','report','analysis','export']],['set','الإعدادات','Settings',['places','repset','shares','viewas']]];
 const famOf=id=>FAMS.find(f=>f.ids.includes(id)),famOn=f=>f?f.ids.filter(allowedView):[];
 /* the rows of one group for this person: {id, ids (all the pages it stands for), plus, lab} */
 function menuRows(ids){
@@ -1122,7 +1122,7 @@ document.addEventListener('click',async e=>{
   try{
     if(!noteDepts().includes(q.dept))throw Object.assign(new Error('dept'),{code:'permission-denied'});
     const lv=staffNote(),files=await copyFiles(q.files,draftBase(),`depts/${q.dept}/photos`,lv.br?{b:true}:{});
-    await save(fs.collection(`depts/${q.dept}/notes`).doc(),{t:'quick',now:true,date:q.date,at:Date.now(),wroteAt:q.at,dept:q.dept,uid:fbUser.uid,byName:myName(),byRole:role,memo:q.memo||'',photos:[],files,voice:[],status:'open',...lv});
+    await save(fs.collection(`depts/${q.dept}/notes`).doc(),{t:'quick',now:true,date:q.date,at:Date.now(),wroteAt:q.at,no:await takeNo(q.dept),dept:q.dept,uid:fbUser.uid,byName:myName(),byRole:role,memo:q.memo||'',photos:[],files,voice:[],status:'open',...lv});
     await dropDraft(q);note(L('وصلت الإدارة ✓ أكمل تفاصيلها لاحقاً','Management has it ✓ Add the details later'),1);
   }catch(err){b.disabled=false;bad(err&&err.code==='files'?L('تعذّر إرسال المرفقات، حاول مرة ثانية. ملاحظتك ما زالت محفوظة.','The attachments could not be sent; try again. Your note is still saved.'):errText(err))}
 });
@@ -1155,8 +1155,9 @@ const crewNotes=()=>rows('notes').filter(x=>x.br===true&&leadBranch().includes(i
 function renderCrew(){
   const all=crewNotes(),op=x=>x.status!=='done';
   $('crInfo').textContent=L('ملاحظات فرعك من كل الموظفين. الإدارة تشوفها أيضاً.','Every note from your branch\'s staff. Management sees them too.');
-  $('crTabs').innerHTML=[['open',L('مفتوحة','Open'),all.filter(op).length],['done',L('مقفلة','Closed'),all.filter(x=>!op(x)).length]].map(t=>`<button type="button" class="ntab" data-crt="${t[0]}" aria-pressed="${t[0]===crTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
-  keepTyping('crList',waiting(ready('notes'),all.filter(x=>op(x)===(crTab==='open')).sort(sortUrg).map(x=>itemRow(x,(urgOpen(x)?`<span class="tag r">${esc(L('عاجل','Urgent'))}</span> `:'')+(!viewAs&&!(x.seen||{})[fbUser.uid]?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:''))).join(''),'لا توجد ملاحظات هنا ✓ · No notes here'));
+  $('crTabs').innerHTML=[['open',L('بانتظار المراجعة','To review'),all.filter(op).length],['done',L('تمت مراجعتها','Reviewed'),all.filter(x=>!op(x)).length]].map(t=>`<button type="button" class="ntab" data-crt="${t[0]}" aria-pressed="${t[0]===crTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
+  const l=all.filter(x=>op(x)===(crTab==='open')).sort(sortInc),ur=crTab==='open'?l.filter(urgOpen):[],rest=l.filter(x=>!ur.includes(x));
+  keepTyping('crList',urgBox('crew',ur)+(rest.length||!ur.length?waiting(ready('notes'),rest.map(noteMini).join(''),'لا توجد ملاحظات هنا ✓ · No notes here'):''));
 }
 $('crTabs').addEventListener('click',e=>{const b=e.target.closest('[data-crt]');if(b){crTab=b.dataset.crt;renderCrew()}});
 
@@ -1608,7 +1609,7 @@ async function saveFiles(base,items,extra){
   }
   return {files,lost,queued,big};
 }
-const FCOL={photos:'notes',voice:'notes',mfiles:'money',bfiles:'buys',sfiles:'stock',dfiles:'deps',pfiles:'staff'};
+const FCOL={photos:'notes',voice:'notes',mfiles:'money',bfiles:'buys',sfiles:'stock',dfiles:'deps',pfiles:'staff',hfiles:'hand'};
 /* an attachment follows the record it belongs to; what is still private, or came in a message, is the person's own */
 function canDownFile(p){const q=String(p||'').split('/');if(q[0]==='users'||q[0]==='messages')return true;if(q[0]==='fin')return canDown('fin');return canDown(q[2]==='tfiles'?(openRef&&openRef.c)||'notes':FCOL[q[2]]||'notes')}
 function filesHTML(files,base){
@@ -1659,8 +1660,68 @@ $('x_type').innerHTML=opts(XTYPES,'day');$('x_app').innerHTML=opts(APPS,'',CHOOS
 $('x_branch').innerHTML=opts(BR.filter(b=>b[0]!=='hq'));
 $('pDeptF').innerHTML=opts(DEPT_O,'','كل الأقسام · All');$('pTypeF').innerHTML=opts(PEN,'','كل الأنواع · All types');
 $('bBranch').innerHTML=opts(BR,'','كل الفروع · All');$('bDeptF').innerHTML=opts(DEPT_O,'','كل الأقسام · All');$('bForF').innerHTML=opts(BUY_FOR,'','الكل · All');
-$('r_fs').innerHTML=FS_CHECKS.map(c=>`<label><input type="checkbox" id="r_fs_${c[0]}"><span>${esc(c[1])} · ${esc(c[2])}</span></label>`).join('');
-const cPick=makePicker('c'),bPick=makePicker('b'),mPick=makePicker('m'),xPick=makePicker('x'),iPick=makePicker('i'),qPick=makePicker('q'),rPick=makePicker('r'),pPick=makePicker('p'),yPick=makePicker('y'),kPick=makePicker('k');
+/* ---------- items the CEO and the operations manager add to the end-of-day report ----------
+   Kept in config/report. An answer keeps the item's name with it, so a report still reads right after an item is renamed or removed */
+let REPX=[];
+const XQ_K=[['yn','نعم أو لا','Yes or no'],['num','رقم','A number'],['txt','كتابة','Text']],XQ_C=[['kitchen','المطابخ','Kitchens'],['warehouse','المستودعات','Warehouses'],['housing','السكن','Accommodation']];
+const cleanRepX=d=>((d&&Array.isArray(d.items)&&d.items)||[]).filter(q=>q&&q.id&&q.ar&&XQ_K.some(k=>k[0]===q.k)).slice(0,30);
+const subRepX=()=>dataSubs.push(fs.doc('config/report').onSnapshot(META,s=>{REPX=cleanRepX(s.exists?s.data():null);drawRepX();renderSoon()},()=>{}));
+const repXFor=dept=>REPX.filter(q=>!(q.c||[]).length||q.c.includes(deptOf(dept).cat));
+const xqRows=r=>(r.xq||[]).map(q=>[L(q.ar,q.en||q.ar),q.k==='yn'?(q.v?L('نعم','Yes'):L('لا','No')):String(q.v)]);
+/* what is being written, kept through a reload like the rest of the form, and only for the same person */
+let rxVal={},rxUid='';try{const d=JSON.parse(localStorage.getItem('kq-draft')||'null');if(d&&d.f){rxUid=d.uid||'';Object.keys(d.f).forEach(k=>{if(k.startsWith('r_x_'))rxVal[k]=d.f[k]})}}catch(err){}
+$('r_x').addEventListener('input',e=>{if(e.target.dataset.xq){if(fbUser)rxUid=fbUser.uid;rxVal[e.target.id]=e.target.value}});
+function drawRepX(){
+  const l=repXFor($('r_dept').value),box=$('r_x'),k=JSON.stringify(l)+LANG+(fbUser?fbUser.uid:'');$('r_xSec').hidden=!l.length;if(box.dataset.k===k)return;box.dataset.k=k;
+  if(fbUser&&rxUid&&rxUid!==fbUser.uid)rxVal={};
+  box.innerHTML=l.map(q=>{const id='r_x_'+q.id,a=`id="${esc(id)}" data-xq="${esc(q.id)}"`;return `<div><label for="${esc(id)}">${esc(L(q.ar,q.en||q.ar))}</label>${q.k==='yn'?`<select ${a}><option value=""></option><option value="1">${esc(L('نعم','Yes'))}</option><option value="0">${esc(L('لا','No'))}</option></select>`:q.k==='num'?`<input ${a} type="number" inputmode="decimal" step="any">`:`<textarea ${a} maxlength="1000"></textarea>`}</div>`}).join('');
+  box.querySelectorAll('[data-xq]').forEach(n=>{const v=rxVal[n.id];if(v)n.value=v});
+}
+const readRepX=dept=>repXFor(dept).map(q=>{const n=$('r_x_'+q.id),v=n?n.value.trim():'';return v===''?null:{id:q.id,ar:q.ar,en:q.en||'',k:q.k,v:q.k==='yn'?v==='1':q.k==='num'?num(v):v}}).filter(q=>q&&q.v!==null);
+const clearRepX=()=>{rxVal={};document.querySelectorAll('#r_x [data-xq]').forEach(n=>n.value='')};
+/* the page where the items are added, renamed and removed */
+let rsEdit='';
+function renderRepSet(){
+  const C=q=>(q.c||[]).length?XQ_C.filter(c=>q.c.includes(c[0])).map(c=>L(c[1],c[2])).join('، '):L('كل الأقسام','Every department');
+  $('rsList').innerHTML=REPX.map(q=>`<div class="rsrow" data-rs="${esc(q.id)}"><div><b>${esc(L(q.ar,q.en||q.ar))}</b><small>${esc(lab(XQ_K,q.k))} · ${esc(C(q))}</small></div><button class="linkbtn" type="button" data-rsed>${esc(L('تعديل','Edit'))}</button><button class="x" type="button" data-rsdel>${esc(L('حذف','Remove'))}</button></div>`).join('')||`<div class="empty">${esc(L('ما أضفتم أي بند بعد','No items added yet'))}</div>`;
+  $('rsT').textContent=rsEdit?L('تعديل البند','Edit the item'):L('بند جديد','New item');$('rsBtn').textContent=rsEdit?L('حفظ التعديل','Save the change'):L('أضف البند','Add the item');$('rsX').hidden=!rsEdit;
+}
+function rsFill(q){rsEdit=q?q.id:'';$('rs_ar').value=q?q.ar:'';$('rs_en').value=q?q.en||'':'';$('rs_k').value=q?q.k:'yn';$('rs_k').disabled=!!q;document.querySelectorAll('#rs_c input').forEach(i=>i.checked=!!q&&(q.c||[]).includes(i.value));renderRepSet()}
+$('rs_k').innerHTML=opts(XQ_K,'yn');
+$('rs_c').innerHTML=XQ_C.map(c=>`<label><input type="checkbox" value="${c[0]}"><span>${esc(c[1])} · ${esc(c[2])}</span></label>`).join('');
+const saveRepX=l=>fs.doc('config/report').set({items:l,at:Date.now(),by:myName()});
+$('rsX').onclick=()=>{rsFill(null);say('rsMsg','')};
+$('frs').addEventListener('submit',async e=>{
+  e.preventDefault();if(!fs||!fbUser||viewAs||!isMgmt())return;
+  const ar=val('rs_ar').slice(0,80),en=val('rs_en').slice(0,80),c=[...document.querySelectorAll('#rs_c input:checked')].map(i=>i.value);
+  if(!ar){say('rsMsg','اكتب اسم البند · Write the item\'s name',1);$('rs_ar').focus();return}
+  if(REPX.some(q=>q.id!==rsEdit&&norm(q.ar)===norm(ar))){say('rsMsg','هذا البند موجود · This item is already there',1);return}
+  if(!rsEdit&&REPX.length>=30){say('rsMsg','30 بنداً كحد أقصى · 30 items at most',1);return}
+  const was=rsEdit,l=was?REPX.map(q=>q.id===was?{...q,ar,en,c}:q):[...REPX,{id:'q'+Date.now().toString(36),ar,en,k:$('rs_k').value,c}];
+  $('rsBtn').disabled=true;try{await saveRepX(l);REPX=l;rsFill(null);say('rsMsg',was?'تم الحفظ ✓ · Saved ✓':'أُضيف ✓ يظهر الآن في تقرير نهاية اليوم · Added ✓ It now shows in the end-of-day report')}catch(err){say('rsMsg',errText(err),1)}finally{$('rsBtn').disabled=false}
+});
+$('rsList').addEventListener('click',async e=>{
+  const r=e.target.closest('[data-rs]');if(!r||viewAs)return;const q=REPX.find(v=>v.id===r.dataset.rs),d=e.target.closest('[data-rsdel]');if(!q)return;
+  if(e.target.closest('[data-rsed]')){rsFill(q);$('rs_ar').focus();return}
+  if(!d)return;if(!sureTwice(d)){d.textContent=L('اضغط مرة ثانية للحذف','Tap again to remove');return}
+  try{const l=REPX.filter(v=>v.id!==q.id);await saveRepX(l);REPX=l;if(rsEdit===q.id)rsFill(null);renderRepSet();say('rsMsg','حُذف ✓ التقارير القديمة تبقى كما هي · Removed ✓ Older reports stay as they are')}catch(err){say('rsMsg',errText(err),1)}
+});
+
+/* ---------- the number of a note: "ط-15" ----------
+   Each branch has its own count in counters/{branch}. With no internet the note goes without a number, and the server gives it one */
+const NO_L={taif:'ط',makkah:'م',jeddah:'ج',qaf:'ق',ck:'مط',wh:'مس'};
+function noLetter(b){
+  const used=new Set(Object.values(NO_L));if(NO_L[b])return NO_L[b];let out='';
+  for(const v of BRANCHES.filter(x=>!NO_L[x.id])){const n=String(v.ar||'').replace(/^(كنزو|قاف)\s+/,'').replace(/^ال/,'').replace(/\s+/g,'')||'ف',w=v.brand==='QAF'?'ق'+n:n;let l=[1,2,3].map(k=>w.slice(0,k)).find(c=>!used.has(c))||w.slice(0,2)+used.size;used.add(l);if(v.id===b)out=l}
+  return out||'ف';
+}
+async function takeNo(dept){
+  const b=deptOf(dept).b;if(!b||!fs||navigator.onLine===false)return '';
+  const ref=fs.doc('counters/'+b);
+  const p=fs.runTransaction(async t=>{const s=await t.get(ref),o=s.exists?s.data():null,n=o?o.n+1:1,l=o?o.l:noLetter(b);t.set(ref,{n,l,at:Date.now()});return l+'-'+n}).catch(()=>'');
+  return Promise.race([p,new Promise(r=>setTimeout(()=>r(''),5000))]);
+}
+const cPick=makePicker('c'),bPick=makePicker('b'),mPick=makePicker('m'),xPick=makePicker('x'),iPick=makePicker('i'),qPick=makePicker('q'),rPick=makePicker('r'),pPick=makePicker('p'),yPick=makePicker('y'),kPick=makePicker('k'),hPick=makePicker('h');
 [ 'tAsk','tAns','tAdd','tFwd' ].forEach(p=>makePicker(p));
 const mRec=makeRecorder('m');
 /* a cashier closes in their own name. Anyone else picks the cashier from the branch's registered staff */
@@ -1939,7 +2000,7 @@ const canCheck=x=>(isMgmt()||isAcc())&&!(fbUser&&x.uid===fbUser.uid);
 const mgrNotes=x=>[...(x.mgrNote?[{text:x.mgrNote,byName:x.mgrBy,at:x.mgrAt}]:[]),...(x.talk||[]).filter(m=>m.k==='mnote')];
 /* reviewed: one clear mark everywhere */
 const chkTag=x=>x&&x.chk?`<span class="tag chk">✅ ${esc(L('تمت المراجعة','Reviewed'))}</span>`:'';
-const canReview=x=>itemCol(x)==='notes'&&x.t!=='quick'&&isMgmt()&&!viewAs&&!isMineX(x);
+const canReview=x=>itemCol(x)==='notes'&&x.t==='rep'&&isMgmt()&&!viewAs&&!isMineX(x);
 function moneyActions(x){
   const mine=fbUser&&x.uid===fbUser.uid;let h='';
   if(x.void)return '';
@@ -2088,7 +2149,7 @@ function renderHome(){
   }
   const quick=notes.filter(x=>x.t==='quick'&&x.status!=='done'&&x.uid===uid),open=notes.filter(x=>x.t==='inc'&&x.status!=='done'&&x.uid===uid);
   $('hQuick').innerHTML=(viewAs?'':draftsHTML())+(quick.length?'<h3 class="h">ملاحظات أرسلتها وتنتظر التفاصيل <span class="en">Sent notes waiting for the details</span></h3>'+quick.map(q=>quickCard(q,'head')).join(''):'')
-    +(open.length?'<h3 class="h">ملاحظاتك المفتوحة: أقفلها عند حلها <span class="en">Your open notes: close them when they are solved</span></h3>'+open.slice(0,8).map(i=>incCard(i,'head')).join(''):'');
+    +(open.length?'<h3 class="h">ملاحظاتك بانتظار المراجعة <span class="en">Your notes waiting to be reviewed</span></h3>'+open.slice(0,8).map(i=>isMt(i)&&i.mst==='fixed'?incCard(i,'head'):noteMini(i)).join(''):'');
   $('hBig').innerHTML=homeButtons();
   const latest=[...notes.filter(x=>x.t!=='quick'&&!(x.t==='inc'&&x.status!=='done')),...allCash(),...allBuys(),...allStaff(),...allStock(),...allDeps()].filter(x=>x.uid===uid).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,8);
   keepTyping('hList',waiting(ready('notes')&&ready('money'),latest.map(x=>itemRow(x)).join(''),'لم يُرسل شيء بعد · Nothing sent yet'));
@@ -2175,7 +2236,7 @@ function branchReport(b,d){
     if(!rs.length){h+=`<p class="muted">${esc(L('لم يُرسل تقرير نهاية اليوم','No end-of-day report'))}</p>`;return}
     rs.forEach(r=>{const o=r.ops||{},fsx=r.fs;
     const kv=[[L('أُرسل','Sent'),fmtTime(r.at)+' · '+(r.byName||'')],...OPS.filter(k=>o[k[0]]!=null&&o[k[0]]!=='').map(k=>[L(k[1],k[2]),o[k[0]]]),
-      r.low&&[L('قارب على النفاد','Running low'),r.low],r.train&&[L('احتياج تدريب','Training needs'),r.train],r.notes&&[L('ملاحظات','Notes'),r.notes]].filter(Boolean);
+      r.low&&[L('قارب على النفاد','Running low'),r.low],r.train&&[L('احتياج تدريب','Training needs'),r.train],...xqRows(r),r.notes&&[L('ملاحظات','Notes'),r.notes]].filter(Boolean);
     h+=`<div class="dwrap"><table class="dtbl"><tbody>${kv.map(([a,v])=>`<tr><td>${esc(a)}</td><td data-raw>${esc(String(v))}</td></tr>`).join('')}</tbody></table></div>`;
     if(fsx)h+=`<p class="mline">${FS_CHECKS.map(c=>`<span class="nw">${fsx[c[0]]?'✓':'✗'} ${esc(L(c[1],c[2]))}</span>`).join(' · ')}</p>`;
     if((r.waste||[]).length)h+=`<p class="mline"><b>${esc(L('الهدر','Waste'))}:</b> <span data-raw>${esc(r.waste.map(w=>`${w.item} ${w.qty??''} ${w.unit||''}${w.value!=null?' ('+sar(w.value)+' SAR)':''}`).join(' · '))}</span></p>`;
@@ -2184,7 +2245,7 @@ function branchReport(b,d){
   const incRows=[...x.quick,...x.inc].sort(sortUrg);
   h+=`<h3>${esc(L(`الملاحظات والمشاكل (${incRows.length})`,`Notes and problems (${incRows.length})`))}</h3>`;
   /* notes and purchases as short lines: easy to read on a phone and on paper */
-  const ST=i=>i.status==='done'?['ok',L('مقفلة','Closed')]:i.t==='quick'?['wait',L('بانتظار التفاصيل','Details to come')]:['open',L('مفتوحة','Open')];
+  const ST=i=>i.status==='done'?['ok',L('تمت المراجعة','Reviewed')]:i.t==='quick'?['wait',L('بانتظار التفاصيل','Details to come')]:['open',isMt(i)?L('مفتوحة','Open'):L('بانتظار المراجعة','To review')];
   h+=incRows.length?`<div class="rlist">${incRows.map(i=>{const st=ST(i);return `<div class="rl"><div class="rlh"><span>${esc(fmtTime(i.at))} · ${esc(deptS(i.dept))} · <b>${esc(i.t==='quick'?L('ملاحظة سريعة','Quick note'):lab(KINDS,i.kind))}</b>${i.allergy?' ⚠':''}</span><span class="st ${st[0]}">${esc(st[1])}</span></div>
     <div class="rlb" data-raw>${esc([i.item,i.detail||i.memo].filter(Boolean).join(' — ').slice(0,220))}${i.value!=null&&i.value!==''?` <span class="nw">(${esc(sar(i.value))} SAR)</span>`:''}</div>${i.status==='done'&&i.solution?`<div class="rls" data-raw>✓ ${esc(i.solution)}</div>`:''}</div>`}).join('')}</div>`:'<p class="muted">—</p>';
   if(seesSales(b))h+=`<h3>${esc(L(`المشتريات: ${x.buys.length} فاتورة · ${sar(sum(x.buys,v=>v.amount))} ريال`,`Purchases: ${x.buys.length===1?'1 bill':x.buys.length+' bills'} · ${sar(sum(x.buys,v=>v.amount))} SAR`))}</h3>`;
@@ -2727,7 +2788,7 @@ function subPlaces(){dataSubs.push(fs.doc('config/places').onSnapshot(META,s=>{
   if(!plBusy()&&(performance.now()<15000||document.hidden))loadPlaces();else $('plBar').hidden=false;
 },()=>{}))}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&plNew&&!plBusy())loadPlaces()});
-function subLogos(){if(fs&&fbUser)subPlaces();if(fs&&fbUser)dataSubs.push(fs.doc('config/apps').onSnapshot(s=>{APPCFG=s.exists?s.data():{};drawApps();if(current==='places')renderAppsBox()},()=>{}));if(fs&&fbUser)dataSubs.push(fs.doc('config/hours').onSnapshot(s=>{HOURS=s.exists?s.data():{};if(role&&current)route()},()=>{}));if(fs&&fbUser)dataSubs.push(fs.doc('config/logos').onSnapshot(s=>{LOGOS=s.exists?s.data():{};drawLogos()},()=>{}))}
+function subLogos(){if(fs&&fbUser){subPlaces();subRepX()}if(fs&&fbUser)dataSubs.push(fs.doc('config/apps').onSnapshot(s=>{APPCFG=s.exists?s.data():{};drawApps();if(current==='places')renderAppsBox()},()=>{}));if(fs&&fbUser)dataSubs.push(fs.doc('config/hours').onSnapshot(s=>{HOURS=s.exists?s.data():{};if(role&&current)route()},()=>{}));if(fs&&fbUser)dataSubs.push(fs.doc('config/logos').onSnapshot(s=>{LOGOS=s.exists?s.data():{};drawLogos()},()=>{}))}
 /* ---------- PDF files: the page is drawn as pictures on A4 pages, so Arabic shows exactly as on screen ---------- */
 const PDF_LIBS=['https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js','https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js'];
 const loadScript=u=>new Promise((ok,no)=>{if(document.querySelector(`script[data-src="${u}"]`)){const s=document.querySelector(`script[data-src="${u}"]`);if(s.dataset.ok)ok();else{s.addEventListener('load',ok);s.addEventListener('error',no)}return}
@@ -2744,7 +2805,7 @@ const canSave=x=>!viewAs&&canDown(itemCol(x))&&(isMineX(x)||readsAllX(x)||canMai
 const canShare=x=>canSave(x)&&itemCol(x)!=='staff';
 /* where it belongs, in words: cash given or deposited belongs to a branch, not to a section of it */
 const isCashMove=x=>['dep','hand'].includes(x.t),whereS=x=>isCashMove(x)?brL(deptOf(itemDept(x)).b):deptS(itemDept(x)),whereLong=x=>isCashMove(x)?whereS(x):deptL(itemDept(x));
-const itemMeta=x=>({c:itemCol(x),d:itemDept(x)||'',ref:x.id,title:[itemCol(x)==='fin'?lab(XT_ALL,x.t):itemTitle(x),itemDept(x)?whereS(x):x.branch?brL(x.branch):'',x.date].filter(Boolean).join(' · ')});
+const itemMeta=x=>({c:itemCol(x),d:itemDept(x)||'',ref:x.id,title:[itemCol(x)==='fin'?lab(XT_ALL,x.t):itemTitle(x),x.no&&x.t!=='buy'?x.no:'',itemDept(x)?whereS(x):x.branch?brL(x.branch):'',x.date].filter(Boolean).join(' · ')});
 async function fileText(p){
   if(fileCache[p])return fileCache[p];
   const s=await fs.doc(p).get();if(!s.exists)return '';let d=s.data().data||'';
@@ -2758,16 +2819,16 @@ async function itemPaper(x,out){
   let h=pH(c==='fin'?lab(XT_ALL,x.t):itemTitle(x),[itemDept(x)?whereLong(x):x.branch?brL(x.branch):'',x.date].filter(Boolean).join(' · ')),after='';
   const B=(a,e,v)=>{if(v)after+=`<h4>${esc(L(a,e))}</h4><p class="blk box">${esc(v)}</p>`};
   if(['inc','quick','rep'].includes(x.t)){
-    P('سجّلها','Logged by',x.byName);P('الوقت','Time',fmtDay(x.at));
+    P('رقم الملاحظة','Note number',x.no);P('سجّلها','Logged by',x.byName);P('الوقت','Time',fmtDay(x.at));
     if(x.t==='inc'){
       P('التصنيف','Category',lab(KG,kgOf(x.kind)));if(x.gc||x.kind==='complaint')P('الضيف اشتكى','The guest complained',L('نعم','Yes'));
-      P('الحالة','Status',x.status==='done'?L('مقفلة','Closed'):isMt(x)?lab(STAGES,stageOf(x)):L('مفتوحة','Open'));P('الأهمية','Urgency',lab(URG,x.urg||'med'));if(x.allergy)P('حساسية','Allergy',L('نعم','Yes'));
+      P('الحالة','Status',x.status==='done'?L('تمت المراجعة','Reviewed'):isMt(x)?lab(STAGES,stageOf(x)):L('بانتظار المراجعة','To review'));P('الأهمية','Urgency',lab(URG,x.urg||'med'));if(x.allergy)P('حساسية','Allergy',L('نعم','Yes'));
       P('الطبق','Plate',x.item);P('رقم الطلب','Order',x.order);P('الطاولة','Table',x.table);P('طلب الضيف','Guest asked',x.asked);P('ما خرج','What was sent',x.sent);if(x.action)P('الإجراء','Action',lab(ACTIONS,x.action));if(num(x.value))P('الخسارة (ريال)','Lost (SAR)',sar(x.value));
       if(!out)P('الموظف المعني','Staff involved',x.staff);if(x.dev)P('الجهاز','Device',[x.devName,x.dev].filter(Boolean).join(' · '));if(x.mcost!=null)P('تكلفة الصيانة (ريال)','Repair cost (SAR)',sar(x.mcost));P('فاتورة الصيانة','Repair bill',x.mbill);
       B('ماذا حدث','What happened',x.detail);B('ما تم عمله','What was done',x.solution);B('السبب','Root cause',x.cause);B('لمنع تكراره','To stop it happening again',x.prevent);
       if((x.mlog||[]).length)after+=`<h4>${esc(L('متابعة الصيانة','Maintenance follow-up'))}</h4>`+pTable([L('الوقت','Time'),L('المرحلة','Stage'),L('التفاصيل','Details')],x.mlog.map(m=>[esc(fmtDay(m.at)),esc(lab(STAGES,m.st)),esc([m.text,m.part?L('رقم القطعة: ','Part number: ')+m.part:''].filter(Boolean).join(' · '))]));
     }else if(x.t==='quick')B('الملاحظة','Note',x.memo);
-    else{const o=x.ops||{};OPS.forEach(k=>{if(o[k[0]]!=null&&o[k[0]]!=='')P(k[1],k[2],o[k[0]])});if(x.none)P('المشاكل','Problems',L('بدون مشاكل','None'));
+    else{const o=x.ops||{};OPS.forEach(k=>{if(o[k[0]]!=null&&o[k[0]]!=='')P(k[1],k[2],o[k[0]])});if(x.none)P('المشاكل','Problems',L('بدون مشاكل','None'));xqRows(x).forEach(q=>P(q[0],q[0],q[1]));
       if((x.waste||[]).length)after+=`<h4>${esc(L('الهدر','Waste'))}</h4>`+pTable([L('الصنف','Item'),L('الكمية','Qty'),L('السبب','Reason'),L('القيمة','Value')],x.waste.map(w=>[esc(w.item),esc([w.qty,w.unit].filter(v=>v!=null).join(' ')),esc(lab(WASTE_R,w.reason)),w.value!=null?riyal(w.value):'—']));
       if(x.fs)after+=`<h4>${esc(L('سلامة الغذاء','Food safety'))}</h4>`+pTable([L('الفحص','Check'),''],FS_CHECKS.map(f=>[esc(L(f[1],f[2])),x.fs[f[0]]?'✓':'✗']));
       B('أصناف قاربت على النفاد','Running low',x.low);B('ملاحظات','Notes',x.notes);if(!out)B('احتياج تدريب','Training needs',x.train)}
@@ -2782,7 +2843,7 @@ async function itemPaper(x,out){
   return h+await paperFiles(x);
 }
 async function paperFiles(x){
-  const c=itemCol(x);if(c==='hand')return '';
+  const c=itemCol(x);
   const base=c==='fin'?`fin/${x.id}/files/`:filesBase(x)+'/',im=[],rest=[];
   for(const p of x.photos||[])im.push(`depts/${itemDept(x)}/photos/${p}`);
   (x.files||[]).forEach(f=>f.kind==='img'?im.push(base+f.id):rest.push(f));
@@ -2796,8 +2857,8 @@ async function paperFiles(x){
 }
 const shareText=x=>[itemMeta(x).title,...snapLines(Object.assign({},x,{staff:''})).slice(2).map(([a,b])=>a+': '+b),x.detail||x.memo||x.note||x.notes||'',x.status==='done'&&x.solution?L('ما تم عمله','What was done')+': '+x.solution:''].filter(Boolean).join('\n').slice(0,1500);
 function reviewHTML(x){
-  if(itemCol(x)!=='notes'||(!x.chk&&!canReview(x)))return '';
-  return `<div class="sec" data-raw>${x.chk?`<div class="chkbar">✅ ${esc(L('تمت المراجعة','Reviewed'))}<small>${esc([x.chkBy,x.chkAt?fmtDay(x.chkAt):''].filter(Boolean).join(' · '))}</small></div>`:''}${canReview(x)?`<button class="btn ${x.chk?'ghost small':''}" type="button" data-itdo="chk">${esc(x.chk?L('إلغاء المراجعة','Undo the review'):L('سجّلها كمُراجعة','Mark as reviewed'))}</button>${itMsgHTML('chk')}${x.t==='inc'&&!x.chk?`<p class="hint">${esc(L('تعني أنك قرأتها. المشكلة نفسها يغلقها صاحبها.','It means you have read it. The problem itself is closed by whoever wrote it.'))}</p>`:''}`:''}</div>`;
+  if(x.t!=='rep'||itemCol(x)!=='notes'||(!x.chk&&!canReview(x)))return '';
+  return `<div class="sec" data-raw>${x.chk?`<div class="chkbar">✅ ${esc(L('تمت المراجعة','Reviewed'))}<small>${esc([x.chkBy,x.chkAt?fmtDay(x.chkAt):''].filter(Boolean).join(' · '))}</small></div>`:''}${canReview(x)?`<button class="btn ${x.chk?'ghost small':''}" type="button" data-itdo="chk">${esc(x.chk?L('إلغاء المراجعة','Undo the review'):L('سجّلها كمُراجعة','Mark as reviewed'))}</button>${itMsgHTML('chk')}`:''}</div>`;
 }
 function takeHTML(x){
   if(!canSave(x)||x.void)return '';
@@ -2813,7 +2874,7 @@ document.addEventListener('click',async e=>{
   finally{b.disabled=false;b.textContent=old}
 });
 /* ---------- the weekly summary: what repeats, the best branch, the one that needs help ----------
-   A score out of 5 from four things people can check. Food safety is left out until there is a daily check for it.
+   A score out of 5 from four things people can check.
    A branch with too few reports gets no score, so sending little is never better than sending bad news. */
 const WK={days:5,orders:100,compl:.35,rep:.25,fix:.25,cash:.15};
 let wkBack=0;
@@ -2866,10 +2927,10 @@ function weekSumHTML(from,to,pdf){
   h+=`<details class="more"${pdf?' open':''}><summary>${esc(L('كيف يُحسب التقييم؟','How is the score worked out?'))}</summary><ul class="blk">
     <li>${esc(L('الشكاوى 35%: بدون شكاوى = 5، وشكويان أو أكثر لكل 100 طلب = 0.','Complaints 35%: none is 5; two or more per 100 orders is 0.'))}</li>
     <li>${esc(L('إرسال التقارير 25%: التقفيل كل يوم، وتقرير المطبخ كل يوم.','Reports 25%: the closing every day, and the kitchen report every day.'))}</li>
-    <li>${esc(L('حل المشاكل 25%: كم مشكلة انحلت. المشكلة الجديدة لها يومان قبل أن تُحسب.','Problems solved 25%: how many were solved. A new one gets two days before it counts.'))}</li>
+    <li>${esc(L('مراجعة الملاحظات 25%: كم ملاحظة تمت مراجعتها. الجديدة لها يومان قبل أن تُحسب.','Notes reviewed 25%: how many were reviewed. A new one gets two days before it counts.'))}</li>
     <li>${esc(L('عجز الكاش 15%: بدون عجز = 5، وعجز نصف بالمئة من المبيعات أو أكثر = 0.','Cash shortage 15%: none is 5; half a percent of sales or more is 0.'))}</li>
     <li>${esc(L(`لا تقييم إذا كان التقفيل أقل من ${WK.days} أيام أو الطلبات أقل من ${WK.orders}.`,`No score with closings for fewer than ${WK.days} days, or fewer than ${WK.orders} orders.`))}</li>
-    <li>${esc(L('سلامة الغذاء لا تدخل في التقييم حتى يوجد فحص يومي لها.','Food safety is not in the score until there is a daily check.'))}</li></ul></details>`;
+</ul></details>`;
   return h;
 }
 const wkFull=pdf=>{const [f,t]=wkRange(wkBack);return weekHTML($('wkBr').value,f,t,!!pdf)};
@@ -3237,7 +3298,7 @@ function renderItem(){
 }
 const snapLines=x=>{
   const o=[];const P=(a,e,v)=>{if(v!=null&&v!=='')o.push([L(a,e),String(v)])};
-  isCashMove(x)?P('الفرع','Branch',whereS(x)):P('القسم','Department',deptL(itemDept(x)));P('التاريخ','Date',x.date+' '+fmtTime(x.at));
+  isCashMove(x)?P('الفرع','Branch',whereS(x)):P('القسم','Department',deptL(itemDept(x)));P('التاريخ','Date',x.date+' '+fmtTime(x.at));if(['inc','quick'].includes(x.t))P('رقم الملاحظة','Note number',x.no);
   if(x.t==='inc'){P('النوع','Type',lab(KINDS,x.kind));if(x.dev)P('الجهاز','Device',[x.devName,x.dev].filter(Boolean).join(' · '));P('الطبق','Plate',x.item);P('الطاولة','Table',x.table);P('الموظف','Staff',x.staff);P('الخسارة (ريال)','Lost (SAR)',x.value!=null?sar(x.value):'')}
   if(x.t==='cash'){P('الوردية','Shift',lab(SHIFTS,x.shift));P('الفعلي','Actual',sar(cashSales(x)));P('فودكس','Foodics',sar(num(x.foodics)));P('الفرق','Difference',num(x.diff)!=null?sgn(x.diff):'')}
   if(['ret','waste','exp'].includes(x.t)){P('المورد','Supplier',x.shop);P('الصنف','Item',[x.item,x.qty].filter(Boolean).join(' × '));P('القيمة','Value',sar(num(x.amount)))}
@@ -3496,22 +3557,31 @@ function handState(x){
   const d=handDiff(x),D=d?` <span class="tag r">${esc(L('فرق','Difference'))} <span dir="ltr">${esc(sgn(d))}</span></span>`:'';
   return (x.st==='dep'?`<span class="tag ok">✓ ${esc(L('أُودع في البنك','Deposited'))}</span>`:x.st==='recv'?`<span class="tag a">${esc(L('استُلم، لم يُودع بعد','Received, not deposited yet'))}</span>`:`<span class="tag a">${esc(L('بانتظار الاستلام','Waiting to be received'))}</span>`)+D;
 }
+/* the cash of one day, or of a period: "from" is only there when it is more than one day */
+const daysAr=n=>n===2?'يومين':n<=10?n+' أيام':n+' يوماً';
+const handDays=x=>!x.from||x.from===x.date?dayName(x.date)+' '+x.date:L(`من ${x.from} إلى ${x.date} (${daysAr(daysBetween(x.from,x.date))})`,`${x.from} to ${x.date} (${daysBetween(x.from,x.date)} days)`);
 function handCard(x,act){
   const R=(a,e,v)=>v===''||v==null?'':`<tr><td>${esc(L(a,e))}</td><td>${v}</td></tr>`,T=v=>esc(String(v||''));
   return `<article class="sec hcard" data-raw data-hid="${esc(x.id)}" data-hdept="${esc(itemDept(x))}"><div class="deth"><h3>${esc(brL(deptOf(itemDept(x)).b))}</h3><b class="amt">${riyal(x.gave)}</b></div><div class="top">${handState(x)}</div>
-    <table class="dtl">${R('سلّمه','Handed over by',T(x.byName))}${R('كاش يوم','Cash of',T(x.date))}${R('وقت التسليم','Handed over at',T(fmtDay(x.at)))}${R('سلّمه إلى','Given to',T(x.toName))}${R('ملاحظة المسلِّم','Giver\'s note',T(x.note))}
+    <table class="dtl">${R('سلّمه','Handed over by',T(x.byName))}${R('كاش','Cash of',T(handDays(x)))}${R('وقت التسليم','Handed over at',T(fmtDay(x.at)))}${R('سلّمه إلى','Given to',T(x.toName))}${R('ملاحظة المسلِّم','Giver\'s note',T(x.note))}
     ${x.recv!=null?R('استلمه','Received by',T(x.recvBy)+' · '+T(fmtDay(x.recvAt)))+R('المبلغ بعد العدّ','Amount counted',riyal(x.recv))+R('ملاحظة المستلم','Receiver\'s note',T(x.recvNote)):''}
-    ${(x.log||[]).length>1?R('عدّ سابق','Earlier counts',x.log.slice(0,-1).map(l=>`${riyal(l.recv)} · ${T(fmtDay(l.at))}`).join('<br>')):''}</table>${act||''}</article>`;
+    ${(x.log||[]).length>1?R('عدّ سابق','Earlier counts',x.log.slice(0,-1).map(l=>`${riyal(l.recv)} · ${T(fmtDay(l.at))}`).join('<br>')):''}</table>${filesHTML(x.files,filesBase(x))}${act||''}</article>`;
 }
 function renderHand(){
   drawDepTo();
   needFrom(addDays(bizDate(),-30));
-  const d=$('h_date').value,mine=allCash().filter(c=>!c.void&&c.uid===fbUser.uid&&c.date===d&&c.dept===$('h_dept').value);
-  $('hHint').textContent=mine.length?L(`كاش تقفيلاتك لهذا اليوم: ${sar(sum(mine,c=>c.cash))} ريال`,`Cash in your closings of this day: ${sar(sum(mine,c=>c.cash))} SAR`):'';
+  const h=$('h_date');if(!hTo&&!hFrom)$('h_from').value=h.value;if(!$('h_from').value||$('h_from').value>h.value)$('h_from').value=h.value;$('h_from').max=h.max=bizDate();
+  const a=$('h_from').value,d=h.value,one=a===d,mine=allCash().filter(c=>!c.void&&c.uid===fbUser.uid&&c.date>=a&&c.date<=d&&c.dept===$('h_dept').value);if(a)needFrom(a);
+  $('h_days').textContent=a&&d?one?L('كاش يوم واحد: ','One day\'s cash: ')+dayName(d)+' '+d:L(`كاش ${daysAr(daysBetween(a,d))}: من ${dayName(a)} ${a} إلى ${dayName(d)} ${d}`,`Cash of ${daysBetween(a,d)} days: ${dayName(a)} ${a} to ${dayName(d)} ${d}`):'';
+  $('hHint').textContent=mine.length?one?L(`كاش تقفيلاتك لهذا اليوم: ${sar(sum(mine,c=>c.cash))} ريال`,`Cash in your closings of this day: ${sar(sum(mine,c=>c.cash))} SAR`):L(`كاش تقفيلاتك لهذه الأيام: ${sar(sum(mine,c=>c.cash))} ريال (${mine.length} تقفيل)`,`Cash in your closings of these days: ${sar(sum(mine,c=>c.cash))} SAR (${mine.length} closings)`):'';
   const l=rows('hand').filter(x=>x.uid===fbUser.uid).sort(sortInc).slice(0,40);
   keepTyping('hdList',waiting(ready('hand'),l.map(x=>handCard(x,x.st==='sent'&&!x.void?`<div><button class="x" type="button" data-hvoid>${esc(L('إلغاء التسليم','Cancel this handover'))}</button></div>`:'')).join(''),'لم تسلّم أي كاش بعد · Nothing handed over yet'));
 }
-['h_date','h_dept'].forEach(i=>$(i).addEventListener('change',()=>renderHand()));
+/* most handovers are one day's: until the last day is chosen by hand it follows the first */
+let hFrom=false,hTo=false;
+$('h_from').addEventListener('change',()=>{hFrom=true;const a=$('h_from').value,h=$('h_date');if(a&&(!hTo||a>h.value)){h.value=a;h.dataset.picked=bizDate()}renderHand()});
+$('h_date').addEventListener('change',()=>{hTo=true;$('h_date').dataset.picked=bizDate();const h=$('h_date').value;if(h&&$('h_from').value>h)$('h_from').value=h;renderHand()});
+$('h_dept').addEventListener('change',()=>renderHand());
 $('fh').addEventListener('submit',async e=>{
   e.preventDefault();if(!fs||!fbUser)return;
   const dept=$('h_dept').value,gave=num($('h_amount').value),bad=(m,id)=>{say('hdMsg',m,1);if(id)$(id).focus()};
@@ -3519,15 +3589,19 @@ $('fh').addEventListener('submit',async e=>{
   if(!(gave>0))return bad('أدخل المبلغ الذي سلّمته · Enter the amount you handed over','h_amount');
   const toP=receiversOf(deptOf(dept).b).find(p=>p.id===$('h_to').value);
   if(!toP)return bad('اختر من يستلم الكاش · Choose who receives the cash','h_to');
+  const from=$('h_from').value,date=$('h_date').value;
+  if(!from||!date)return bad('اختر التاريخ · Choose the date',from?'h_date':'h_from');
   if(!dateOk('h_date','hdMsg'))return;
   const btn=$('hdBtn');
-  if(allHand().some(x=>x.uid===fbUser.uid&&x.dept===dept&&x.date===$('h_date').value&&x.gave===gave)&&!sureTwice(btn))return bad('سجّلت نفس المبلغ لنفس اليوم. اضغط مرة ثانية إذا كان تسليماً آخر · The same amount is already in for this day. Tap again if this is another handover.');
+  if(allHand().some(x=>x.uid===fbUser.uid&&x.dept===dept&&!x.void&&x.date===date&&(x.from||x.date)===from&&x.gave===gave)&&!sureTwice(btn))return bad('سجّلت نفس المبلغ لنفس اليوم. اضغط مرة ثانية إذا كان تسليماً آخر · The same amount is already in for this day. Tap again if this is another handover.');
   btn.disabled=true;say('hdMsg','جاري الإرسال… · Sending…');
   try{
-    const r=await save(fs.collection(`depts/${dept}/hand`).doc(),{t:'hand',st:'sent',date:$('h_date').value,at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,gave,toUid:toP.id,toName:toP.name,note:val('h_note'),void:false});
-    ['h_amount','h_to','h_note'].forEach(i=>$(i).value='');saveDraft();
+    /* the receiver opens the attachments too, so each one says who that is */
+    const fr=await saveFiles(`depts/${dept}/hfiles`,hPick.items,{to:toP.id});if(fr.lost||fr.big)throw Object.assign(new Error('files'),{code:'files'});
+    const r=await save(fs.collection(`depts/${dept}/hand`).doc(),{t:'hand',st:'sent',date,...(from!==date?{from}:{}),files:fr.files,at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,gave,toUid:toP.id,toName:toP.name,note:val('h_note'),void:false});
+    ['h_amount','h_to','h_note'].forEach(i=>$(i).value='');hPick.clear();hFrom=hTo=false;$('h_date').dataset.picked='';freshDate('h_date');renderHand();saveDraft();
     say('hdMsg',r==='queued'?QUEUED:'تم تسجيل التسليم ✓ ينتظر تأكيد المستلم · Recorded ✓ Waiting for the receiver to confirm');
-  }catch(err){say('hdMsg',errText(err),1)}finally{btn.disabled=false}
+  }catch(err){say('hdMsg',err&&err.code==='files'?'تعذّر إرسال المرفق، حاول مرة ثانية · The attachment could not be sent, try again':errText(err),1)}finally{btn.disabled=false}
 });
 /* the receiver's page: cash to confirm, cash they hold, then the deposit */
 let depSel=new Set();
@@ -3633,14 +3707,14 @@ function rowState(x){
   if(x.t==='hand')return handState(x);
   if(x.t==='ret'&&x.buyNo&&!x.retNo&&!x.chk)return `<span class="tag a">${esc(L('بانتظار فاتورة الإرجاع','Waiting for the return bill'))}</span>`;
   if(['cash','buy','ret','waste','exp','dep'].includes(x.t)&&x._c!=='notes')return x.chk?chkTag(x):`${isNew(x)?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:''}<span class="tag a">${esc(L('بانتظار المراجعة','To check'))}</span>`;
-  if((x.t==='inc'||x.t==='quick')&&x.status==='done')return `<span class="tag ok">✓ ${esc(L('مقفلة','Closed'))}</span>`;
-  if(x.t==='inc')return `<span class="tag a">${esc(L('مفتوحة','Open'))}</span>`;
+  if((x.t==='inc'||x.t==='quick')&&x.status==='done')return `<span class="tag ok">✓ ${esc(L('تمت المراجعة','Reviewed'))}</span>`;
+  if(x.t==='inc')return `<span class="tag a">${esc(isMt(x)?L('مفتوحة','Open'):L('بانتظار المراجعة','To review'))}</span>`;
   if(x.t==='quick')return `<span class="tag a">${esc(L('بانتظار التفاصيل','Details to come'))}</span>`;
   return '';
 }
 function itemRow(x,extra){
   const c=x._c||itemCol(x),open=c!=='drinks',T=open?'button':'div',d=itemDept(x)||'',txt=rowText(x);
-  return `<${T} class="irow" data-raw${open?` type="button" data-open="${esc(c)}|${esc(d)}|${esc(x.id)}"`:''}><b class="t">${x.chk?'✅ ':''}${esc(rowTitle(x))}</b><span class="v">${rowVal(x)}</span>
+  return `<${T} class="irow" data-raw${open?` type="button" data-open="${esc(c)}|${esc(d)}|${esc(x.id)}"`:''}><b class="t">${x.chk&&x.t!=='inc'?'✅ ':''}${esc(rowTitle(x))} ${noTag(x)}</b><span class="v">${rowVal(x)}</span>
     <small>${esc(c==='fin'?brL(x.branch):whereS(x))} · ${esc(x.date||'')} ${esc(fmtTime(x.at))}${x.byName?' · '+esc(x.byName):''}</small>${txt?`<span class="e">${esc(txt.slice(0,160))}</span>`:''}${extra||rowState(x)?`<small>${extra||''} ${isMt(x)&&x.status!=='done'&&extra&&['maint','device'].includes(current)?'':rowState(x)}</small>`:''}</${T}>`;
 }
 
@@ -3669,7 +3743,7 @@ function checkLists(list,busy){
 }
 
 /* ---------- the details of one record, as a plain list ---------- */
-const filesBase=x=>`depts/${itemDept(x)}/`+({money:x.t==='buy'?'mfiles':'mfiles',buys:'bfiles',staff:'pfiles',stock:'sfiles',deps:'dfiles'}[itemCol(x)]||'photos');
+const filesBase=x=>`depts/${itemDept(x)}/`+({money:x.t==='buy'?'mfiles':'mfiles',buys:'bfiles',staff:'pfiles',stock:'sfiles',deps:'dfiles',hand:'hfiles'}[itemCol(x)]||'photos');
 const roleName=(k,uid)=>{const u=k||(uid&&users[uid]&&users[uid].role),r=ROLE_L[u];return r?L(r[0],r[1]):''};
 function detailHTML(x){
   const c=itemCol(x),d=itemDept(x),rows=[],P=(a,e,v)=>{if(v!=null&&v!=='')rows.push([L(a,e),v])},T=v=>esc(String(v)),rl=roleName(x.byRole,x.uid);
@@ -3714,7 +3788,7 @@ function hay(x){
   if(hayCache.has(x))return hayCache.get(x);
   const r=ROLE_L[x.byRole||(users[x.uid]&&users[x.uid].role)]||[],dd=deptOf(x.dept||x._dept),t=x._c==='drinks'?(x.k==='meal'?'وجبة meal':'مشروب drink'):x._c==='fin'?two(XT_ALL,x.t):{inc:'ملاحظة مشكلة note problem '+two(KINDS,x.kind),quick:'ملاحظة سريعة quick note',rep:'تقرير نهاية اليوم report',cash:'تقفيل closing '+two(SHIFTS,x.shift),buy:'فاتورة مشتريات bill purchase '+two(BUY_FOR,x.for)+' '+two(PAID,x.paid),dep:'إيداع deposit',pen:'جزاء penalty '+two(PEN,x.type),hr:'قرار decision '+two(PEN,x.type)}[x.t]||two(STOCK_T,x.t);
   const br=BRANCHES.find(b=>b.id===(x.branch||dd.b));
-  const h=fold([t,dd.ar,dd.en,br&&br.ar+' '+br.en,x.date,ksaDay(x.at||0),x.byName,...r,x.cashier,x.item,x.dev,x.devName,x.detail,x.memo,x.staff,x.order,x.table,x.asked,x.sent,x.solution,x.cause,x.notes,x.low,x.train,x.note,x.opnotes,x.what,x.shop,x.emp,x.drink,x.bank,x.from,x.title,x.amount,x.value,x.foodics,x.total,x.recv,x.price,
+  const h=fold([t,dd.ar,dd.en,br&&br.ar+' '+br.en,x.date,ksaDay(x.at||0),x.byName,...r,x.cashier,x.item,x.dev,x.devName,x.detail,x.memo,x.staff,x.t==='buy'?'':x.no,...(x.xq||[]).flatMap(q=>[q.ar,q.v]),x.order,x.table,x.asked,x.sent,x.solution,x.cause,x.notes,x.low,x.train,x.note,x.opnotes,x.what,x.shop,x.emp,x.drink,x.bank,x.from,x.title,x.amount,x.value,x.foodics,x.total,x.recv,x.price,
     ...(x.items||[]).map(i=>i.n),...(x.waste||[]).map(w=>w.item),...Object.values(x.ops||{}),...(x.talk||[]).map(m=>m.text),...(x.adds||[]).map(m=>m.text)].filter(v=>v!=null&&v!=='').join(' '));
   hayCache.set(x,h);return h;
 }
@@ -3770,7 +3844,7 @@ const HOW={
   overall:['المبيعات الفعلية أكثر من فودكس. العجز لا يُطرح منها.','Actual sales above Foodics. Shortages are not taken off it.'],
   loss:['الطلبات المجانية + الهدر والتلف + خسائر الأخطاء + العجز عن فودكس.','Free orders + waste and damage + losses from mistakes + shortages against Foodics.'],
   reps:['تقارير نهاية اليوم التي وصلت ÷ المطلوبة (كل قسم مطلوب منه تقرير واحد كل يوم).','End-of-day reports received ÷ expected (one per department per day).'],
-  solved:['الملاحظات المقفلة ÷ كل الملاحظات في الفترة.','Closed notes ÷ all notes in the period.'],
+  solved:['الملاحظات التي تمت مراجعتها ÷ كل الملاحظات في الفترة.','Reviewed notes ÷ all notes in the period.'],
   wait:['متوسط دقائق الانتظار التي كتبها الكاشير في التقفيل.','The average waiting minutes written in the closings.'],
   sales:['مجموع التقفيلات في الفترة.','The total of the closings in the period.'],
   deps:['مجموع المبالغ المودعة في البنك.','The total put in the bank.']};
@@ -3961,7 +4035,8 @@ $('fi').addEventListener('submit',async e=>{
     if(shown('i_reason'))doc.reason=val('i_reason');
     if(shown('i_appr'))doc.appr=val('i_appr');
     if(shown('i_value'))doc.value=num($('i_value').value);
-    const sent=ed&&!ed.draft;
+    const sent=ed&&!ed.draft;let no=sent?ed.no||'':'';
+    if(!sent)no=doc.no=await takeNo(dept);
     if(await save(sent?fs.doc(`depts/${dept}/notes/${ed.id}`):fs.collection(`depts/${dept}/notes`).doc(),doc,sent?{mergeFields:Object.keys(doc)}:undefined)==='queued')queued=true;
     if(ed&&ed.draft)await dropDraft(ed).catch(()=>{});
     $('i_to').value='';
@@ -3969,7 +4044,7 @@ $('fi').addEventListener('submit',async e=>{
     ['i_ch','i_src','i_action','i_reason'].forEach(id=>$(id).value='');$('i_urg').value='med';$('i_allergy').checked=false;$('i_now').checked=false;kStep='';
     document.querySelectorAll('input[name=i_kind]').forEach(r=>r.checked=false);markTiles('i_kinds');showGroups();
     iPick.clear();iRec.clear();if(ed&&editing===ed){editing=null;showEditing()}saveDraft();
-    say('iMsg',queued?QUEUED:lost?'أُرسلت الملاحظة بدون بعض المرفقات · Note sent without some attachments':'تم إرسال الملاحظة ✓ · Note sent',!!lost);
+    say('iMsg',queued?QUEUED:lost?'أُرسلت الملاحظة بدون بعض المرفقات · Note sent without some attachments':'تم إرسال الملاحظة ✓'+(no?' رقمها '+no:'')+' · Note sent'+(no?', number '+no:''),!!lost);
   }catch(err){say('iMsg',err&&err.code==='files'?'تعذّر إرسال المرفقات، حاول مرة ثانية · The attachments could not be sent, try again':errText(err),1)}finally{btn.disabled=false}
 });
 
@@ -3991,11 +4066,11 @@ $('fr').addEventListener('submit',async e=>{
       waste:rDraft.waste.filter(w=>String(w.item||'').trim()).map(w=>({item:String(w.item).trim(),qty:num(w.qty),unit:w.unit,reason:w.reason,value:num(w.value)})),
       low:val('r_low'),notes:val('r_notes'),train:val('r_train'),chk:false};
     Object.assign(doc,share);
-    if(deptOf(dept).cat==='kitchen')doc.fs=Object.fromEntries(FS_CHECKS.map(c=>[c[0],$('r_fs_'+c[0]).checked]));
+    doc.xq=readRepX(dept);
     const r=await save(fs.doc(`depts/${dept}/notes/${id}`),doc,{mergeFields:Object.keys(doc)});
     rDraft={waste:[]};drawRows();
     document.querySelectorAll('#fr input:not([type=checkbox]):not([type=date]),#fr textarea').forEach(el=>{if(!el.dataset.k)el.value=''});
-    rPick.clear();$('r_to').value='';$('r_none').checked=false;FS_CHECKS.forEach(c=>$('r_fs_'+c[0]).checked=false);$('r_prefill').textContent='';saveDraft();
+    rPick.clear();$('r_to').value='';$('r_none').checked=false;clearRepX();$('r_prefill').textContent='';saveDraft();
     say('rMsg',r==='queued'?QUEUED:had?'تم تحديث التقرير ✓ · Report updated':'تم إرسال التقرير ✓ · Report sent');
   }catch(err){say('rMsg',errText(err),1)}finally{btn.disabled=false}
 });
@@ -4004,26 +4079,50 @@ $('fr').addEventListener('submit',async e=>{
 /* the top of every note: what it is and its state, then where, which department, who wrote it and when */
 function noteTop(x,title,state,tags){
   const d=deptOf(x.dept),rl=ROLE_L[x.byRole],F=(a,e,v)=>`<div><dt>${esc(L(a,e))}</dt><dd>${v}</dd></div>`;
-  return `<div class="nct"><h3>${esc(title)}</h3>${state}</div>${tags?`<div class="top">${tags}</div>`:''}
+  return `<div class="nct"><h3>${esc(title)} ${noTag(x)}</h3>${state}</div>${tags?`<div class="top">${tags}</div>`:''}
     <dl class="ncf" data-raw>${F('المكان','Place',esc(d.b?brL(d.b):x.dept||'—'))}${F('القسم','Department',esc(d.cat?lab(CATS,d.cat):'—'))}
     ${F('سجّلها','Written by',`${esc(x.byName||'—')}${rl?`<small>${esc(L(rl[0],rl[1]))}</small>`:''}`)}${F('الوقت','When',`<span dir="ltr">${esc(x.date||'')}</span><small>${esc(fmtTime(x.at))}</small>`)}</dl>`;
 }
 const noteSecH=(a,e,h)=>h?`<div class="ncs"><h4>${esc(L(a,e))}</h4>${h}</div>`:'';
-/* a note is closed, and opened again, by whoever wrote it, by the branch manager or officer, and by management */
-const canClose=x=>!viewAs&&!!fbUser&&(x.uid===fbUser.uid||isMgmt()||isLead(x)||(leadBranch().includes(x.dept)&&noteSee().includes(x.dept)));
+/* reviewing a note closes it: the branch manager or officer, or management, never whoever wrote it (the main user has nobody above).
+   A repair ends when its sender says it is solved; whoever may review can also end it, one step deeper so it is never by mistake */
+const canReviewN=x=>!viewAs&&!!fbUser&&(x.uid===fbUser.uid?role==='owner':isMgmt()||isLead(x)||(leadBranch().includes(x.dept)&&noteSee().includes(x.dept)));
 function closeHTML(i){
-  const can=canClose(i),R=(a,e,v)=>v?`<div class="kv1"><span class="lbl">${esc(L(a,e))}</span><p class="txt" data-raw>${esc(v)}</p></div>`:'';
-  if(i.status==='done')return `<div class="solved"><b>✓ ${esc(L('مقفلة','Closed'))}</b><span data-raw>${i.doneBy?esc(L('أقفلها ','Closed by ')+i.doneBy):''}${i.doneAt?' · '+esc(fmtDay(i.doneAt)):''}</span>${R('ما تم عمله','What was done',i.solution)}${R('السبب','Root cause',i.cause)}${R('لمنع تكراره','To stop it happening again',i.prevent)}</div>`
-    +(can?`<button class="btn ghost wide" data-reopen type="button">↺ ${esc(L('إعادة فتح الملاحظة','Open the note again'))}</button>`:'');
-  if(!can)return `<div class="wait">${esc(isMt(i)&&i.mst==='fixed'?L('ينتظر تأكيد '+(i.byName||'المرسل')+' أنها انحلت','Waiting for '+(i.byName||'the sender')+' to confirm it is solved'):L('مفتوحة. يقفلها من سجّلها أو مدير الفرع أو الإدارة','Open. Whoever logged it, the branch manager or management closes it'))}</div>`;
-  return `<div class="closebox"><details class="solve"><summary>${esc(L('اكتب ما تم عمله (اختياري)','Write what was done (optional)'))}</summary><div class="grid"><div><label>${esc(L('ما تم عمله','What was done'))}</label><input data-sol data-keep="sol" value="${esc(i.solution||'')}"></div>${isMt(i)?'':`<div><label>${esc(L('السبب الأساسي','Root cause'))}</label><input data-cause data-keep="cause" value="${esc(i.cause||'')}"></div><div><label>${esc(L('لمنع تكراره','To stop it happening again'))}</label><input data-prev data-keep="prev" value="${esc(i.prevent||'')}"></div>`}</div></details><button class="btn wide" type="button" data-solve>✓ ${esc(L('إقفال الملاحظة','Close the note'))}</button></div>`;
+  const mine=!viewAs&&!!fbUser&&i.uid===fbUser.uid,can=canReviewN(i),mt=isMt(i),R=(a,e,v)=>v?`<div class="kv1"><span class="lbl">${esc(L(a,e))}</span><p class="txt" data-raw>${esc(v)}</p></div>`:'';
+  const F=`<div><label>${esc(L('ما تم عمله','What was done'))}</label><input data-sol data-keep="sol" value="${esc(i.solution||'')}"></div>`;
+  if(i.status==='done')return `<div class="solved"><b>✓ ${esc(L('تمت المراجعة','Reviewed'))}</b><span data-raw>${esc(i.doneBy||'')}${i.doneAt?' · '+esc(fmtDay(i.doneAt)):''}</span>${R('ما تم عمله','What was done',i.solution)}${R('السبب','Root cause',i.cause)}${R('لمنع تكراره','To stop it happening again',i.prevent)}</div>`
+    +(can||mine?`<button class="btn ghost wide" data-reopen type="button">↺ ${esc(L('إعادة فتح الملاحظة','Open the note again'))}</button>`:'');
+  if(mt)return `<div class="wait">${esc(i.mst==='fixed'?L('ينتظر تأكيد '+(i.byName||'المرسل')+' أنها انحلت','Waiting for '+(i.byName||'the sender')+' to confirm it is solved'):stageOf(i)==='new'?L('وصلت الصيانة، ولم يبدأ الإصلاح بعد','Maintenance has it; the repair has not started yet'):L('عند الصيانة: ','With maintenance: ')+lab(STAGES,stageOf(i)))}</div>`
+    +(can||mine?`<div class="closebox"><details class="solve"><summary>${esc(L('انحلت بدون الصيانة؟','Solved without maintenance?'))}</summary><div class="grid">${F}</div><button class="btn wide" type="button" data-solve>✓ ${esc(mine&&!can?L('نعم، انحلت','Yes, it is solved'):L('تمت المراجعة','Reviewed'))}</button></details></div>`:'');
+  if(!can)return `<div class="wait">${esc(L('بانتظار المراجعة من مدير الفرع أو الإدارة','Waiting to be reviewed by the branch manager or management'))}</div>`;
+  return `<div class="closebox"><details class="solve"><summary>${esc(L('اكتب ما تم عمله (اختياري)','Write what was done (optional)'))}</summary><div class="grid">${F}<div><label>${esc(L('السبب الأساسي','Root cause'))}</label><input data-cause data-keep="cause" value="${esc(i.cause||'')}"></div><div><label>${esc(L('لمنع تكراره','To stop it happening again'))}</label><input data-prev data-keep="prev" value="${esc(i.prevent||'')}"></div></div></details><button class="btn wide" type="button" data-solve>✓ ${esc(L('تمت المراجعة','Reviewed'))}</button></div>`;
 }
+/* the number of a note: the first letter of its branch, then a count that never repeats */
+const noTag=x=>x.no?`<bdi class="nno">${esc(x.no)}</bdi>`:'';
+/* one note in a list: only what is needed to know it. Everything else is inside */
+const unseen=x=>!viewAs&&!!fbUser&&x.uid!==fbUser.uid&&x.status!=='done'&&!(x.seen||{})[fbUser.uid]&&Date.now()-(x.at||0)<3*864e5;
+function noteMini(x){
+  const q=x.t==='quick',txt=[q?'':x.item,q?x.memo:x.detail].filter(Boolean).join(' — '),g=KG.find(k=>k[0]===kgOf(x.kind));
+  return `<article class="iss ncard ${q?'quick ':''}${urgOpen(x)?'high':x.status==='done'?'done':''}" data-dept="${esc(itemDept(x))}" data-id="${esc(x.id||'')}"><button type="button" class="ncb" data-raw data-open="notes|${esc(itemDept(x))}|${esc(x.id)}">
+    <span class="nc1">${q?`<b class="nck">${esc(L('ملاحظة سريعة','Quick note'))}</b>`:`<b class="nck" style="--kc:${g[4]}">${kgIcon(g,20)}${esc(L(g[1],g[2]))}</b>`}${noTag(x)}${x.status==='done'?`<span class="tag ok">✓ ${esc(L('تمت المراجعة','Reviewed'))}</span>`:unseen(x)?`<span class="tag n">${esc(L('جديدة','New'))}</span>`:''}</span>
+    <span class="nct2">${esc(txt.slice(0,400)||L('صورة أو تسجيل، افتحها','A photo or a recording; open it'))}</span>
+    <span class="nc3"><b>${esc(brL(deptOf(x.dept).b))}</b> · ${esc(x.byName||'—')} · <span dir="ltr">${esc(x.date||'')} ${esc(fmtTime(x.at))}</span></span></button></article>`;
+}
+/* urgent notes nobody has reviewed yet have their own box above the list, and are not repeated in it */
+const urgOpened={};
+function urgBox(k,l){
+  if(!l.length)return '';const on=!!urgOpened[k];
+  return `<div class="urgb"><button type="button" class="urgh" data-urg="${k}" aria-expanded="${on}" data-raw><span>🚨 ${esc(L('عاجلة','Urgent'))}</span><b>${l.length}</b></button>${on?`<div class="urgl">${l.map(noteMini).join('')}</div>`:''}</div>`;
+}
+/* the red bar leads straight to them */
+$('urgBar').addEventListener('click',()=>{urgOpened.notes=urgOpened.crew=true});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-urg]');if(!b)return;const k=b.dataset.urg;urgOpened[k]=!urgOpened[k];render();const n=document.querySelector(`[data-urg="${k}"]`);if(n)n.focus({preventScroll:true})});
 function incCard(i,mode){
   const tags=[];
   if(i.allergy)tags.push('<span class="tag r">⚠ حساسية · Allergy</span>');
   if(i.urg!=='med'||!i.urg)tags.push(`<span class="tag ${i.urg==='high'?'r':''}">${esc(lab(URG,i.urg))}</span>`);
-  if(i.gc&&i.kind!=='complaint')tags.unshift(`<span class="tag a">${esc(L('الضيف اشتكى','The guest complained'))}</span>`);tags.unshift(kgTag(i.kind),chkTag(i));tags.push(repeatTag(i));if(isMt(i)&&i.status!=='done')tags.unshift(stageTag(i));
-  const state=i.status==='done'?'<span class="tag lg ok">✓ مقفلة · Closed</span>':'<span class="tag lg a">مفتوحة · Open</span>';
+  if(i.gc&&i.kind!=='complaint')tags.unshift(`<span class="tag a">${esc(L('الضيف اشتكى','The guest complained'))}</span>`);tags.unshift(kgTag(i.kind));tags.push(repeatTag(i));if(isMt(i)&&i.status!=='done')tags.unshift(stageTag(i));
+  const state=i.status==='done'?'<span class="tag lg ok">✓ تمت المراجعة · Reviewed</span>':isMt(i)?'<span class="tag lg a">مفتوحة · Open</span>':'<span class="tag lg a">بانتظار المراجعة · To review</span>';
   const info=[
     i.item&&['الطبق · Plate',i.item],i.order&&['رقم الطلب · Order',i.order],i.table&&['الطاولة · Table',i.table],i.ch&&['نوع الطلب · Order type',lab(CHANNELS,i.ch)],
     i.asked&&['طلب الضيف · Guest asked',i.asked],i.sent&&['ما خرج · What was sent',i.sent],
@@ -4037,7 +4136,7 @@ function incCard(i,mode){
   if(i.status!=='done'&&mine&&isMt(i)&&i.mst==='fixed'){
     const last=(i.mlog||[]).filter(m=>m.st==='fixed').pop()||{};
     foot+=`<div class="askfix"><b>${esc(L('الصيانة أصلحتها. هل انحلت المشكلة؟','Maintenance says it is repaired. Is it solved?'))}</b>${last.text?`<p class="txt" data-raw>${esc(last.text)}</p>`:''}<input type="hidden" data-sol value="${esc(last.text||L('تم الإصلاح','Repaired'))}">
-      <button class="btn" type="button" data-solve>${esc(L('✓ نعم، أقفل الملاحظة','✓ Yes, close the note'))}</button>
+      <button class="btn" type="button" data-solve>${esc(L('✓ نعم، انحلت','✓ Yes, it is solved'))}</button>
       <label>${esc(L('إذا لا، ما الذي ما زال؟','If not, what is still wrong?'))}</label><input data-nty data-keep="nty"><button class="btn ghost" type="button" data-notyet>${esc(L('لا، ما زالت','No, it is not'))}</button></div>`;
   }else foot+=closeHTML(i);
   return `<article class="iss ${isUrgent(i)?'high':i.urg==='med'?'med':''} ${i.status==='done'?'done':''}" data-dept="${esc(dept)}" data-id="${esc(i.id||'')}">
@@ -4064,6 +4163,7 @@ function repCard(r,mode){
     ${(r.waste||[]).length?`<div><h4>الهدر · Waste</h4><ul>${r.waste.map(w=>`<li>${esc(w.item)} — ${esc(w.qty==null?'':w.qty)} ${esc(w.unit)} · ${esc(lab(WASTE_R,w.reason))}${w.value!=null?' · '+esc(sar(w.value))+' SAR':''}</li>`).join('')}</ul></div>`:''}
     ${(r.mistakes||[]).length?`<div><h4>أخطاء الموظفين · Staff mistakes</h4><ul>${r.mistakes.map(m=>`<li><b>${esc(m.who)}</b>: ${esc(m.what)}${m.action?' — '+esc(m.action):''}</li>`).join('')}</ul></div>`:''}
     ${r.low?`<div><h4>قارب على النفاد · Running low</h4><p class="txt">${esc(r.low)}</p></div>`:''}
+    ${xqRows(r).length?`<div><h4>بنود إضافية · Added items</h4><div class="kv" data-raw>${xqRows(r).map(q=>`<div><span>${esc(q[0])}</span>${esc(q[1])}</div>`).join('')}</div></div>`:''}
     ${r.notes?`<div><h4>ملاحظات · Notes</h4><p class="txt">${esc(r.notes)}</p></div>`:''}
     ${filesHTML(r.files,`depts/${r._dept||r.dept}/photos`)}
     ${signed?`<p class="muted">${esc(signed)}</p>`:''}
@@ -4167,41 +4267,48 @@ const loaded=()=>ready('notes');
 function waiting(ready,html,empty){return html||(!ready?'<div class="empty">جاري التحميل… · Loading…</div>':`<div class="empty">${empty}</div>`)}
 
 /* ---------- views ---------- */
-/* the notes page: a place and a section, each a list that opens when tapped. A maintenance note is only under maintenance, so every note is in one section */
-const N_SECS=[['service','الخدمة','Service'],['kitchen','المطبخ','Kitchen'],['maint','الصيانة','Maintenance'],['warehouse','المستودع','Warehouse'],['housing','السكن','Accommodation']];
+/* the notes page: a place, one of the seven categories, and the sender's name or the note's number. The rest is behind the filter button */
 const noteBrand=x=>(BRANCHES.find(b=>b.id===deptOf(x.dept).b)||{}).brand||'';
-const noteSec=x=>{if(x.kind==='equipment')return 'maint';const c=deptOf(x.dept).cat;return c==='cafe'?'service':c};
-let nPlace='',nSec='';
+let nPlace='',nKindV='';
 /* a place is one branch, or all the branches of Kenzo or of Qaf ("B:") */
 const inPlaceN=x=>!nPlace||(nPlace.startsWith('B:')?noteBrand(x)===nPlace.slice(2):deptOf(x.dept).b===nPlace);
+const inKindN=x=>!nKindV||(x.t==='inc'&&kgOf(x.kind)===nKindV);
 /* the dates start as the last 30 days; anything else counts as a filter */
 const nDates30=()=>$('nTo').value===bizDate()&&$('nFrom').value===addDays(bizDate(),-29);
 const nDepts=()=>isMgmt()?ALL_DEPTS:uniq([...noteSee(),...allItems().map(x=>x.dept)]);
 function drawNoteFil(list){
-  const put=(id,h,v)=>{const s=$(id);if(s.dataset.h!==h){s.innerHTML=h;s.dataset.h=h}s.value=v},O=(v,t,n,cur=nPlace)=>`<option value="${esc(v)}" data-n="${n}">${esc(t)}${v===cur?'':` (${n})`}</option>`,cnt=f=>list.filter(f).length;
-  const mine=uniq(nDepts().map(d=>deptOf(d).b)),bs=BRANCHES.filter(b=>mine.includes(b.id)),by=k=>bs.filter(b=>b.brand===k);
+  const put=(id,h,v)=>{const s=$(id);if(s.dataset.h!==h){s.innerHTML=h;s.dataset.h=h}s.value=v},O=(v,t,n,cur)=>`<option value="${esc(v)}" data-n="${n}">${esc(t)}${v===cur?'':` (${n})`}</option>`;
+  const mine=uniq(nDepts().map(d=>deptOf(d).b)),bs=BRANCHES.filter(b=>mine.includes(b.id)),by=k=>bs.filter(b=>b.brand===k),inK=list.filter(inKindN),cnt=f=>inK.filter(f).length;
   if(nPlace&&!nPlace.startsWith('B:')&&!mine.includes(nPlace))nPlace='';
-  put('nPlace',O('',L('كل الفروع','All branches'),list.length)+[['KENZO','كنزو','Kenzo'],['QAF','قاف','Qaf']].map(k=>{const l=by(k[0]);return !l.length?'':`<optgroup label="${esc(L(k[1],k[2]))}">${l.length>1?O('B:'+k[0],L('كل فروع '+k[1],'All '+k[2]),cnt(x=>noteBrand(x)===k[0])):''}${l.map(b=>O(b.id,brL(b.id),cnt(x=>deptOf(x.dept).b===b.id))).join('')}</optgroup>`}).join(''),nPlace);
+  put('nPlace',O('',L('كل الفروع','All branches'),inK.length,nPlace)+[['KENZO','كنزو','Kenzo'],['QAF','قاف','Qaf']].map(k=>{const l=by(k[0]);return !l.length?'':`<optgroup label="${esc(L(k[1],k[2]))}">${l.length>1?O('B:'+k[0],L('كل فروع '+k[1],'All '+k[2]),cnt(x=>noteBrand(x)===k[0]),nPlace):''}${l.map(b=>O(b.id,brL(b.id),cnt(x=>deptOf(x.dept).b===b.id),nPlace)).join('')}</optgroup>`}).join(''),nPlace);
   $('nPlace').hidden=bs.length<2;
   const here=list.filter(inPlaceN);
-  put('nSecS',O('',L('كل الأقسام','All sections'),here.length,nSec)+N_SECS.filter(s=>s[0]==='maint'||s[0]===nSec||here.some(x=>noteSec(x)===s[0])||nDepts().some(d=>inPlaceN({dept:d})&&noteSec({dept:d})===s[0])).map(s=>O(s[0],L(s[1],s[2]),here.filter(x=>noteSec(x)===s[0]).length,nSec)).join(''),nSec);
-  const on=[nFilter!=='open',$('nKind').value,!nDates30()].filter(Boolean).length,b=$('nMore');b.querySelector('b').hidden=!on;b.querySelector('b').textContent=on;b.setAttribute('aria-expanded',!$('nMoreBox').hidden);$('nClear').hidden=!on;
+  put('nKind',O('',L('كل التصنيفات','All categories'),here.length,nKindV)+KG.map(g=>O(g[0],L(g[1],g[2]),here.filter(x=>x.t==='inc'&&kgOf(x.kind)===g[0]).length,nKindV)).join(''),nKindV);
+  const on=[nFilter!=='open',!nDates30()].filter(Boolean).length,b=$('nMore');b.querySelector('b').hidden=!on;b.querySelector('b').textContent=on;b.setAttribute('aria-expanded',!$('nMoreBox').hidden);$('nClear').hidden=!on;
   const st=allItems().filter(x=>x.star&&x.t!=='rep').length;$('nStarB').hidden=!starNav()&&!st;$('nStarB').innerHTML=`<span class="stx">★</span> ${esc(L('المهم','Important'))} (${st})`;
+  const names=uniq(allItems().filter(x=>x.t!=='rep').map(x=>x.byName).filter(Boolean)).sort().map(n=>`<option value="${esc(n)}"></option>`).join('');if($('nNames').dataset.h!==names){$('nNames').innerHTML=names;$('nNames').dataset.h=names}
 }
-['nPlace','nSecS'].forEach(id=>$(id).addEventListener('change',e=>{if(id==='nPlace')nPlace=e.target.value;else nSec=e.target.value;renderNotes();hydratePhotos();hydrateFiles()}));
+const redrawNotes=()=>{renderNotes();langify($('v-notes'))};
+['nPlace','nKind'].forEach(id=>$(id).addEventListener('change',e=>{if(id==='nPlace')nPlace=e.target.value;else nKindV=e.target.value;redrawNotes()}));
+{let t=0;$('nBy').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(redrawNotes,180)})}
 $('nMore').onclick=()=>{$('nMoreBox').hidden=!$('nMoreBox').hidden;$('nMore').setAttribute('aria-expanded',!$('nMoreBox').hidden)};
-$('nClear').onclick=()=>{$('nKind').value='';$('nTo').value=bizDate();$('nFrom').value=addDays(bizDate(),-29);document.querySelector('#nChips [data-s=open]').click()};
-const chipKind=k=>{const g=KG.find(x=>'g:'+x[0]===k);return g?L(g[1],g[2]):''};
+$('nClear').onclick=()=>{$('nTo').value=bizDate();$('nFrom').value=addDays(bizDate(),-29);document.querySelector('#nChips [data-s=open]').click()};
+/* "ط-15", "ط15" and "15" all find note 15; anything else is a name */
+const noKey=s=>fold(s).replace(/[^\p{L}\p{N}]/gu,'');
+const byOrNo=(x,q)=>/\d/.test(q)?!!x.no&&(noKey(x.no)===q||(/^\d+$/.test(q)&&noKey(x.no).replace(/^\p{L}+/u,'')===q)):noKey(x.byName).includes(q);
 function renderNotes(){
-  const k=$('nKind').value,f=$('nFrom').value,t=$('nTo').value;
+  const q=noKey($('nBy').value),d30=nDates30(),st=q&&nFilter==='open'?'all':nFilter,t=$('nTo').value;
+  /* a name or a number is looked for in every state, and further back */
+  const f=q&&d30?addDays(bizDate(),-89):$('nFrom').value;
   if(f)needFrom(f);
-  const all=allItems().filter(x=>(x.t==='inc'||(x.t==='quick'&&!k))&&(nFilter==='all'||(nFilter==='done')===(x.status==='done'))&&(!k||x.kind===k||'g:'+kgOf(x.kind)===k)
-    &&(!f||x.date>=f)&&(!t||x.date<=t)).sort(sortUrg);
+  const N=allItems().filter(x=>['inc','quick'].includes(x.t)&&(!q||byOrNo(x,q)));
+  const all=N.filter(x=>(st==='all'||(st==='done')===(x.status==='done'))&&(!f||x.date>=f||(d30&&urgOpen(x)))&&(!t||x.date<=t)).sort(sortInc);
   drawNoteFil(all);
   {const l=(STAT&&STAT.list||[]).filter(x=>x.n>0);$('nStat').hidden=!l.length;$('nStat').innerHTML=l.length?`<b>${esc(L('ملاحظات محفوظة لم تُرسل منذ أكثر من 3 أيام','Saved notes not sent for more than 3 days'))}</b> ${l.map(x=>`<span class="nw">${esc(x.name)}: <b>${esc(x.n)}</b></span>`).join(' · ')}<small>${esc(L('العدد فقط، المحتوى عند صاحبها','Only the number; the content stays with its writer'))}</small>`:''}
-  const both=all.filter(x=>inPlaceN(x)&&(!nSec||noteSec(x)===nSec));
-  $('nInfo').textContent=(nFilter==='open'?L('المفتوحة: ','Open: '):nFilter==='done'?L('المقفلة: ','Closed: '):L('كل الملاحظات: ','All notes: '))+both.length+(k?' · '+chipKind(k):'')+(nDates30()?' · '+L('آخر 30 يوماً','last 30 days'):f||t?' · '+[f,t].filter(Boolean).join(' → '):'');
-  keepTyping('nList',waiting(loaded(),both.map(i=>i.t==='quick'?quickCard(i,'mgmt'):incCard(i,'mgmt')).join(''),nFilter==='open'?'لا توجد ملاحظات مفتوحة ✓ · No open notes':'لا يوجد شيء هنا · Nothing here'));
+  const both=all.filter(x=>inPlaceN(x)&&inKindN(x)),ur=q||st==='done'?[]:both.filter(urgOpen),rest=both.filter(x=>!ur.includes(x));
+  $('nUrg').innerHTML=urgBox('notes',ur);
+  $('nInfo').textContent=(q?L('النتائج: ','Found: '):st==='open'?L('بانتظار المراجعة: ','To review: '):st==='done'?L('تمت مراجعتها: ','Reviewed: '):L('كل الملاحظات: ','All notes: '))+both.length+(ur.length?L(`، منها ${ur.length} عاجلة`,`, ${ur.length} urgent`):'')+(q&&d30?' · '+L('آخر 90 يوماً','last 90 days'):d30?' · '+L('آخر 30 يوماً','last 30 days'):$('nFrom').value||t?' · '+[$('nFrom').value,t].filter(Boolean).join(' → '):'');
+  keepTyping('nList',rest.length||!ur.length?waiting(loaded(),rest.map(noteMini).join(''),q?'لا توجد نتائج · No results':st==='open'?'لا توجد ملاحظات بانتظار المراجعة ✓ · No notes to review':'لا يوجد شيء هنا · Nothing here'):'');
 }
 function renderAnalysis(){
   const from=$('aFrom').value,to=$('aTo').value,br=$('aBranch').value;
@@ -4224,7 +4331,7 @@ function renderAnalysis(){
   $('aKpis').innerHTML=stk?stockFigs(br,from,to)+fig(String(st.inc.length),'ملاحظات · Notes','','','notes')+fig(String(st.openUrgent),'عاجلة مفتوحة · Urgent and open','',st.openUrgent?'bad':'','urgent'):figCards(st)
     +fig(sar(st.loss),'مجموع الخسائر (ريال) · Total losses (SAR)',ofSales(st.loss,st),st.loss?'warn':'','loss')
     +fig(pfmt(comply),'التقارير المرسلة · Reports sent',hd.length?`وصل ${got.size} من ${hd.length*days} تقرير مطلوب · ${got.size} of ${hd.length*days} expected reports`:'لم ينضم رؤساء الأقسام بعد · No heads have joined yet',comply==null?'':comply<90?'bad':'good','reps')
-    +fig(pfmt(solvedP),'ملاحظات مقفلة · Closed notes',st.avgH!=null?`متوسط ${Math.round(st.avgH*10)/10} ساعة · avg ${Math.round(st.avgH*10)/10} hours`:'','','solved')
+    +fig(pfmt(solvedP),'ملاحظات تمت مراجعتها · Reviewed notes',st.avgH!=null?`متوسط ${Math.round(st.avgH*10)/10} ساعة · avg ${Math.round(st.avgH*10)/10} hours`:'','','solved')
     +fig(pfmt(guestTot?pctf(st.praise,guestTot):null),'رضا الضيوف · Guest satisfaction',guestTot?`الإشادات ${st.praise} من أصل ${guestTot}، والشكاوى ${st.compl} · ${st.praise} compliments out of ${guestTot} comments, the other ${st.compl} are complaints`:'لا توجد آراء بعد · No comments yet',guestTot?(st.praise>=st.compl?'good':'bad'):'','guest')
     +fig(st.wait==null?'—':Math.round(st.wait)+L(' دقيقة',' min'),'متوسط الانتظار · Avg. waiting time','','','wait');
   const srcRows=countRows(st.inc.filter(i=>i.src),i=>i.src,k=>lab(SOURCES,k));
@@ -4331,7 +4438,7 @@ let soon=0;
 function renderSoon(){if(!soon)soon=setTimeout(()=>{soon=0;render()},60)}
 function render(){
   updateBadges();
-  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,quick:renderQuick,maint:renderMaint,labour:renderLabour,devices:renderDevs,device:renderDev,shares:renderShares,crew:renderCrew,tasks:renderTasks,export:renderExport,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,team:renderTeam,places:renderBranches,viewas:renderViewAs,
+  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,repset:renderRepSet,quick:renderQuick,maint:renderMaint,labour:renderLabour,devices:renderDevs,device:renderDev,shares:renderShares,crew:renderCrew,tasks:renderTasks,export:renderExport,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,team:renderTeam,places:renderBranches,viewas:renderViewAs,
     finance:renderFinance,penalties:renderPenalties,messages:renderMessages,buys:renderBuys,drinks:renderDrinks,drink:renderDrinkForm,accrep:renderAccForm}[current]||(()=>{}))();
   drawStarIn();
   PICKERS.forEach(p=>p.draw());hydratePhotos();hydrateFiles();
@@ -4390,7 +4497,7 @@ document.addEventListener('click',async e=>{
     if(b.matches('[data-replyb]')&&!v('[data-reply]')){card.querySelector('[data-reply]').focus();return}
     b.disabled=true;
     try{
-      if(b.matches('[data-solve]'))await ref.update({status:'done',solution:v('[data-sol]'),cause:v('[data-cause]'),prevent:v('[data-prev]'),doneAt:Date.now(),doneBy:myName()}),note(L('أُقفلت الملاحظة ✓','The note is closed ✓'),1);
+      if(b.matches('[data-solve]'))await ref.update({status:'done',solution:v('[data-sol]'),cause:v('[data-cause]'),prevent:v('[data-prev]'),doneAt:Date.now(),doneBy:myName()}),note(L('تمت المراجعة ✓','Reviewed ✓'),1);
       else if(b.matches('[data-replyb]'))await ref.update({reply:v('[data-reply]'),replyAt:Date.now(),replyBy:myName()});
       else await ref.update({status:'open'}),note(L('فُتحت الملاحظة من جديد ✓','The note is open again ✓'),1);
     }catch(err){b.disabled=false;note(errText(err))}
@@ -4437,7 +4544,7 @@ document.addEventListener('change',e=>{const box=e.target.closest('#pList [data-
   const all=e.target.closest('[data-seeall]');if(all)box.querySelectorAll(`[data-see][data-br="${all.dataset.seeall}"]`).forEach(x=>x.checked=all.checked);
   const one=e.target.closest('[data-see]');if(one){const a=box.querySelector(`[data-seeall="${one.dataset.br}"]`);if(a)a.checked=[...box.querySelectorAll(`[data-see][data-br="${one.dataset.br}"]`)].every(x=>x.checked)}});
 document.querySelectorAll('#nChips .chip').forEach(c=>c.onclick=()=>{nFilter=c.dataset.s;document.querySelectorAll('#nChips .chip').forEach(x=>x.setAttribute('aria-pressed',x===c?'true':'false'));renderNotes();hydratePhotos()});
-['nKind','nFrom','nTo'].forEach(i=>$(i).addEventListener('change',()=>{renderNotes();hydratePhotos()}));
+['nFrom','nTo'].forEach(i=>$(i).addEventListener('change',redrawNotes));
 document.querySelectorAll('#aChips .chip').forEach(c=>c.onclick=()=>{
   const n=+c.dataset.p,to=bizDate();$('aTo').value=to;$('aFrom').value=addDays(to,-(n-1));
   document.querySelectorAll('#aChips .chip').forEach(x=>x.setAttribute('aria-pressed',x===c?'true':'false'));renderAnalysis();
@@ -4447,9 +4554,9 @@ $('aCsv').onclick=()=>{
   const from=$('aFrom').value,to=$('aTo').value,br=$('aBranch').value;
   const items=allItems().filter(x=>x.date>=from&&x.date<=to&&(!br||deptOf(x.dept).b===br)).sort((a,b)=>a.at-b.at);
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const head=['Date','Time','Department','By','Record','Category','Type','Guest complained','Allergy','Caused by','Order type','Order','Table','Plate','Guest asked','Sent','Action','Why free','Approved by','Value lost (SAR)','Staff','Details','Urgency','Status','Management reply','Orders'].concat(PAY.map(p=>p[2]),['Card (B)','Apps (C)','Actual net sales','Foodics net sales','Variance','Variance reason'],OPS.map(o=>o[2]),['Waste','Staff mistakes','Running low','Notes','Cashier','Supervisor']);
-  const rows=items.map(x=>{const s=x.sales||{},o=x.ops||{};return [x.date,fmtTime(x.at),dname(x.dept),x.byName,x.t==='inc'?'Note':'End-of-day report',x.t==='inc'?lab(KG,kgOf(x.kind)):'',x.t==='inc'?lab(KINDS,x.kind):'',x.t==='inc'&&isCompl(x)?'Yes':'',x.allergy?'Yes':'',lab(SOURCES,x.src),lab(CHANNELS,x.ch),x.order,x.table,x.item,x.asked,x.sent,lab(ACTIONS,x.action),lab(COMP_R,x.reason),x.appr,x.value,x.staff,x.detail,x.t==='inc'?lab(URG,x.urg):'',x.t==='inc'?(x.status==='done'?'Solved':'Open'):'',x.reply,x.orders]
-    .concat(PAY.map(p=>s[p[0]]),[s.card,s.apps,s.total,s.foodics,s.diff,s.note],OPS.map(k=>o[k[0]]),[(x.waste||[]).map(w=>`${w.item} ${w.qty??''} ${w.unit} (${lab(WASTE_R,w.reason)})${w.value!=null?' '+w.value+' SAR':''}`).join(' | '),(x.mistakes||[]).map(m=>`${m.who}: ${m.what}${m.action?' → '+m.action:''}`).join(' | '),x.low,x.notes,x.cashier,x.sup]).map(q).join(',')});
+  const head=['No.','Date','Time','Department','By','Record','Category','Type','Guest complained','Allergy','Caused by','Order type','Order','Table','Plate','Guest asked','Sent','Action','Why free','Approved by','Value lost (SAR)','Staff','Details','Urgency','Status','Management reply','Orders'].concat(PAY.map(p=>p[2]),['Card (B)','Apps (C)','Actual net sales','Foodics net sales','Variance','Variance reason'],OPS.map(o=>o[2]),['Waste','Staff mistakes','Running low','Notes','Added items','Cashier','Supervisor']);
+  const rows=items.map(x=>{const s=x.sales||{},o=x.ops||{};return [x.no||'',x.date,fmtTime(x.at),dname(x.dept),x.byName,x.t==='inc'?'Note':'End-of-day report',x.t==='inc'?lab(KG,kgOf(x.kind)):'',x.t==='inc'?lab(KINDS,x.kind):'',x.t==='inc'&&isCompl(x)?'Yes':'',x.allergy?'Yes':'',lab(SOURCES,x.src),lab(CHANNELS,x.ch),x.order,x.table,x.item,x.asked,x.sent,lab(ACTIONS,x.action),lab(COMP_R,x.reason),x.appr,x.value,x.staff,x.detail,x.t==='inc'?lab(URG,x.urg):'',x.t==='inc'?(x.status==='done'?'Reviewed':'Open'):'',x.reply,x.orders]
+    .concat(PAY.map(p=>s[p[0]]),[s.card,s.apps,s.total,s.foodics,s.diff,s.note],OPS.map(k=>o[k[0]]),[(x.waste||[]).map(w=>`${w.item} ${w.qty??''} ${w.unit} (${lab(WASTE_R,w.reason)})${w.value!=null?' '+w.value+' SAR':''}`).join(' | '),(x.mistakes||[]).map(m=>`${m.who}: ${m.what}${m.action?' → '+m.action:''}`).join(' | '),x.low,x.notes,xqRows(x).map(q=>q.join(': ')).join(' | '),x.cashier,x.sup]).map(q).join(',')});
   csvText(`kenzo-qaf-${from}-to-${to}.csv`,'\ufeff'+[head.map(q).join(','),...rows].join('\r\n'));
 };
 
