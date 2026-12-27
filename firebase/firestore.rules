@@ -305,6 +305,9 @@ service cloud.firestore {
             && ((resource.data.t == 'quick' && request.resource.data.t == 'inc')
               || (resource.data.t == 'rep' && request.resource.data.t == 'rep' && request.resource.data.date == resource.data.date)))
         || (author() && onlyChanged(['status', 'solution', 'cause', 'prevent', 'doneAt', 'doneBy']))
+        // The branch manager and officer, and management, close a note that reached them and open it again.
+        || ((isMgmt() || leadItem(dept, resource.data) || (leads(dept) && seesNotes(dept))) && resource.data.t in ['inc', 'quick'] && request.resource.data.status in ['open', 'done']
+            && onlyChanged(['status', 'solution', 'cause', 'prevent', 'doneAt', 'doneBy']))
         || (author() && (addNote() || talkAdd()))
         // Management marks a note or a report as reviewed, never their own.
         || (isMgmt() && !author() && resource.data.t in ['inc', 'rep'] && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
