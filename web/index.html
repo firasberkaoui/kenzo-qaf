@@ -515,23 +515,16 @@ body.tb.typing{--tb:0px}body.tb.typing #tabbar{display:none}
 /* Team: names, a tap opens the settings */
 details.person{display:block;padding:0}details.person>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 14px}details.person>summary::-webkit-details-marker{display:none}details.person>summary>span:first-child{flex:1;min-width:0;display:grid}details.person>summary>.tag{flex:none}details.person>summary::after{content:"⌄";color:var(--soft);font-size:20px}details.person[open]>summary::after{transform:rotate(180deg)}
 details.person>.pin{display:grid;gap:12px;padding:4px 14px 14px;border-top:1px solid var(--line)}details.person small{font-size:14px;color:var(--soft)}
-/* ---------- the floating + and the three plans ---------- */
+/* ---------- the floating + ---------- */
 #fab{position:fixed;z-index:29;inset-inline-end:max(16px,env(safe-area-inset-right));bottom:calc(max(var(--tb),env(safe-area-inset-bottom)) + 16px);display:flex;align-items:center;justify-content:center;width:60px;height:60px;border:0;border-radius:50%;background:#e8a33c;color:#1d1300;box-shadow:0 6px 18px rgba(0,0,0,.3);cursor:pointer;padding:0}
 #fab[hidden]{display:none}#fab b{font:800 28px/1 system-ui,sans-serif}#fab:focus-visible{outline:3px solid var(--teal);outline-offset:3px}body.typing #fab,body.menu #fab{display:none}
 /* room under the last line, so the + never sits on a number at the end of a page */
 body.hasfab #main,body.tb.hasfab #main{padding-bottom:calc(max(var(--tb),env(safe-area-inset-bottom)) + 96px)}
-#homeBtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:999px;border:1.5px solid #3b5a51;background:none;color:inherit;font:700 14px/1 system-ui,sans-serif;cursor:pointer;flex:none}#homeBtn[hidden]{display:none}
-@media (max-width:999px){[data-plan=c] #menuBtn{display:none}[data-plan=c] #nav{display:none}}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,104px),1fr));gap:10px;margin-bottom:22px}
-.tile{all:unset;box-sizing:border-box;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:8px;min-height:112px;padding:16px 6px 10px;border-radius:18px;background:var(--card);border:1px solid var(--line);color:inherit;text-align:center;cursor:pointer;font:700 14px/1.3 system-ui,sans-serif}
-.tile i{font-style:normal;font-size:28px;line-height:1.15}.tile>span{min-width:0;max-width:100%;overflow-wrap:break-word}.tile:hover{border-color:var(--teal)}.tile:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
-.tile .tbs{position:absolute;top:8px;inset-inline-end:8px;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
 </style>
 </head>
 <body class="nonav">
 <header class="appbar">
   <button id="menuBtn" type="button" aria-label="القائمة · Menu" aria-expanded="false" aria-controls="side"><i></i></button>
-  <button id="homeBtn" type="button" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/></svg><span>الرئيسية · Home</span></button>
   <div class="logo">KENZO · QAF</div>
   <h1 id="pageTitle"></h1>
   <a id="findBtn" href="#search" aria-label="بحث · Search" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></a>
