@@ -194,7 +194,7 @@ export function buildSummary(all, users, D) {
   if (noCash.length) follow.push({ ar: 'لا يوجد تقرير كاشير: ' + noCash.map(d => dept(d).ar).join('، '), en: 'No cash report from: ' + noCash.map(d => dept(d).en).join(', ') });
   const extra = st.drinks.filter(x => x.extra);
   if (extra.length) follow.push({ ar: `مشروب ثانٍ لموظف في نفس اليوم: ${extra.map(x => x.emp).join('، ')}`, en: `A second drink on the same day: ${extra.map(x => x.emp).join(', ')}` });
-  const unpaid = st.buys.filter(b => b.paid === 'own');
+  const unpaid = st.buys.filter(b => b.paid === 'own' && !b.pb && !b.void);
   if (unpaid.length) follow.push({ ar: `مشتريات دفعها موظفون من حسابهم وتحتاج تعويضاً: ${sar(sum(unpaid, b => b.amount))} ريال.`, en: `Purchases staff paid with their own money, to pay back: ${sar(sum(unpaid, b => b.amount))} SAR.` });
 
   const week = all.filter(x => x.t === 'inc');

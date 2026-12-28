@@ -365,7 +365,10 @@ service cloud.firestore {
         && (role() != 'cashier' || (request.resource.data.get('cashierUid', request.auth.uid) == request.auth.uid
           && request.resource.data.cashier == profile().get('name', '')));
       allow update: if isOwner()
-        || ((isAccountant() || isMgmt()) && !author() && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
+        || ((isAccountant() || isMgmt()) && !author() && resource.data.get('pb', false) != true && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
+        // What staff paid with their own money was given back to them: the accountant says so, on a reviewed bill, never on their own.
+        || (isAccountant() && !author() && resource.data.t == 'buy' && resource.data.paid == 'own' && resource.data.get('void', false) != true
+            && resource.data.get('chk', false) == true && request.resource.data.pb is bool && onlyChanged(['pb', 'pbAt', 'pbBy']))
         || ((isMgmt() || (role() == 'brmgr' && sees(dept))) && !author() && onlyChanged(['mgr', 'mgrAt', 'mgrBy', 'mgrNote']))
         || (author() && resource.data.get('chk', false) != true && onlyChanged(['void', 'voidAt']))
         // A note can be added for 3 days (a branch manager 15); a question can always be answered.
@@ -386,9 +389,12 @@ service cloud.firestore {
     match /depts/{dept}/buys/{id} {
       allow read: if isMgmt() || isAccountant() || isProcurement() || own() || (seesMoney(dept) && resource.data.h15 == false);
       allow create: if buysFor(dept) && mine() && request.resource.data.dept == dept
-        && request.resource.data.t == 'buy' && request.resource.data.get('chk', false) == false && request.resource.data.get('h15', false) == false;
+        && request.resource.data.t == 'buy' && request.resource.data.get('chk', false) == false && request.resource.data.get('pb', false) == false && request.resource.data.get('h15', false) == false;
       allow update: if isOwner()
-        || ((isAccountant() || isMgmt()) && !author() && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
+        || ((isAccountant() || isMgmt()) && !author() && resource.data.get('pb', false) != true && onlyChanged(['chk', 'chkAt', 'chkBy', 'chkNote']))
+        // What staff paid with their own money was given back to them: the accountant says so, on a reviewed bill, never on their own.
+        || (isAccountant() && !author() && resource.data.t == 'buy' && resource.data.paid == 'own' && resource.data.get('void', false) != true
+            && resource.data.get('chk', false) == true && request.resource.data.pb is bool && onlyChanged(['pb', 'pbAt', 'pbBy']))
         || (author() && resource.data.get('chk', false) != true && onlyChanged(['void', 'voidAt']))
         || (author() && (addNote() || talkAdd()))
         || (readsAll('buys', dept) && (talkAdd() || starSet()))
