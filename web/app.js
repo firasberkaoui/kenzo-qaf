@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='39',box=document.getElementById('v-loading');
+  const V='40',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -1391,7 +1391,7 @@ const devView=st=>{
 };
 function renderDevs(){
   subMaint();subDevs();
-  const st=devStats(),l0=allDevs(),on=l0.filter(x=>x.off!==true),bs=BR.filter(b=>l0.some(x=>x.b===b[0])),bh=opts(bs,'',L('كل الفروع','All branches')),sb=$('dv_b');
+  const st=devStats(),l0=allDevs(),on=l0.filter(x=>x.off!==true),bs=BR.filter(b=>l0.some(x=>x.b===b[0])),bh=`<option value="">${esc(L('كل الفروع','All branches'))}</option>`+bs.map(v=>`<option value="${esc(v[0])}">${esc(L(v[1],v[2]))}</option>`).join(''),sb=$('dv_b');
   if(sb.dataset.h!==bh){const v=sb.value;sb.dataset.h=bh;sb.innerHTML=bh;sb.value=bs.some(b=>b[0]===v)?v:''}$('dv_bBox').hidden=bs.length<2;
   $('dvNew').hidden=!canDev();devHead();
   const ds=devDepts(),dh=opts(DEPT_O.filter(d=>ds.includes(d[0])),'',CHOOSE);if($('dv_d').dataset.h!==dh){const v=$('dv_d').value;$('dv_d').dataset.h=dh;$('dv_d').innerHTML=dh;$('dv_d').value=ds.includes(v)?v:ds.length===1?ds[0]:''}
@@ -2013,15 +2013,15 @@ function moneyActions(x){
     if(x.mgrNote)h+=`<div class="reply">📝 ${esc(L('ملاحظة المدير','Manager\'s note'))}<span data-raw>${x.mgrBy?' — '+esc(x.mgrBy):''}<br>${esc(x.mgrNote)}</span></div>`;
   }
   if(x.chk)h+=`<div class="reply">✅ ${esc(L('تمت المراجعة','Reviewed'))}<span data-raw>${x.chkBy?' — '+esc(x.chkBy):''}${x.chkNote?'<br>'+esc(x.chkNote):''}</span></div>`;
-  else if(canCheck(x))h+=`<div class="resolve"><input data-chknote data-keep="chk" aria-label="ملاحظة المراجعة · Check note" placeholder="ملاحظة (اختياري) · Note (optional)"><button class="btn small" type="button" data-chk>سجّلها كمُراجعة · Mark as reviewed</button></div>`;
+  else if(canCheck(x))h+=`<div class="resolve"><input data-chknote data-keep="chk" aria-label="${esc(L('ملاحظة المراجعة','Check note'))}" placeholder="${esc(L('ملاحظة (اختياري)','Note (optional)'))}"><button class="btn small" type="button" data-chk>${esc(L('سجّلها كمُراجعة','Mark as reviewed'))}</button></div>`;
   if(x.t==='buy'&&x.paid==='own'){
     const n=esc(x.byName||'');
-    if(x.pb)h+=`<div class="reply">💵 ${esc(L('تم التعويض','Paid back'))}<span data-raw>${x.pbBy?' — '+esc(x.pbBy):''}${x.pbAt?' · '+esc(fmtDay(x.pbAt)):''}</span></div>${canPayB(x)?'<div><button class="btn ghost small" type="button" data-unpay>تراجع عن التعويض · Undo paid back</button></div>':''}`;
+    if(x.pb)h+=`<div class="reply">💵 ${esc(L('تم التعويض','Paid back'))}<span data-raw>${x.pbBy?' — '+esc(x.pbBy):''}${x.pbAt?' · '+esc(fmtDay(x.pbAt)):''}</span></div>${canPayB(x)?`<div><button class="btn ghost small" type="button" data-unpay>${esc(L('تراجع عن التعويض','Undo paid back'))}</button></div>`:''}`;
     else if(payBtn(x))h+=`<div class="wait">${L('بعد ما تسلّم المبلغ إلى '+n+'، اضغط:','Once you have given the money to '+n+':')}</div><div>${payBtn(x)}</div>`;
     else h+=`<div class="wait">${esc(!x.chk&&canPayB(x)?L('راجع الفاتورة أولاً، ثم يظهر زر «تم التعويض»','Review the bill first, then "Paid back" appears'):mine?L('لم يُعاد لك المبلغ بعد','You have not been paid back yet'):L('لم يُعاد المبلغ للموظف بعد','Not paid back to the employee yet'))}</div>`;
   }
-  if(canCheck(x)&&x.chk&&!x.pb)h+='<div><button class="btn ghost small" type="button" data-unchk>إلغاء المراجعة · Undo check</button></div>';
-  if(mine&&!x.chk)h+='<div><button class="x" type="button" data-void>إلغاء هذا · Cancel this</button></div>';
+  if(canCheck(x)&&x.chk&&!x.pb)h+=`<div><button class="btn ghost small" type="button" data-unchk>${esc(L('إلغاء المراجعة','Undo the review'))}</button></div>`;
+  if(mine&&!x.chk)h+=`<div><button class="x" type="button" data-void>${esc(L('إلغاء هذا','Cancel this'))}</button></div>`;
   return h;
 }
 const opsLine=o=>{if(!o)return '';const p=[];
@@ -2066,9 +2066,9 @@ function buyCard(b,mode){
     ${filesHTML(b.files,base)}${moneyActions(b)}${xfoot(b,mode)}</article>`;
 }
 function penAct(p){const can=(isHR()||isMgmt())&&p.t!=='hr';let act='';
-  if(p.hr&&p.t!=='hr')act+=`<div class="reply">✓ قرار الموارد البشرية · HR decision<span data-raw>${p.hrBy?' — '+esc(p.hrBy):''}${p.hrNote?'<br>'+esc(p.hrNote):''}</span></div>${can?'<div><button class="btn ghost small" type="button" data-hrundo>تعديل القرار · Change the decision</button></div>':''}`;
-  else if(can)act+='<div class="resolve"><input data-hrnote data-keep="hr" aria-label="قرار الموارد البشرية · HR decision" placeholder="القرار: موافقة، تعديل، رفض… · Decision: approved, changed, refused…"><button class="btn small" type="button" data-hrok>حفظ القرار · Save decision</button></div>';
-  else if(!p.hr)act+='<div class="wait">بانتظار قرار الموارد البشرية · Waiting for HR\'s decision</div>';
+  if(p.hr&&p.t!=='hr')act+=`<div class="reply">✓ ${esc(L('قرار الموارد البشرية','HR decision'))}<span data-raw>${p.hrBy?' — '+esc(p.hrBy):''}${p.hrNote?'<br>'+esc(p.hrNote):''}</span></div>${can?`<div><button class="btn ghost small" type="button" data-hrundo>${esc(L('تعديل القرار','Change the decision'))}</button></div>`:''}`;
+  else if(can)act+=`<div class="resolve"><input data-hrnote data-keep="hr" aria-label="${esc(L('قرار الموارد البشرية','HR decision'))}" placeholder="${esc(L('القرار: موافقة، تعديل، رفض…','Decision: approved, changed, refused…'))}"><button class="btn small" type="button" data-hrok>${esc(L('حفظ القرار','Save decision'))}</button></div>`;
+  else if(!p.hr)act+=`<div class="wait">${esc(L('بانتظار قرار الموارد البشرية','Waiting for HR\'s decision'))}</div>`;
   return act}
 function penCard(p,mode){
   const d=p._dept||p.dept,cls={deduct:'r',suspend:'r',termination:'r',written:'a'}[p.type]||'';
@@ -2109,7 +2109,7 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-chk],[data-unchk],[data-void],[data-hrok],[data-hrundo],[data-pay],[data-unpay]');
   if(!b||!fs)return;
   const card=b.closest('[data-col]');if(!card)return;
-  if(b.matches('[data-void]')&&b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='اضغط مرة ثانية للتأكيد · Tap again to confirm';setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='إلغاء هذا · Cancel this'}},4000);return}
+  if(b.matches('[data-void]')&&b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent=L('اضغط مرة ثانية للتأكيد','Tap again to confirm');setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent=L('إلغاء هذا','Cancel this')}},4000);return}
   if(b.matches('[data-unpay]')&&!sureTwice(b)){b.textContent=L('اضغط مرة ثانية للتأكيد','Tap again to confirm');return}
   const ref=fs.doc(`depts/${card.dataset.dept}/${card.dataset.col}/${card.dataset.id}`),v=sel=>{const i=card.querySelector(sel);return i?i.value.trim():''};
   b.disabled=true;
@@ -3042,7 +3042,7 @@ function renderExport(){
   const t=bizDate();if(!$('ex_to').value){$('ex_to').value=t;$('ex_from').value=addDays(t,-6)}$('ex_to').max=$('ex_from').max=t;
   const h=exKinds().map(k=>`<label class="check"><input type="checkbox" data-xk="${k[0]}"><span>${esc(L(k[1],k[2]))}</span></label>`).join('');
   if($('x_kinds').dataset.h!==h){$('x_kinds').dataset.h=h;$('x_kinds').innerHTML=h;exPlan=null}
-  const b=opts(BR,'',L('كل الفروع','All branches'));if($('x_br').dataset.h!==b){const v=$('x_br').value;$('x_br').dataset.h=b;$('x_br').innerHTML=b;$('x_br').value=v}
+  const b=`<option value="">${esc(L('كل الفروع','All branches'))}</option>`+BR.map(v=>`<option value="${esc(v[0])}">${esc(L(v[1],v[2]))}</option>`).join('');if($('x_br').dataset.h!==b){const v=$('x_br').value;$('x_br').dataset.h=b;$('x_br').innerHTML=b;$('x_br').value=v}
   drawExport();
 }
 function drawExport(){
@@ -3294,11 +3294,11 @@ function renderItem(){
   let act='',ask='',fwd='';
   if(mine&&x.t==='ret'&&x.buyNo&&!x.retNo&&!x.void)act+=`<div class="sec"><h3>${esc(L('وصلت فاتورة الإرجاع؟','Has the return bill arrived?'))}</h3><label for="itRet">${esc(L('رقم فاتورة الإرجاع','Return bill number'))}</label><input id="itRet" autocomplete="off"><p class="hint">${esc(L('أضف صورتها من «أضف ملاحظة» بالأسفل.','Add its photo from "Add a note" below.'))}</p><button class="btn" type="button" data-itdo="retno">${esc(L('حفظ الرقم','Save the number'))}</button>${itMsgHTML('retno')}</div>`;
   if(mine){
-    if(askers.length)ask+=`<div class="sec askbox"><h3>${esc(L('جاوب على السؤال','Answer the question'))}</h3><textarea data-keep="ans" id="itAns" rows="3"></textarea>${toolsHTML('itAns','tAns')}<button class="btn" type="button" data-itdo="ans">${esc(L('إرسال الجواب','Send the answer'))}</button>${itMsgHTML('ans')}</div>`;
-    act+=`<div class="sec"><h3>${esc(L('أضف ملاحظة','Add a note'))}</h3><p class="hint">${esc(L('نسيت شيئاً؟ أضفه هنا. يظهر تحت التقرير ولا يغيّر الأصل.','Forgot something? Add it here. It shows under the report and doesn\'t change the original.'))}</p><textarea id="itAdd" rows="3"></textarea>${toolsHTML('itAdd','tAdd')}<button class="btn ghost" type="button" data-itdo="add">${esc(L('إضافة الملاحظة','Add the note'))}</button>${itMsgHTML('add')}</div>`;
+    if(askers.length)ask+=`<div class="sec askbox"><h3>${esc(L('جاوب على السؤال','Answer the question'))}</h3><textarea data-keep="ans" id="itAns" aria-label="${esc(L('جوابك','Your answer'))}" rows="3"></textarea>${toolsHTML('itAns','tAns')}<button class="btn" type="button" data-itdo="ans">${esc(L('إرسال الجواب','Send the answer'))}</button>${itMsgHTML('ans')}</div>`;
+    act+=`<div class="sec"><h3>${esc(L('أضف ملاحظة','Add a note'))}</h3><p class="hint">${esc(L('نسيت شيئاً؟ أضفه هنا. يظهر تحت التقرير ولا يغيّر الأصل.','Forgot something? Add it here. It shows under the report and doesn\'t change the original.'))}</p><textarea id="itAdd" aria-label="${esc(L('أضف ملاحظة','Add a note'))}" rows="3"></textarea>${toolsHTML('itAdd','tAdd')}<button class="btn ghost" type="button" data-itdo="add">${esc(L('إضافة الملاحظة','Add the note'))}</button>${itMsgHTML('add')}</div>`;
   }
   if((all||isLead(x))&&!mine){
-    ask+=`<div class="sec askbox"><h3>${esc(x.t==='cash'?L('ملاحظة أو سؤال عن التقرير','Note or question about the report'):L(`اسأل ${x.byName||x.cashier||'المرسل'}`,`Ask ${x.byName||x.cashier||'the sender'}`))}</h3><p class="hint">${esc(x.t==='cash'?L(`الملاحظة تظهر تحت التقرير، والتقرير نفسه ما يتغير. السؤال يصل ${x.byName||'المرسل'} ليجاوب.`,`A note shows under the report; the report itself does not change. A question goes to ${x.byName||'the sender'} to answer.`):L('يصله سؤالك في رسائله، ويظهر جوابه هنا.','Your question goes to their messages; their answer shows here.'))}</p><textarea id="itAsk" rows="3" placeholder="${esc(L('مثلاً: ما سبب العجز؟','e.g. What caused the shortage?'))}"></textarea>${toolsHTML('itAsk','tAsk')}${x.t==='cash'?`<div class="chips"><button class="btn" type="button" data-itdo="mnote">${esc(L('أضف الملاحظة','Add the note'))}</button><button class="btn ghost" type="button" data-itdo="ask">${esc(L(`اسأل ${x.byName||'المرسل'}`,`Ask ${x.byName||'the sender'}`))}</button></div>${itMsgHTML('mnote')}`:`<button class="btn" type="button" data-itdo="ask">${esc(L('إرسال السؤال','Send the question'))}</button>`}${itMsgHTML('ask')}</div>`;
+    ask+=`<div class="sec askbox"><h3>${esc(x.t==='cash'?L('ملاحظة أو سؤال عن التقرير','Note or question about the report'):L(`اسأل ${x.byName||x.cashier||'المرسل'}`,`Ask ${x.byName||x.cashier||'the sender'}`))}</h3><p class="hint">${esc(x.t==='cash'?L(`الملاحظة تظهر تحت التقرير، والتقرير نفسه ما يتغير. السؤال يصل ${x.byName||'المرسل'} ليجاوب.`,`A note shows under the report; the report itself does not change. A question goes to ${x.byName||'the sender'} to answer.`):L('يصله سؤالك في رسائله، ويظهر جوابه هنا.','Your question goes to their messages; their answer shows here.'))}</p><textarea id="itAsk" aria-label="${esc(L('سؤالك','Your question'))}" rows="3" placeholder="${esc(L('مثلاً: ما سبب العجز؟','e.g. What caused the shortage?'))}"></textarea>${toolsHTML('itAsk','tAsk')}${x.t==='cash'?`<div class="chips"><button class="btn" type="button" data-itdo="mnote">${esc(L('أضف الملاحظة','Add the note'))}</button><button class="btn ghost" type="button" data-itdo="ask">${esc(L(`اسأل ${x.byName||'المرسل'}`,`Ask ${x.byName||'the sender'}`))}</button></div>${itMsgHTML('mnote')}`:`<button class="btn" type="button" data-itdo="ask">${esc(L('إرسال السؤال','Send the question'))}</button>`}${itMsgHTML('ask')}</div>`;
   }
   if(canForward(x)){
     const ppl=Object.entries(users).filter(([id,u])=>id!==(fbUser&&fbUser.uid)&&ACTIVE_ROLES.includes(u.role)&&id!==x.uid&&(officeCash({role:u.role,b:u.branch||''})||peopleOf(deptOf(itemDept(x)).b).some(p=>p.id===id))).sort((a,b)=>String(a[1].name||'').localeCompare(String(b[1].name||'')));
@@ -4159,7 +4159,7 @@ function incCard(i,mode){
     const last=(i.mlog||[]).filter(m=>m.st==='fixed').pop()||{};
     foot+=`<div class="askfix"><b>${esc(L('الصيانة أصلحتها. هل انحلت المشكلة؟','Maintenance says it is repaired. Is it solved?'))}</b>${last.text?`<p class="txt" data-raw>${esc(last.text)}</p>`:''}<input type="hidden" data-sol value="${esc(last.text||L('تم الإصلاح','Repaired'))}">
       <button class="btn" type="button" data-solve>${esc(L('✓ نعم، انحلت','✓ Yes, it is solved'))}</button>
-      <label>${esc(L('إذا لا، ما الذي ما زال؟','If not, what is still wrong?'))}</label><input data-nty data-keep="nty"><button class="btn ghost" type="button" data-notyet>${esc(L('لا، ما زالت','No, it is not'))}</button></div>`;
+      <label>${esc(L('إذا لا، ما الذي ما زال؟','If not, what is still wrong?'))}</label><input data-nty data-keep="nty" aria-label="${esc(L('ما الذي ما زال؟','What is still wrong?'))}"><button class="btn ghost" type="button" data-notyet>${esc(L('لا، ما زالت','No, it is not'))}</button></div>`;
   }else foot+=closeHTML(i);
   return `<article class="iss ${isUrgent(i)?'high':i.urg==='med'?'med':''} ${i.status==='done'?'done':''}" data-dept="${esc(dept)}" data-id="${esc(i.id||'')}">
     ${noteTop(i,lab(KINDS,i.kind),state,tags.filter(Boolean).join(''))}
