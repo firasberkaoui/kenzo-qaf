@@ -59,6 +59,8 @@ const SRC = {
 };
 const WASTED = ['wasted', 'void', 'damaged', 'broken', 'g_loss'];
 const ERR = new Set(['wrong', 'serve', 'mod', 'missing', 'quality', 'foreign', 'g_orders']);
+// a housing has a weekly check instead of the end-of-day report
+const isHousing = d => !!dept(d).housing || /-a$/.test(d);
 const dept = id => DEPTS.find(d => d.id === id) || { id, ar: id, en: id, b: '', sales: false };
 const num = v => { if (v === '' || v == null) return null; const n = parseFloat(v); return isFinite(n) ? n : null; };
 const sum = (a, f) => a.reduce((t, x) => t + (num(f(x)) || 0), 0);
@@ -601,7 +603,7 @@ async function main() {
     }
     // end-of-day reports, to the people who send them for that department
     const late = [];
-    for (const d of [...new Set(users.flatMap(deptsOf))].filter(d => !dept(d).sales)) {
+    for (const d of [...new Set(users.flatMap(deptsOf))].filter(d => !dept(d).sales && !isHousing(d))) {
       if ((await db.collection(`depts/${d}/notes`).where('date', '==', D).get()).docs.some(x => x.data().t === 'rep')) continue;
       late.push(d);
     }
@@ -609,6 +611,17 @@ async function main() {
     for (const u of users) {
       const l = late.filter(d => deptsOf(u).includes(d));
       if (l.length) sent += await notify([u], 'تذكير · Reminder', `لم يُرسل تقرير نهاية اليوم: ${l.map(d => dept(d).ar).join('، ')} · End-of-day report not sent: ${l.map(d => dept(d).en).join(', ')}`, '#report');
+    }
+    // the weekly housing check: one reminder on Thursday when there was none in the last 7 days
+    if (new Date(D + 'T00:00:00Z').getUTCDay() === 4) {
+      const due = [];
+      for (const d of [...new Set(users.flatMap(deptsOf))].filter(isHousing)) {
+        if (!(await db.collection(`depts/${d}/notes`).where('date', '>=', addDays(D, -6)).get()).docs.some(x => x.data().hc)) due.push(d);
+      }
+      for (const u of users) {
+        const l = due.filter(d => deptsOf(u).includes(d));
+        if (l.length) sent += await notify([u], 'تذكير · Reminder', `تفقد السكن الأسبوعي لم يُرسل: ${l.map(d => dept(d).ar).join('، ')} · Weekly housing check not sent: ${l.map(d => dept(d).en).join(', ')}`, '#house');
+      }
     }
     // quick notes (photo and voice saved in rush time) that still need their details: to whoever saved them
     const quick = {};

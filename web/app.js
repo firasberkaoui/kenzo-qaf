@@ -312,7 +312,9 @@ const depSendDepts=()=>role==='owner'||(me&&me.dep===true&&ACTIVE_ROLES.includes
 /* cash handed over: whoever sends closings gives it, whoever may deposit receives it */
 const handSendDepts=()=>cashSendDepts();
 /* end-of-day reports: departments without a cashier (sales departments send the closing) */
-const repDepts=()=>openDepts(isCrew()||['ceo','opsmgr','cashier','captain','execchef'].includes(role)?[]:sendDepts().filter(d=>!deptOf(d).sales));
+const repAll=()=>openDepts(isCrew()||['ceo','opsmgr','cashier','captain','execchef'].includes(role)?[]:sendDepts().filter(d=>!deptOf(d).sales));
+/* a housing has its own weekly check instead of the end-of-day report */
+const repDepts=()=>repAll().filter(d=>deptOf(d).cat!=='housing'),houseDepts=()=>repAll().filter(d=>deptOf(d).cat==='housing');
 /* departments where this person reads everything of a kind */
 function fullDepts(c){
   const see=moneySee();
@@ -329,7 +331,7 @@ function fullDepts(c){
 }
 /* … and where they read only what they sent themselves */
 function ownDepts(c){
-  const send=c==='notes'?uniq([...noteDepts(),...repDepts()]):c==='money'?cashSendDepts():c==='buys'?buySendDepts():c==='staff'?penSendDepts():c==='stock'?stockSendDepts():c==='deps'?depSendDepts():c==='hand'?handSendDepts():[];
+  const send=c==='notes'?uniq([...noteDepts(),...repAll()]):c==='money'?cashSendDepts():c==='buys'?buySendDepts():c==='staff'?penSendDepts():c==='stock'?stockSendDepts():c==='deps'?depSendDepts():c==='hand'?handSendDepts():[];
   const full=fullDepts(c);return send.filter(d=>!full.includes(d));
 }
 const readDepts=c=>uniq([...fullDepts(c),...ownDepts(c)]);
@@ -799,6 +801,7 @@ const NAV=[
   {id:'incident',ar:'ملاحظة أو مشكلة',en:'Log a note',ok:noteWriter},
   {id:'cash',ar:'تقفيل اليوم',en:'Day closing',ok:()=>cashSendDepts().length>0},
   {id:'report',ar:'تقرير نهاية اليوم',en:'End-of-day report',ok:()=>repDepts().length>0},
+  {id:'house',ar:'تفقد السكن الأسبوعي',en:'Weekly housing check',ok:()=>isMgmt()||houseDepts().length>0},
   {id:'buy',ar:'مشتريات',en:'Purchase',ok:()=>buySendDepts().length>0},
   {id:'stock',ar:'إرجاع، هدر، انتهاء صلاحية',en:'Return, waste, expiry',ok:()=>stockSendDepts().length>0},
   {id:'hand',ar:'تسليم كاش للإيداع',en:'Hand over cash',ok:()=>handSendDepts().length>0},
@@ -834,7 +837,7 @@ const I_={home:'<path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/>',tasks:'<rect x="4" y=
   set:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'};
 const MENU_G=[['','','',['home','tasks','messages','mine']],['notes','الملاحظات','Notes',['notes','crew','incident','quick']],['maint','الصيانة','Maintenance',['maint','devices']],
   ['money','المالية','Money',['finance','cash','hand','dep','review','accrep','labour']],['buy','المشتريات','Purchases',['buys','buy','stock']],
-  ['staff','الموظفون','Staff',['drinks','drink','penalties','pen','team','people']],['rep','التقارير','Reports',['today','week','report','analysis','export']],['set','الإعدادات','Settings',['places','repset','shares','viewas']]];
+  ['staff','الموظفون','Staff',['drinks','drink','penalties','pen','team','people']],['rep','التقارير','Reports',['today','week','report','house','analysis','export']],['set','الإعدادات','Settings',['places','repset','shares','viewas']]];
 const famOf=id=>FAMS.find(f=>f.ids.includes(id)),famOn=f=>f?f.ids.filter(allowedView):[];
 /* the rows of one group for this person: {id, ids (all the pages it stands for), plus, lab} */
 function menuRows(ids){
@@ -1667,7 +1670,7 @@ const XQ_K=[['yn','نعم أو لا','Yes or no'],['num','رقم','A number'],['
 const cleanRepX=d=>((d&&Array.isArray(d.items)&&d.items)||[]).filter(q=>q&&q.id&&q.ar&&XQ_K.some(k=>k[0]===q.k)).slice(0,30);
 const subRepX=()=>dataSubs.push(fs.doc('config/report').onSnapshot(META,s=>{REPX=cleanRepX(s.exists?s.data():null);drawRepX();renderSoon()},()=>{}));
 const repXFor=dept=>REPX.filter(q=>!(q.c||[]).length||q.c.includes(deptOf(dept).cat));
-const xqRows=r=>(r.xq||[]).map(q=>[L(q.ar,q.en||q.ar),q.k==='yn'?(q.v?L('نعم','Yes'):L('لا','No')):String(q.v)]);
+const xqRows=r=>r.hc?hcRows(r):(r.xq||[]).map(q=>[L(q.ar,q.en||q.ar),q.k==='yn'?(q.v?L('نعم','Yes'):L('لا','No')):String(q.v)]);
 /* what is being written, kept through a reload like the rest of the form, and only for the same person */
 let rxVal={},rxUid='';try{const d=JSON.parse(localStorage.getItem('kq-draft')||'null');if(d&&d.f){rxUid=d.uid||'';Object.keys(d.f).forEach(k=>{if(k.startsWith('r_x_'))rxVal[k]=d.f[k]})}}catch(err){}
 $('r_x').addEventListener('input',e=>{if(e.target.dataset.xq){if(fbUser)rxUid=fbUser.uid;rxVal[e.target.id]=e.target.value}});
@@ -1722,7 +1725,7 @@ async function takeNo(dept){
   const p=fs.runTransaction(async t=>{const s=await t.get(ref),o=s.exists?s.data():null,n=o?o.n+1:1,l=o?o.l:noLetter(b);t.set(ref,{n,l,at:Date.now()});return l+n}).catch(()=>'');
   return Promise.race([p,new Promise(r=>setTimeout(()=>r(''),5000))]);
 }
-const cPick=makePicker('c'),bPick=makePicker('b'),mPick=makePicker('m'),xPick=makePicker('x'),iPick=makePicker('i'),qPick=makePicker('q'),rPick=makePicker('r'),pPick=makePicker('p'),yPick=makePicker('y'),kPick=makePicker('k'),hPick=makePicker('h');
+const cPick=makePicker('c'),bPick=makePicker('b'),mPick=makePicker('m'),xPick=makePicker('x'),iPick=makePicker('i'),qPick=makePicker('q'),rPick=makePicker('r'),pPick=makePicker('p'),yPick=makePicker('y'),kPick=makePicker('k'),hPick=makePicker('h'),oPick=makePicker('ho');
 [ 'tAsk','tAns','tAdd','tFwd' ].forEach(p=>makePicker(p));
 const mRec=makeRecorder('m');
 /* a cashier closes in their own name. Anyone else picks the cashier from the branch's registered staff */
@@ -2133,7 +2136,7 @@ function renderMine(){
   box.hidden=dd.length<2;
   if($('mineDept').dataset.list!==dd.join()){$('mineDept').innerHTML=opts(DEPT_O.filter(x=>dd.includes(x[0])),'',L('كل الأقسام','All departments'));$('mineDept').dataset.list=dd.join()}
   const dep=$('mineDept').value,inD=x=>!dep||x.dept===dep;
-  const has={notes:noteDepts().length>0,reports:cashSendDepts().length>0||repDepts().length>0,buys:buySendDepts().length>0,pen:penSendDepts().length>0,stock:stockSendDepts().length>0,deps:depSendDepts().length>0,drinks:drinkSendDepts().length>0};
+  const has={notes:noteDepts().length>0,reports:cashSendDepts().length>0||repAll().length>0,buys:buySendDepts().length>0,pen:penSendDepts().length>0,stock:stockSendDepts().length>0,deps:depSendDepts().length>0,drinks:drinkSendDepts().length>0};
   const cats=MINE_CATS.filter(c=>c[0]==='all'||has[c[0]]);
   $('mineCats').innerHTML=cats.map(c=>`<button type="button" class="chip" data-mc="${c[0]}" aria-pressed="${c[0]===mineCat}">${c[1]} · ${c[2]}</button>`).join('');
   $('mineTitle').innerHTML='ما أرسلته <span class="en">What I sent</span>';
@@ -2190,7 +2193,7 @@ function stockReport(b,d){
 }
 function branchReport(b,d){
   if(isStock(b))return stockReport(b,d);
-  const x=branchData(b,d),br=BRANCHES.find(v=>v.id===b)||{},sales=seesSales(b)?deptsOfBranch(b).filter(id=>deptOf(id).sales):[],others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&seesNoteD(id)&&(!deptOf(id).off||x.reps.some(v=>v.dept===id)));
+  const x=branchData(b,d),br=BRANCHES.find(v=>v.id===b)||{},sales=seesSales(b)?deptsOfBranch(b).filter(id=>deptOf(id).sales):[],others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&seesNoteD(id)&&((!deptOf(id).off&&deptOf(id).cat!=='housing')||x.reps.some(v=>v.dept===id)));
   let h=`<div class="dr"><h2>${esc(br.brand||'')} · ${esc(L('التقرير اليومي','Daily report'))}</h2><div class="sub2">${esc(brL(b))} · ${esc(d)}</div>`;
   if(sales.length){
     const co=cashOps(x.cash)[0],legacy=x.reps.find(r=>deptOf(r.dept).sales);
@@ -2206,7 +2209,7 @@ function branchReport(b,d){
     if(!rs.length){h+=`<p class="muted">${esc(L('لم يُرسل تقرير نهاية اليوم','No end-of-day report'))}</p>`;return}
     rs.forEach(r=>{const o=r.ops||{},fsx=r.fs;
     const kv=[[L('أُرسل','Sent'),fmtTime(r.at)+' · '+(r.byName||'')],...OPS.filter(k=>o[k[0]]!=null&&o[k[0]]!=='').map(k=>[L(k[1],k[2]),o[k[0]]]),
-      r.low&&[L('قارب على النفاد','Running low'),r.low],r.train&&[L('احتياج تدريب','Training needs'),r.train],...xqRows(r),r.notes&&[L('ملاحظات','Notes'),r.notes]].filter(Boolean);
+      r.low&&[L('قارب على النفاد','Running low'),r.low],r.train&&[L('احتياج تدريب','Training needs'),r.train],...(r.hc?[[L('تفقد السكن','Housing check'),hcSum(r)],...hcBad(r).map(q=>[hcName(q),hcAns(q)])]:xqRows(r)),r.notes&&[L('ملاحظات','Notes'),r.notes]].filter(Boolean);
     h+=`<div class="dwrap"><table class="dtbl"><tbody>${kv.map(([a,v])=>`<tr><td>${esc(a)}</td><td data-raw>${esc(String(v))}</td></tr>`).join('')}</tbody></table></div>`;
     if(fsx)h+=`<p class="mline">${FS_CHECKS.map(c=>`<span class="nw">${fsx[c[0]]?'✓':'✗'} ${esc(L(c[1],c[2]))}</span>`).join(' · ')}</p>`;
     if((r.waste||[]).length)h+=`<p class="mline"><b>${esc(L('الهدر','Waste'))}:</b> <span data-raw>${esc(r.waste.map(w=>`${w.item} ${w.qty??''} ${w.unit||''}${w.value!=null?' ('+sar(w.value)+' SAR)':''}`).join(' · '))}</span></p>`;
@@ -2230,7 +2233,7 @@ function branchReport(b,d){
 function branchCards(bs,d){
   return `<div class="bcards">${bs.map(b=>{
     const x=branchData(b,d),sd=x.cash.length,fo=sum(x.cash,c=>cashSales(c)),ord=sum(x.cash,c=>c.orders);
-    const others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&seesNoteD(id)&&(!deptOf(id).off||x.reps.some(r=>r.dept===id))),sent=others.filter(id=>x.reps.some(r=>r.dept===id)).length,hasSales=seesSales(b)&&deptsOfBranch(b).some(id=>deptOf(id).sales);
+    const others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&deptOf(id).cat!=='housing'&&seesNoteD(id)&&(!deptOf(id).off||x.reps.some(r=>r.dept===id))),sent=others.filter(id=>x.reps.some(r=>r.dept===id)).length,hasSales=seesSales(b)&&deptsOfBranch(b).some(id=>deptOf(id).sales);
     const open=x.inc.concat(x.quick).filter(i=>i.status!=='done').length;
     if(isStock(b)){const s=stockData(b,d,d),R2=(a,v)=>`<div class="row2"><span>${esc(a)}</span><b>${v}</b></div>`;
       return `<button type="button" class="bcard" data-br="${esc(b)}"><h3>${esc(brL(b))}</h3>${R2(L('المشتريات','Purchases'),esc(s.buys.length?`${s.buys.length} · ${amt(s.buys)}`:'—'))}${R2(L('الإرجاع','Returns'),esc(s.ret.length?amt(s.ret):'—'))}${R2(L('الهدر','Waste'),esc(s.waste.length?amt(s.waste):'—'))}${R2(L('انتهاء الصلاحية','Expired'),esc(s.exp.length?amt(s.exp):'—'))}${R2(L('بانتظار المراجعة','To check'),s.pend.length)}</button>`}
@@ -3171,7 +3174,7 @@ function findItem(r){
   if(itemCache[k]===undefined&&fs){itemCache[k]=null;fs.doc(`depts/${r.d}/${r.c}/${r.id}`).get().then(s=>{itemCache[k]=s.exists?{id:s.id,_c:r.c,_dept:r.d,...s.data()}:false;renderSoon()}).catch(()=>{itemCache[k]=false;renderSoon()})}
   return itemCache[k]||null;
 }
-const itemTitle=x=>x.t==='inc'?lab(KINDS,x.kind):x.t==='quick'?L('ملاحظة سريعة','Quick note'):x.t==='rep'?L('تقرير نهاية اليوم','End-of-day report')
+const itemTitle=x=>x.t==='inc'?lab(KINDS,x.kind):x.t==='quick'?L('ملاحظة سريعة','Quick note'):x.t==='rep'?(x.hc?L('تفقد السكن الأسبوعي','Weekly housing check'):L('تقرير نهاية اليوم','End-of-day report'))
   :x.t==='cash'?L('تقفيل اليوم','Day closing'):x.t==='buy'?L('فاتورة مشتريات','Purchase bill'):x.t==='hr'?L('قرار الموارد البشرية','HR decision'):x.t==='pen'?L('جزاء موظف','Staff penalty'):x.t==='dep'?L('إيداع في البنك','Bank deposit'):x.t==='hand'?L('تسليم كاش','Cash handover'):two2(STOCK_T,x.t);
 const two2=(a,k)=>lab(a,k);
 
@@ -3672,7 +3675,7 @@ function stockHTML(b,from,to,forPdf){
 
 /* ---------- one line for any record: tap to open its details ---------- */
 const rowTitle=x=>x.t==='buy'?(x.shop||x.what||itemTitle(x)):['ret','waste','exp'].includes(x.t)?`${itemTitle(x)}: ${x.shop||x.item||''}`:x.t==='pen'||x.t==='hr'?`${x.emp||''} — ${lab(PEN,x.type)}`:x._c==='drinks'?`${x.emp||''} — ${x.drink||''}`:x._c==='fin'?lab(XT_ALL,x.t):x.t==='cash'?`${itemTitle(x)} — ${x.cashier||x.byName||''}`:x.t==='dep'?`${itemTitle(x)} — ${x.bank||''}`:itemTitle(x);
-const rowText=x=>x.t==='buy'?[x.what,x.note].filter(Boolean).join(' · '):x.t==='cash'?[x.note,x.opnotes].filter(Boolean).join(' · '):x.t==='rep'?[x.notes,x.low].filter(Boolean).join(' · '):[x.t==='inc'?x.item:'',x.detail||x.memo||x.what||x.note||''].filter(Boolean).join(' — ');
+const rowText=x=>x.t==='buy'?[x.what,x.note].filter(Boolean).join(' · '):x.t==='cash'?[x.note,x.opnotes].filter(Boolean).join(' · '):x.t==='rep'?[x.hc?hcSum(x):'',x.notes,x.low].filter(Boolean).join(' · '):[x.t==='inc'?x.item:'',x.detail||x.memo||x.what||x.note||''].filter(Boolean).join(' — ');
 const rowVal=x=>x.t==='hand'?riyal(x.gave):x.t==='final'?riyal(cashSales(x)):x.t==='cash'?riyal(cashSales(x)):x._c==='drinks'?riyal(x.price):['buy','ret','waste','exp','dep'].includes(x.t)||(x.t==='pen'&&num(x.amount))?riyal(x.amount):x.t==='inc'&&num(x.value)?riyal(x.value):'';
 const isNew=x=>Date.now()-(x.at||0)<864e5;
 function rowState(x){
@@ -3910,6 +3913,138 @@ document.addEventListener('click',e=>{
 },true);
 addEventListener('hashchange',()=>{if(arrOn){arrOn='';arrPick=null}arrBars()});
 
+/* ---------- the weekly housing check: each item once, in the order of the paper list ----------
+   Sent as a report of that housing (field "hc"), so whoever reads its reports reads this too. The next check starts from the
+   last one: the same number of rooms, the same names and added items, and what still needed attention */
+const HS=[['clean','النظافة','Cleaning'],['water','الماء والسباكة','Water and plumbing'],['dev','الأجهزة','Appliances'],['ac','التكييف والكهرباء','Air conditioning and electricity'],['safe','السلامة','Safety'],['more','بنود الإدارة','Items from management']];
+/* id, section, name, what is looked at, and for things a housing has several of: how many on the paper list, and one word for the buttons */
+const HI=[
+  ['hall','clean','الصالة','Living room','الأرضية، التهوية، لا أغراض متراكمة','Floor, airing, nothing piled up'],
+  ['room','clean','الغرفة','Room','نظافة الأرضية، ترتيب الأسرة والدواليب، لا طعام في الغرفة','Clean floor, tidy beds and wardrobes, no food in the room',3,'الغرف','Rooms'],
+  ['bath','clean','الحمام','Bathroom','المرحاض، المغسلة، الأرضية، المرآة، لا روائح','Toilet, basin, floor, mirror, no smells',2,'الحمامات','Bathrooms'],
+  ['kitchen','clean','المطبخ','Kitchen','البوتاجاز، الأسطح، الحوض، المواعين نظيفة','Cooker, surfaces, sink, dishes washed'],
+  ['trash','clean','النفايات','Rubbish','إخراج القمامة يومياً، الحاوية نظيفة ومغطاة','Taken out every day, bin clean and covered'],
+  ['supply','water','توفر الماء','Water supply','الماء متوفر، الضغط جيد، الخزان نظيف','Water available, good pressure, clean tank'],
+  ['plumb','water','سباكة الحمام','Bathroom plumbing','لا تسرب، السيفون والصنابير والدش تعمل، التصريف سليم','No leak; flush, taps and shower work; drains well',0,'','','bath'],
+  ['sink','water','حوض المطبخ','Kitchen sink','الصنبور يعمل، لا تسرب ولا انسداد','Tap works, no leak, not blocked'],
+  ['heater','dev','السخان','Water heater','يعمل، الماء حار، لا تسرب','Works, hot water, no leak',2,'السخانات','Water heaters'],
+  ['fridge','dev','الثلاجة','Fridge','تبرد جيداً، نظيفة، لا أطعمة فاسدة','Cools well, clean, no spoiled food'],
+  ['washer','dev','الغسالة','Washing machine','تعمل، الخرطوم والتصريف سليمان','Works, hose and drain are fine',2,'الغسالات','Washing machines'],
+  ['cooker','dev','البوتاجاز','Cooker','الشعلات تعمل، لا رائحة غاز، الخرطوم والأسطوانة سليمة','Burners work, no gas smell, hose and cylinder are fine'],
+  ['aircon','ac','المكيف','Air conditioner','يبرد، الفلتر نظيف، لا تسرب ماء','Cools, clean filter, no water leak',3,'المكيفات','Air conditioners'],
+  ['fan','ac','مروحة السقف (الصالة)','Ceiling fan (living room)','تعمل بدون صوت أو اهتزاز','Works with no noise or shaking'],
+  ['light','ac','الإضاءة والأفياش','Lights and sockets','كل اللمبات تعمل، لا أسلاك مكشوفة ولا توصيلات عشوائية','All bulbs work, no bare wires or loose extensions'],
+  ['doors','safe','الأبواب والنوافذ','Doors and windows','الأقفال تعمل، النوافذ سليمة','Locks work, windows are fine'],
+  ['pests','safe','الحشرات','Pests','لا صراصير ولا حشرات','No cockroaches or insects'],
+  ['safety','safe','السلامة','Safety','لا تدخين داخل السكن، الممرات غير مسدودة','No smoking inside, corridors clear']];
+const HC_MAX=12,HC_EX=20,houseAll=()=>DEPTS.filter(d=>d.cat==='housing'&&!d.off&&(seesNoteD(d.id)||(!viewAs&&houseDepts().includes(d.id)))).map(d=>d.id);
+const hcOf=d=>allItems().filter(x=>x.t==='rep'&&x.hc&&x.dept===d).sort((a,b)=>b.at-a.at),hcBad=r=>r.hc.l.filter(q=>q.st==='bad');
+const houseTo=d=>branchPeople(deptOf(d).b).filter(p=>['brmgr','brhead','brsup'].includes(p.role)&&p.id!==fbUser.uid).map(p=>p.id).slice(0,3);
+const hcDue=d=>!hcOf(d).some(r=>r.date>addDays(bizDate(),-7));
+const hcName=q=>L(q.ar,q.en||q.ar)+(q.nm?` (${q.nm})`:''),hcAns=q=>q.st==='ok'?L('✓ سليم','✓ Fine'):q.st==='bad'?L('⚠ يحتاج متابعة: ','⚠ Needs attention: ')+(q.nt||''):String(q.nt||'');
+const hcRows=r=>(r.hc?r.hc.l:[]).map(q=>[hcName(q),hcAns(q)]);
+const hcSum=r=>{const b=hcBad(r).length,n=r.hc.l.filter(q=>q.st).length;return L(`سليم ${n-b} من ${n}`,`${n-b} of ${n} fine`)+(b?L(` · يحتاج متابعة ${b}`,` · ${b} need attention`):'')};
+function hcHTML(r){
+  const kv=l=>`<div class="kv" data-raw>${l.map(q=>`<div><span>${esc(hcName(q))}</span>${esc(hcAns(q))}</div>`).join('')}</div>`,b=hcBad(r);
+  return `<p class="txt" data-raw><b>${esc(hcSum(r))}</b></p>${b.length?`<div><h4>${esc(L('يحتاج متابعة','Needs attention'))}</h4>${kv(b)}</div>`:''}<details class="more"><summary>${esc(L('كل البنود','Every item'))}</summary>${HS.map(s=>{const l=r.hc.l.filter(q=>q.s===s[0]);return l.length?`<h4>${esc(L(s[1],s[2]))}</h4>${kv(l)}`:''}).join('')}</details>`;
+}
+/* what is being filled in, for each housing, kept on this device until it is sent */
+let hcS={},hcD='',hcUid='';try{const v=JSON.parse(localStorage.getItem('kq-house')||'null');if(v&&v.s){hcS=v.s;hcUid=v.uid||''}}catch(err){}
+const hcKeep=()=>{if(viewAs||!fbUser)return;hcUid=fbUser.uid;try{localStorage.setItem('kq-house',JSON.stringify({uid:hcUid,s:hcS}))}catch(err){}};
+function hcState(d){
+  if(fbUser&&hcUid&&hcUid!==fbUser.uid){hcS={};hcUid=''}
+  /* a newer check than the one this started from: start again from it, unless something is already filled in */
+  const o=hcS[d],l0=hcOf(d)[0],at=l0?l0.at:0;if(o&&o.day===bizDate()&&((o.b||0)>=at||Object.keys(o.a).length||o.ch))return o;
+  const p=(l0||{}).hc,n={};HI.forEach(i=>{if(i[6])n[i[0]]=p&&p.n&&p.n[i[0]]!=null?p.n[i[0]]:i[6]});
+  return hcS[d]={day:bizDate(),b:at,n,nm:{...(p&&p.nm)},ex:((p&&p.ex)||[]).slice(),a:{}};
+}
+/* the rows of one housing, in order: numbered things as many times as there are, added items at the end of their part */
+function hcList(d){
+  const S=hcState(d),out=[];
+  HS.forEach(([s])=>{
+    HI.filter(i=>i[1]===s).forEach(i=>{const g=i[9]||(i[6]?i[0]:'');
+      if(!g)return out.push({k:i[0],s,ar:i[2],en:i[3],c:[i[4],i[5]]});
+      for(let x=1;x<=S.n[g];x++)out.push({k:i[0]+x,s,ar:`${i[2]} ${x}`,en:`${i[3]} ${x}`,c:[i[4],i[5]],g,first:x===1,own:g===i[0],nk:g+x,nm:S.nm[g+x]||''})});
+    S.ex.filter(e=>e.s===s).forEach(e=>out.push({k:e.id,s,ar:e.ar,en:e.ar,ex:1}));
+    if(s==='more')repXFor(d).forEach(q=>out.push({k:q.id,s,ar:q.ar,en:q.en||q.ar,q:q.k}))});
+  return out;
+}
+const hcDone=(S,r)=>{const a=S.a[r.k]||{};return r.q&&r.q!=='yn'?!!a.nt:!!a.st&&(a.st==='ok'||!!(a.nt||'').trim())};
+let hcEdit='';
+function hcRow(S,r,last,look){
+  const a=S.a[r.k]||{},was=last&&hcBad(last).find(q=>q.k===r.k);
+  if(r.q&&r.q!=='yn')return `<div class="hcr" data-hk="${esc(r.k)}"><label for="hc_${esc(r.k)}">${esc(L(r.ar,r.en))}</label><input id="hc_${esc(r.k)}" data-hcn ${r.q==='num'?'type="number" inputmode="decimal" step="any"':'maxlength="300"'} value="${esc(a.nt||'')}"></div>`;
+  const B=(v,t)=>`<button type="button" data-hst="${v}" aria-pressed="${a.st===v}">${esc(t)}</button>`,nm=L(r.ar,r.en)+(r.nm?` (${r.nm})`:'');
+  return `<div class="hcr${a.st==='bad'?' bad':a.st==='ok'?' ok':''}" data-hk="${esc(r.k)}"><div class="hct"><b>${esc(nm)}</b>${r.own?`<button type="button" class="hcb" data-hnm="${esc(r.nk)}" aria-label="${esc(L('سمِّ ','Name ')+L(r.ar,r.en))}">✎</button>`:''}${r.ex?`<button type="button" class="hcb" data-hdel="${esc(r.k)}" aria-label="${esc(L('حذف ','Remove ')+r.ar)}">×</button>`:''}
+    <span class="hcs" role="group" aria-label="${esc(nm)}">${B('ok',L('✓ سليم','✓ Fine'))}${B('bad',L('⚠ متابعة','⚠ Attention'))}</span></div>
+    ${look?`<p class="hcc">${esc(look)}</p>`:''}
+    ${r.own&&hcEdit===r.nk?`<input data-hname="${esc(r.nk)}" maxlength="40" value="${esc(r.nm)}" placeholder="${esc(L('اسم أو مكان، مثال: الدور الأول','Name or place, e.g. first floor'))}" aria-label="${esc(L('الاسم','Name'))}">`:''}
+    ${was?`<small class="hcw">${esc(L('آخر مرة: ','Last time: ')+(was.nt||''))}</small>`:''}
+    ${a.st==='bad'?`<input data-hcn maxlength="300" value="${esc(a.nt||'')}" placeholder="${esc(L('ما المشكلة وما المطلوب؟','What is wrong, and what is needed?'))}" aria-label="${esc(L('ما المشكلة وما المطلوب؟','What is wrong, and what is needed?'))}">`:''}</div>`;
+}
+function renderHouse(){
+  const can=viewAs?[]:houseDepts(),all=houseAll(),wait=()=>!ready('notes')||olderBusy();
+  /* the last check can be some weeks old: it is read before the form opens, because the form starts from it */
+  if(ready('notes'))needFrom(addDays(bizDate(),-35));
+  $('fho').hidden=!can.length;
+  if(can.length){
+    if(!can.includes(hcD))hcD=can.find(hcDue)||can[0];
+    const sel=$('ho_dept'),h=can.map(d=>`<option value="${esc(d)}">${esc(deptL(d))}</option>`).join('');if(sel.dataset.h!==h){sel.dataset.h=h;sel.innerHTML=h}sel.value=hcD;sel.closest('div').hidden=can.length<2;
+    if(wait()){$('hoList').innerHTML=`<div class="empty">${esc(L('جاري التحميل…','Loading…'))}</div>`}
+    else if(!$('hoList').contains(document.activeElement)||!document.activeElement.matches('input'))drawHouse();
+  }
+  if(wait()){$('hoLast').innerHTML='';return}
+  const l=all.map(d=>{const r=hcOf(d)[0];return r?itemRow(r):isMgmt()?`<div class="irow"><b class="t">${esc(deptL(d))}</b><small>${esc(L('لم يُفحص بعد','Not checked yet'))}</small></div>`:''}).join('');
+  $('hoLast').innerHTML=l?`<h3 class="h">${esc(L('آخر تفقد','Latest check'))}</h3>${l}`:'';
+}
+function drawHouse(){
+  const S=hcState(hcD),R=hcList(hcD),last=hcOf(hcD)[0];
+  const h=HS.map(([s,ar,en])=>{const l=R.filter(r=>r.s===s);if(s==='more'&&!l.length)return '';
+    return `<section class="sec hcsec" data-hs="${s}"><h2>${esc(L(ar,en))}</h2>${HI.filter(i=>i[1]===s&&!i[9]).concat(HI.filter(i=>i[1]===s&&i[9])).sort((a,b)=>HI.indexOf(a)-HI.indexOf(b)).map(i=>{
+      const g=i[9]||(i[6]?i[0]:''),rs=g?l.filter(r=>r.g===g&&r.k.startsWith(i[0])):l.filter(r=>r.k===i[0]);
+      const step=i[6]?`<span class="hcn" role="group" aria-label="${esc(L('عدد ','How many: ')+L(i[7],i[8]))}"><button type="button" data-hn="${i[0]}|-1" aria-label="${esc(L('أقل','Fewer'))}"${S.n[i[0]]?'':' disabled'}>−</button><b>${S.n[i[0]]}</b><button type="button" data-hn="${i[0]}|1" aria-label="${esc(L('أضف ','Add ')+L(i[2],i[3]))}"${S.n[i[0]]<HC_MAX?'':' disabled'}>+</button></span>`:'';
+      return `<div class="hcg">${step?`<div class="hch"><b>${esc(L(i[7],i[8]))}</b>${step}</div>`:''}${rs.length?g?`<p class="hcc">${esc(L(i[4],i[5]))}</p>`:'':''}${rs.map(r=>hcRow(S,r,last,g?'':L(i[4],i[5]))).join('')}</div>`}).join('')}
+      ${l.filter(r=>r.ex||r.q).map(r=>`<div class="hcg">${hcRow(S,r,last)}</div>`).join('')}
+      ${s==='more'?'':`<div class="hcadd"><input maxlength="60" data-hx="${s}" placeholder="${esc(L('بند آخر','Another item'))}" aria-label="${esc(L('بند آخر في ','Another item in ')+L(ar,en))}"><button type="button" class="btn ghost small" data-hadd="${s}">+ ${esc(L('أضف','Add'))}</button></div>`}</section>`}).join('');
+  $('hoList').innerHTML=h;hcCount();
+}
+function hcCount(){const S=hcState(hcD),R=hcList(hcD).filter(r=>!(r.q&&r.q!=='yn')),n=R.filter(r=>hcDone(S,r)).length;$('hoN').innerHTML=`<span>${esc(L('تم فحص','Checked'))}</span><b>${n} / ${R.length}</b>`}
+/* redraw without moving the page under the finger */
+function hcRe(sel){const y=scrollY;drawHouse();scrollTo(0,y);const n=sel&&$('hoList').querySelector(sel);if(n)n.focus({preventScroll:true})}
+$('ho_dept').onchange=e=>{hcD=e.target.value;hcEdit='';say('hoMsg','');drawHouse()};
+$('hoList').addEventListener('click',e=>{
+  const S=hcState(hcD),q=s=>e.target.closest(s),st=q('[data-hst]'),n=q('[data-hn]'),nm=q('[data-hnm]'),del=q('[data-hdel]'),add=q('[data-hadd]');
+  if(st){const k=st.closest('[data-hk]').dataset.hk,a=S.a[k]=S.a[k]||{};a.st=a.st===st.dataset.hst?'':st.dataset.hst;hcKeep();hcRe(a.st==='bad'?`[data-hk="${k}"] [data-hcn]`:`[data-hk="${k}"] [data-hst="${st.dataset.hst}"]`)}
+  else if(n){S.ch=1;const [k,v]=n.dataset.hn.split('|');S.n[k]=Math.max(0,Math.min(HC_MAX,S.n[k]+ +v));if(+v<0){const x=S.n[k]+1;delete S.nm[k+x];HI.filter(i=>i[0]===k||i[9]===k).forEach(i=>delete S.a[i[0]+x])}hcKeep();hcRe(`[data-hn="${k}|${v}"]`)}
+  else if(nm){hcEdit=hcEdit===nm.dataset.hnm?'':nm.dataset.hnm;hcRe(hcEdit?'[data-hname]':`[data-hnm="${nm.dataset.hnm}"]`)}
+  else if(del){if(!sureTwice(del)){del.textContent=L('حذف؟','Remove?');return}S.ch=1;S.ex=S.ex.filter(x=>x.id!==del.dataset.hdel);delete S.a[del.dataset.hdel];hcKeep();hcRe()}
+  else if(add)hcAdd(add.dataset.hadd)});
+function hcAdd(s){
+  const S=hcState(hcD),i=$('hoList').querySelector(`[data-hx="${s}"]`),t=i.value.trim().slice(0,60);if(!t){i.focus();return}
+  if(hcList(hcD).some(r=>[r.ar,r.en].some(v=>norm(v)===norm(t)))||HI.some(x=>[x[2],x[3],x[7],x[8]].some(v=>v&&norm(v)===norm(t)))){say('hoMsg','هذا البند موجود · This item is already there',1);i.focus();return}
+  if(S.ex.length>=HC_EX){say('hoMsg','20 بنداً مضافاً كحد أقصى · 20 added items at most',1);return}
+  say('hoMsg','');S.ch=1;S.ex.push({id:'e'+Date.now().toString(36),s,ar:t});hcKeep();hcRe(`[data-hx="${s}"]`);
+}
+$('hoList').addEventListener('input',e=>{const S=hcState(hcD),t=e.target;if(t.matches('[data-hcn]')){const k=t.closest('[data-hk]').dataset.hk;(S.a[k]=S.a[k]||{}).nt=t.value;hcKeep();hcCount()}else if(t.matches('[data-hname]')){S.ch=1;S.nm[t.dataset.hname]=t.value.trim();hcKeep()}});
+$('hoList').addEventListener('keydown',e=>{if(e.key!=='Enter'||!e.target.matches('input'))return;e.preventDefault();if(e.target.dataset.hx)hcAdd(e.target.dataset.hx);else{if(e.target.dataset.hname)hcEdit='';e.target.blur();hcRe()}});
+$('hoList').addEventListener('focusout',e=>{if(e.target.matches('[data-hname]'))setTimeout(()=>{if(!$('hoList').contains(document.activeElement)||!document.activeElement.matches('input')){hcEdit='';hcRe()}},150)});
+$('fho').addEventListener('submit',async e=>{
+  e.preventDefault();if(!fs||!fbUser||viewAs||!houseDepts().includes(hcD)||!ready('notes'))return;
+  const dept=hcD,S=hcState(dept),R=hcList(dept),miss=R.find(r=>!(r.q&&r.q!=='yn')&&!hcDone(S,r));
+  if(miss){const a=S.a[miss.k]||{},b=$('hoList').querySelector(`[data-hk="${miss.k}"]`);say('hoMsg',a.st==='bad'?'اكتب ما المشكلة · Write what is wrong':'بقيت بنود لم تُفحص · Some items are not checked yet',1);b.scrollIntoView({block:'center'});(b.querySelector('[data-hcn]')||b.querySelector('[data-hst]')).focus({preventScroll:true});return}
+  const btn=$('hoBtn'),date=bizDate();btn.disabled=true;say('hoMsg','جاري الإرسال… · Sending…');
+  try{
+    const old=rows('notes').find(x=>x.t==='rep'&&x.hc&&x.dept===dept&&x.date===date&&x.uid===fbUser.uid),id=old?old.id:`h_${date}_${fbUser.uid}`,fr=await saveFiles(`depts/${dept}/photos`,oPick.items,houseTo(dept).length?{to:houseTo(dept)}:{});
+    const l=R.map(r=>{const a=S.a[r.k]||{};return {k:r.k,s:r.s,ar:r.ar,en:r.en,...(r.nm?{nm:r.nm}:{}),st:r.q&&r.q!=='yn'?'':a.st,nt:a.st==='ok'?'':(a.nt||'').trim().slice(0,300)}}).filter(q=>q.st||q.nt);
+    /* the others who do this check read it, so whoever does the next one starts from it; no alert (toC) */
+    const to=houseTo(dept);
+    const doc={t:'rep',date,at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,to,toC:to,files:[...((old&&old.files)||[]),...fr.files],notes:val('ho_notes'),chk:false,hc:{l,n:S.n,nm:Object.fromEntries(Object.entries(S.nm).filter(x=>x[1])),ex:S.ex}};
+    const r=await save(fs.doc(`depts/${dept}/notes/${id}`),doc,{mergeFields:Object.keys(doc)});
+    hcS[dept]={day:date,b:doc.at,n:{...S.n},nm:{...S.nm},ex:S.ex.slice(),a:{}};hcKeep();oPick.clear();$('ho_notes').value='';saveDraft();hcEdit='';
+    renderHouse();scrollTo({top:0});say('hoMsg',r==='queued'?QUEUED:'تم إرسال التفقد ✓ · Check sent ✓');
+  }catch(err){say('hoMsg',errText(err),1)}finally{btn.disabled=false}
+});
+
 /* ======================================================================
    Simple layout: first page for every job, bottom bar, Add sheet, one filter button, closing in steps
    ====================================================================== */
@@ -3919,6 +4054,7 @@ function sends(){
   if(noteWriter()){a('incident','📝','ملاحظة أو مشكلة','Log a note');a('quick','⚡','ملاحظة سريعة','Quick note',{n:DRAFTS.length});a('mt','🔧','طلب صيانة','Maintenance request',{href:'incident',mt:1})}
   if(cashSendDepts().length)a('cash','🧾','تقفيل اليوم','Day closing');
   if(repDepts().length)a('report','📋','تقرير نهاية اليوم','End-of-day report');
+  if(houseDepts().length)a('house','🛏️','تفقد السكن الأسبوعي','Weekly housing check');
   if(buySendDepts().length)a('buy','🛒','فاتورة مشتريات','Purchase bill');
   if(stockSendDepts().length)a('stock','↩️','إرجاع، هدر، انتهاء صلاحية','Return, waste, expiry');
   if(handSendDepts().length)a('hand','💵','تسليم كاش للإيداع','Hand over cash');
@@ -3947,6 +4083,7 @@ function needRows(){
     a('urg',u.length,pg,'ملاحظات عاجلة','Urgent notes',{red:1,sub:['لم تُراجع بعد','Not reviewed yet']});a('rev',N.length-u.length,pg,'ملاحظات بانتظار المراجعة','Notes to review')}
   const late=x=>x.due&&x.due<bizDate(),tk=myTasks();a('tk',tk.length,'tasks','مهام مطلوبة منك','Tasks for you',tk.some(late)?{red:1,sub:['منها مهمة فات موعدها','One or more is overdue']}:{});
   a('msg',unreadCount()+sharedNew(),'messages','رسائل جديدة','New messages');
+  if(!isMgmt()&&ready('notes'))a('house',houseDepts().filter(hcDue).length,'house','تفقد السكن مطلوب','Housing check is due',{sub:['مرة كل أسبوع','Once a week']});
   if(role==='owner')a('pend',Object.values(users).filter(u=>u.role==='pending').length,'team','حسابات جديدة تنتظر موافقتك','New accounts waiting for you');
   if(depSendDepts().length){const h=rows('hand').filter(x=>x.st==='sent'&&forMe(x)),k=heldCash();
     a('hand',h.length,'dep','كاش ينتظر استلامك','Cash waiting for you',{sub:[sar(sum(h,x=>x.gave))+' ريال',sar(sum(h,x=>x.gave))+' SAR']});
@@ -3972,7 +4109,7 @@ function branchLines(){
   if(!ok)return `<div class="empty">${esc(L('جاري التحميل…','Loading…'))}</div>`;
   return `<h2 class="hsec">${esc(old?L('الفروع أمس','Branches yesterday'):L('الفروع اليوم','Branches today'))} <small dir="ltr">${esc(d)}</small></h2><div class="brows">${bs.map(b=>{
     const x=branchData(b,d),sd=x.cash.length,sales=seesSales(b)&&deptsOfBranch(b).some(id=>deptOf(id).sales),open=allItems().filter(i=>['inc','quick'].includes(i.t)&&i.status!=='done'&&deptOf(i.dept).b===b).length;
-    const others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&seesNoteD(id)&&!deptOf(id).off),sent=others.filter(id=>x.reps.some(r=>r.dept===id)).length;
+    const others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&deptOf(id).cat!=='housing'&&seesNoteD(id)&&!deptOf(id).off),sent=others.filter(id=>x.reps.some(r=>r.dept===id)).length;
     const st=sales?(sd?['ok',L('✓ وصل التقفيل','✓ Closing sent')]:[old?'':'no',L('لم يصل التقفيل','No closing yet')]):others.length?(sent===others.length?['ok',L('✓ وصل التقرير','✓ Report sent')]:[old?'':'no',L('لم يصل التقرير','No report yet')]):['no',''];
     const F=(v,ar,en)=>`<span><b>${esc(v)}</b> ${esc(L(ar,en))}</span>`,s=sales?null:stockData(b,d,d);
     return `<button type="button" class="brow" data-gobr="${esc(b)}" data-god="${esc(d)}"><span><span class="bt1"><span>${esc(brL(b))}</span><span class="bst ${st[0]}">${esc(st[1])}</span></span><span class="bnum">${sales?(sd?F(sar(sum(x.cash,cashSales)),'ريال مبيعات','SAR sales')+F(String(sum(x.cash,c=>c.orders)),'طلب','orders'):''):F(String(s.buys.length),'فاتورة',s.buys.length===1?'bill':'bills')}${F(String(open),'ملاحظة مفتوحة',open===1?'open note':'open notes')}</span></span></button>`}).join('')}</div><a class="hall" href="#today" data-goall>${esc(L('التقرير اليومي كامل','The full daily report'))}</a>`;
@@ -4050,7 +4187,7 @@ function renderHomeB(){
 
 
 /* ---------- plan C: the first page is the whole app, one picture button for each page ---------- */
-const EMO={tasks:'✅',messages:'✉️',mine:'📤',notes:'📝',crew:'📝',incident:'📝',quick:'⚡',maint:'🔧',devices:'🧊',finance:'💰',cash:'🧾',hand:'💵',dep:'🏦',review:'🔎',accrep:'📊',labour:'👥',buys:'🛒',buy:'🛒',stock:'↩️',drinks:'☕',drink:'☕',penalties:'⚠️',pen:'⚠️',team:'🧑‍🍳',people:'📇',today:'📅',week:'📅',report:'📋',analysis:'📈',export:'⬇️',places:'🏠',repset:'☑️',shares:'🔗',viewas:'👁️'};
+const EMO={tasks:'✅',messages:'✉️',mine:'📤',notes:'📝',crew:'📝',incident:'📝',quick:'⚡',maint:'🔧',devices:'🧊',finance:'💰',cash:'🧾',hand:'💵',dep:'🏦',review:'🔎',accrep:'📊',labour:'👥',buys:'🛒',buy:'🛒',stock:'↩️',drinks:'☕',drink:'☕',penalties:'⚠️',pen:'⚠️',team:'🧑‍🍳',people:'📇',today:'📅',week:'📅',report:'📋',house:'🛏️',analysis:'📈',export:'⬇️',places:'🏠',repset:'☑️',shares:'🔗',viewas:'👁️'};
 function renderHomeC(){
   renderHomeA();$('hMsg').innerHTML='';$('hMsg').dataset.h='';$('hBig').innerHTML='';$('hBig').dataset.h='';$('hLast').hidden=true;
   const G=MENU_G.map(([k,ar,en,ids])=>({k,ar,en,rows:menuRows(ids).filter(r=>r.id!=='home')})).filter(g=>g.rows.length);
@@ -4063,7 +4200,7 @@ function renderHomeC(){
 document.addEventListener('click',e=>{if(e.target.closest('[data-acct]'))setMenu(true)});
 
 /* ---------- the floating + ---------- */
-const FAB_NO=['quick','incident','cash','report','buy','pen','drink','accrep','stock','dep','hand','auth','pending','config','loading','item','device','messages','search','viewas','places','repset','review','labour','team'];
+const FAB_NO=['house','quick','incident','cash','report','buy','pen','drink','accrep','stock','dep','hand','auth','pending','config','loading','item','device','messages','search','viewas','places','repset','review','labour','team'];
 function drawFab(){const on=!viewAs&&!FAB_NO.includes(current)&&!document.body.classList.contains('nonav')&&(PLAN==='b'?noteDepts().length>0:sends().length>0);
   $('fab').hidden=!on;document.body.classList.toggle('hasfab',on);$('fab').setAttribute('aria-label',PLAN==='b'?L('ملاحظة سريعة','Quick note'):L('إضافة','Add'))}
 $('fab').onclick=()=>{if(PLAN==='b')location.hash='quick';else addOpen()};
@@ -4284,7 +4421,7 @@ $('fr').addEventListener('submit',async e=>{
   const btn=$('rBtn');btn.disabled=true;say('rMsg','جاري الإرسال… · Sending…');
   try{
     /* each person has their own report for a department and day: sending again updates theirs, never a colleague's */
-    const old=rows('notes').find(x=>x.t==='rep'&&x.dept===dept&&x.date===date&&x.uid===fbUser.uid),had=!!old,id=old?old.id:`r_${date}_${fbUser.uid}`;
+    const old=rows('notes').find(x=>x.t==='rep'&&!x.hc&&x.dept===dept&&x.date===date&&x.uid===fbUser.uid),had=!!old,id=old?old.id:`r_${date}_${fbUser.uid}`;
     const ops={};
     for(const k in OPS_ID){const el=$(OPS_ID[k]);if(el.closest('[hidden]'))continue;const v=OPS_NUM.has(k)?num(el.value):el.value.trim();if(v!==null&&v!=='')ops[k]=v}
     const share=toVal('r_to'),fr=await saveFiles(`depts/${dept}/photos`,rPick.items,share.to?{to:share.to}:{});
@@ -4376,6 +4513,7 @@ function incCard(i,mode){
 }
 function repCard(r,mode){
   const s=r.sales||{},o=r.ops||{},tags=[];
+  if(r.hc)tags.push(`<span class="tag ${hcBad(r).length?'a':'ok'}" data-raw>${esc(L('تفقد السكن','Housing check'))}</span>`);
   if(r.chk)tags.push(chkTag(r));
   if(r.none)tags.push('<span class="tag ok">✓ بدون مشاكل · No problems</span>');
   if(s.diff!=null&&s.diff!==0)tags.push(`<span class="tag ${s.diff<0?'r':'a'}">الفرق · Variance ${esc((s.diff>0?'+':'')+sar(s.diff))}</span>`);
@@ -4391,7 +4529,7 @@ function repCard(r,mode){
     ${(r.waste||[]).length?`<div><h4>الهدر · Waste</h4><ul>${r.waste.map(w=>`<li>${esc(w.item)} — ${esc(w.qty==null?'':w.qty)} ${esc(w.unit)} · ${esc(lab(WASTE_R,w.reason))}${w.value!=null?' · '+esc(sar(w.value))+' SAR':''}</li>`).join('')}</ul></div>`:''}
     ${(r.mistakes||[]).length?`<div><h4>أخطاء الموظفين · Staff mistakes</h4><ul>${r.mistakes.map(m=>`<li><b>${esc(m.who)}</b>: ${esc(m.what)}${m.action?' — '+esc(m.action):''}</li>`).join('')}</ul></div>`:''}
     ${r.low?`<div><h4>قارب على النفاد · Running low</h4><p class="txt">${esc(r.low)}</p></div>`:''}
-    ${xqRows(r).length?`<div><h4>بنود إضافية · Added items</h4><div class="kv" data-raw>${xqRows(r).map(q=>`<div><span>${esc(q[0])}</span>${esc(q[1])}</div>`).join('')}</div></div>`:''}
+    ${r.hc?hcHTML(r):xqRows(r).length?`<div><h4>بنود إضافية · Added items</h4><div class="kv" data-raw>${xqRows(r).map(q=>`<div><span>${esc(q[0])}</span>${esc(q[1])}</div>`).join('')}</div></div>`:''}
     ${r.notes?`<div><h4>ملاحظات · Notes</h4><p class="txt">${esc(r.notes)}</p></div>`:''}
     ${filesHTML(r.files,`depts/${r._dept||r.dept}/photos`)}
     ${signed?`<p class="muted">${esc(signed)}</p>`:''}
@@ -4399,7 +4537,7 @@ function repCard(r,mode){
 }
 
 /* ---------- numbers ---------- */
-function latestReps(reps){const m=new Map();reps.forEach(r=>{const k=r.dept+'|'+r.date+'|'+(r.uid||''),o=m.get(k);if(!o||r.at>o.at)m.set(k,r)});return [...m.values()]}
+function latestReps(reps){const m=new Map();reps.forEach(r=>{const k=r.dept+'|'+r.date+'|'+(r.uid||'')+(r.hc?'|h':''),o=m.get(k);if(!o||r.at>o.at)m.set(k,r)});return [...m.values()]}
 const salesOf=r=>{const s=r.sales||{};return num(s.foodics)!=null?num(s.foodics):num(s.total)};
 function maxCount(inc,rep,kindTest,opKey){
   const m=new Map();
@@ -4485,7 +4623,7 @@ function bars(rows,fmt,hot,pref){
 /* management's lists and figures leave out staff notes still with the branch ("lv"); they are in Staff notes */
 const allItems=()=>rows('notes');
 /* departments expected to send an end-of-day report: every non-sales department of a branch that has someone running it */
-const headDepts=()=>uniq(Object.values(users).flatMap(u=>BR_ROLES.includes(u.role)&&u.branch?userBranches(u).flatMap(brDepts):u.role==='headchef'?u.depts||[]:u.role==='whead'?uniq([u.dept||'wh',...(u.depts||[])]):LEGACY_ROLES.includes(u.role)&&u.dept?[u.dept]:[]).filter(d=>!deptOf(d).sales&&!deptOf(d).off));
+const headDepts=()=>uniq(Object.values(users).flatMap(u=>BR_ROLES.includes(u.role)&&u.branch?userBranches(u).flatMap(brDepts):u.role==='headchef'?u.depts||[]:u.role==='whead'?uniq([u.dept||'wh',...(u.depts||[])]):LEGACY_ROLES.includes(u.role)&&u.dept?[u.dept]:[]).filter(d=>!deptOf(d).sales&&!deptOf(d).off&&deptOf(d).cat!=='housing'));
 /* newest first */
 const sortInc=(a,b)=>(b.at||0)-(a.at||0);
 /* open urgent notes stay on top until they are solved */
@@ -4667,7 +4805,7 @@ let soon=0;
 function renderSoon(){if(!soon)soon=setTimeout(()=>{soon=0;render()},60)}
 function render(){
   updateBadges();
-  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,repset:renderRepSet,quick:renderQuick,maint:renderMaint,labour:renderLabour,devices:renderDevs,device:renderDev,shares:renderShares,crew:renderCrew,tasks:renderTasks,export:renderExport,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,team:renderTeam,places:renderBranches,viewas:renderViewAs,
+  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,repset:renderRepSet,house:renderHouse,quick:renderQuick,maint:renderMaint,labour:renderLabour,devices:renderDevs,device:renderDev,shares:renderShares,crew:renderCrew,tasks:renderTasks,export:renderExport,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,team:renderTeam,places:renderBranches,viewas:renderViewAs,
     finance:renderFinance,penalties:renderPenalties,messages:renderMessages,buys:renderBuys,drinks:renderDrinks,drink:renderDrinkForm,accrep:renderAccForm}[current]||(()=>{}))();
   drawStarIn();drawFilters();
   PICKERS.forEach(p=>p.draw());hydratePhotos();hydrateFiles();

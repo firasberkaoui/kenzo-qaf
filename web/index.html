@@ -505,6 +505,13 @@ body.tb.typing{--tb:0px}body.tb.typing #tabbar{display:none}
 .ctot{flex:1 1 100%;display:flex;justify-content:space-between;gap:10px;font-size:16px;font-weight:700}.ctot b{direction:ltr;font-variant-numeric:tabular-nums}
 #fc .send .btn{flex:1 1 120px}#fc .send .btn.ghost{flex:0 1 110px}#fc [data-cst][hidden],#fc .send [hidden]{display:none}
 #fc .totals{grid-template-columns:1fr 1fr}
+/* weekly housing check */
+.hcpick{margin-bottom:14px}.hcpick[hidden]{display:none}.hcsec h2{margin-bottom:6px}.hcg{padding:10px 0;border-top:1px solid var(--line)}.hcg:first-of-type{border-top:0}
+.hch{display:flex;justify-content:space-between;align-items:center;gap:10px}.hcn{display:inline-flex;align-items:center;gap:4px}.hcn b{min-width:26px;text-align:center}.hcn button,.hcb{min-width:44px;min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:none;color:inherit;font:700 20px/1 system-ui,sans-serif;cursor:pointer}.hcn button:disabled{opacity:.35}
+.hcb{border:0;min-width:40px;font-size:16px;color:var(--soft)}.hcc{margin:2px 0 4px;font-size:14px;color:var(--soft)}
+.hcr{padding:4px 0}.hcr>input{margin-top:6px}.hct{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}.hct>b{font-size:16px;overflow-wrap:anywhere}.hcs{display:flex;gap:6px;margin-inline-start:auto}
+.hcs button{min-height:44px;padding:0 12px;border-radius:12px;border:1.5px solid var(--line);background:none;color:inherit;font:700 14px/1 system-ui,sans-serif;cursor:pointer;white-space:nowrap}.hcs [data-hst=ok][aria-pressed=true]{background:var(--mint);border-color:var(--mint);color:#0e1615}.hcs [data-hst=bad][aria-pressed=true]{background:#e8a33c;border-color:#e8a33c;color:#1d1300}
+.hcw{display:block;font-size:14px;color:var(--amber);font-weight:600;margin-top:4px}.hcadd{display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--line)}.hcadd input{flex:1;min-width:0}.hcadd .btn{flex:none}
 /* Team: names, a tap opens the settings */
 details.person{display:block;padding:0}details.person>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 14px}details.person>summary::-webkit-details-marker{display:none}details.person>summary>span:first-child{flex:1;min-width:0;display:grid}details.person>summary>.tag{flex:none}details.person>summary::after{content:"⌄";color:var(--soft);font-size:20px}details.person[open]>summary::after{transform:rotate(180deg)}
 details.person>.pin{display:grid;gap:12px;padding:4px 14px 14px;border-top:1px solid var(--line)}details.person small{font-size:14px;color:var(--soft)}
@@ -828,6 +835,19 @@ body.hasfab #main,body.tb.hasfab #main{padding-bottom:calc(max(var(--tb),env(saf
   </form>
 </section>
 
+<section class="view" id="v-house" hidden>
+  <form id="fho" novalidate>
+    <div class="hcpick"><label for="ho_dept">السكن · Housing</label><select id="ho_dept" data-raw></select></div>
+    <div id="hoList" data-raw></div>
+    <div class="sec"><label for="ho_notes">ملاحظات عامة (اختياري) · General notes (optional)</label><textarea id="ho_notes" data-dictate></textarea>
+      <div class="att"><span class="lbl">المرفقات · Attachments</span>
+      <div class="twobtn"><label class="icb" for="ho_cam" data-ic="cam" title="التقاط صورة · Take a photo"></label><input id="ho_cam" class="vh" type="file" accept="image/*" capture="environment">
+      <label class="icb" for="ho_files" data-ic="clip" title="صورة أو PDF · Photo or PDF"></label><input id="ho_files" class="vh" type="file" accept="image/*,application/pdf,.pdf" multiple></div>
+      <p class="msg" id="ho_fMsg" role="status"></p><div class="thumbs" id="ho_flist"></div></div></div>
+    <div class="send"><span class="ctot" id="hoN" data-raw></span><button class="btn" type="submit" id="hoBtn">إرسال التفقد · Send the check</button><span class="msg" id="hoMsg" role="status"></span></div>
+  </form>
+  <div id="hoLast" data-raw></div>
+</section>
 <section class="view" id="v-report" hidden>
   <form id="fr" novalidate>
     <div class="sec">
