@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='40',box=document.getElementById('v-loading');
+  const V='41',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -338,9 +338,7 @@ const drinkDepts=()=>fullDepts('drinks');
 /* reads everything of a department, so can ask, star and forward */
 const seesAll=(c,d)=>fullDepts(c).includes(d)||(c==='fin'&&readsFin());
 const readsFin=()=>isMgmt()||role==='accountant';
-const HOME={signedout:'auth',maint:'maint',pending:'pending',off:'pending',config:'config',owner:'today',ceo:'today',opsmgr:'today',
-  brmgr:'home',brhead:'home',brsup:'home',cashier:'home',captain:'home',waiter:'home',runner:'home',hbarista:'home',barista:'home',chef:'home',worker:'home',whead:'home',head:'home',headchef:'home',supervisor:'home',execchef:'home',
-  accountant:'finance',procurement:'buy',hr:'penalties'};
+const HOME={signedout:'auth',pending:'pending',off:'pending',config:'config'};
 const myName=()=>(me&&me.name)||(fbUser&&fbUser.email)||'';
 
 /* ---------- fill lists ---------- */
@@ -710,7 +708,7 @@ const XSTATUS=[['ok','مطابق','Matches'],['diff','يوجد فرق','Differen
 const DRINK_NAMES=['لاتيه · Latte','أمريكانو · Americano','كابتشينو · Cappuccino','سبانش لاتيه · Spanish latte','آيس لاتيه · Iced latte','V60','ماتشا لاتيه · Matcha latte','شاي · Tea','ماء · Water'];
 const ROLE_L={owner:['المستخدم الرئيسي','Main user'],ceo:['المدير التنفيذي','CEO'],opsmgr:['مدير التشغيل','Operations manager'],brmgr:['مدير الفرع','Branch manager'],
   brhead:['مسؤول الفرع','Branch officer'],brsup:['مشرف الفرع','Branch supervisor'],cashier:['كاشير','Cashier'],captain:['كابتن أوردر','Order captain'],waiter:['ويتر','Waiter'],runner:['رانر','Runner'],hbarista:['هيد باريستا','Head barista'],barista:['باريستا','Barista'],chef:['شيف','Chef'],worker:['عامل','Worker'],
-  accountant:['المحاسب','Accountant'],whead:['مسؤول المستودع','Warehouse officer'],procurement:['مسؤول المشتريات','Procurement officer'],hr:['الموارد البشرية','HR'],
+  accountant:['المحاسب','Accountant'],whead:['مسؤول المستودع','Warehouse officer'],procurement:['مسؤول المشتريات','Procurement officer'],hr:['الموارد البشرية','HR'],maint:['مسؤول الصيانة','Maintenance officer'],
   execchef:['الشيف العمومي','Executive chef'],headchef:['هيد شيف','Head chef'],supervisor:['المشرف (قديم)','Supervisor (old)'],head:['رئيس قسم (قديم)','Head of department (old)'],
   pending:['بانتظار الموافقة','Waiting'],off:['موقوف','Access off']};
 const isAcc=()=>role==='accountant',isHR=()=>role==='hr';
@@ -770,7 +768,7 @@ $('langSeg').addEventListener('click',e=>{const b=e.target.closest('[data-lang]'
 /* ---------- side menu: what each person can open ---------- */
 const noteWriter=()=>noteDepts().length>0;
 const NAV=[
-  {id:'home',ar:'الرئيسية',en:'Home',ok:()=>!isMgmt()&&sendDepts().length>0},
+  {id:'home',ar:'الرئيسية',en:'Home',ok:()=>ACTIVE_ROLES.includes(role)},
   {id:'today',ttl:['التقرير اليومي','Daily report'],lab:()=>isMgmt()||readsMoney()?['التقرير اليومي والأسبوعي','Daily and weekly report']:['التقرير اليومي','Daily report'],ok:()=>readsNotes()||readsMoney()},
   {id:'notes',ar:'الملاحظات والمشاكل',en:'Notes and problems',ok:readsNotes,b:'crew'},
   {id:'crew',ar:'ملاحظات الموظفين',en:'Staff notes',ok:()=>leadBranch().length>0&&!leadBranch().every(d=>noteSee().includes(d)),b:'crew'},
@@ -798,7 +796,7 @@ const NAV=[
   {id:'viewas',ar:'مشاهدة كموظف',en:'View as an employee',ok:()=>role==='owner'},
   {id:'quick',ar:'ملاحظة سريعة',en:'Quick note',ok:noteWriter,b:'dr'},
   {id:'incident',ar:'ملاحظة أو مشكلة',en:'Log a note',ok:noteWriter},
-  {id:'cash',ar:'التقرير اليومي للكاشير',en:'Cashier daily report',ok:()=>cashSendDepts().length>0},
+  {id:'cash',ar:'تقفيل اليوم',en:'Day closing',ok:()=>cashSendDepts().length>0},
   {id:'report',ar:'تقرير نهاية اليوم',en:'End-of-day report',ok:()=>repDepts().length>0},
   {id:'buy',ar:'مشتريات',en:'Purchase',ok:()=>buySendDepts().length>0},
   {id:'stock',ar:'إرجاع، هدر، انتهاء صلاحية',en:'Return, waste, expiry',ok:()=>stockSendDepts().length>0},
@@ -889,16 +887,17 @@ function updateBadges(){
   document.querySelectorAll('[data-b]').forEach(b=>{const n=c[b.dataset.b]||0;b.hidden=!n;b.textContent=n});
   const nw=newCounts();document.querySelectorAll('[data-nw]').forEach(b=>{const n=nw[b.dataset.nw]||0;b.hidden=!n;b.textContent=n>99?'99+':n;b.setAttribute('aria-label',L(`جديد: ${n}`,`New: ${n}`))});
   $('menuBtn').classList.toggle('dot',!!(c.unread||c.pend||c.hand));
+  drawTabs();
 }
 /* new urgent notes nobody here has opened yet: a bar on every page, for whoever receives them */
 function drawUrgBar(){
   const pg=isMgmt()?'notes':!leadBranch().length?'':allowedView('crew')?'crew':'notes',el=$('urgBar');
-  const n=!pg||viewAs||!fbUser||current===pg||current==='item'?0:(pg==='notes'?allItems():crewNotes()).filter(x=>x.t==='inc'&&urgOpen(x)&&x.uid!==fbUser.uid&&!(x.seen||{})[fbUser.uid]&&x.at>Date.now()-2*864e5).length;
+  const n=!pg||viewAs||!fbUser||['home',pg,'item'].includes(current)?0:(pg==='notes'?allItems():crewNotes()).filter(x=>x.t==='inc'&&urgOpen(x)&&x.uid!==fbUser.uid&&!(x.seen||{})[fbUser.uid]&&x.at>Date.now()-2*864e5).length;
   el.hidden=!n;if(n){el.href='#'+pg;el.textContent=L(`🚨 ملاحظات عاجلة لم تفتحها: ${n}`,n===1?'🚨 1 urgent note you have not opened':`🚨 ${n} urgent notes you have not opened`)}
 }
 function drawCashBar(){
   const l=fbUser&&!viewAs&&depSendDepts().length?rows('hand').filter(x=>x.st==='sent'&&forMe(x)):[],el=$('cashBar'),t=sar(sum(l,x=>x.gave));
-  el.hidden=!l.length||current==='dep'||current==='hand';
+  el.hidden=!l.length||['home','dep','hand'].includes(current);
   if(l.length)el.textContent='💵 '+(l.length===1?L(`عندك ${t} ريال للاستلام من ${l[0].byName||''}`,`${t} SAR waiting for you from ${l[0].byName||''}`):L(`عندك ${l.length} مبالغ للاستلام، المجموع ${t} ريال`,`${l.length} amounts waiting for you, ${t} SAR in total`));
 }
 /* what came to each section since this person last opened it on this phone (the first time: in the last day).
@@ -1394,7 +1393,7 @@ function renderDevs(){
   const st=devStats(),l0=allDevs(),on=l0.filter(x=>x.off!==true),bs=BR.filter(b=>l0.some(x=>x.b===b[0])),bh=`<option value="">${esc(L('كل الفروع','All branches'))}</option>`+bs.map(v=>`<option value="${esc(v[0])}">${esc(L(v[1],v[2]))}</option>`).join(''),sb=$('dv_b');
   if(sb.dataset.h!==bh){const v=sb.value;sb.dataset.h=bh;sb.innerHTML=bh;sb.value=bs.some(b=>b[0]===v)?v:''}$('dv_bBox').hidden=bs.length<2;
   $('dvNew').hidden=!canDev();devHead();
-  const ds=devDepts(),dh=opts(DEPT_O.filter(d=>ds.includes(d[0])),'',CHOOSE);if($('dv_d').dataset.h!==dh){const v=$('dv_d').value;$('dv_d').dataset.h=dh;$('dv_d').innerHTML=dh;$('dv_d').value=ds.includes(v)?v:ds.length===1?ds[0]:''}
+  const ds=devDepts(),dh=`<option value="">${esc(pickLang(CHOOSE))}</option>`+DEPT_O.filter(d=>ds.includes(d[0])).map(d=>`<option value="${esc(d[0])}">${esc(L(d[1],d[2]))}</option>`).join('');if($('dv_d').dataset.h!==dh){const v=$('dv_d').value;$('dv_d').dataset.h=dh;$('dv_d').innerHTML=dh;$('dv_d').value=ds.includes(v)?v:ds.length===1?ds[0]:''}
   $('dvTabs').innerHTML=[['all',L('كل الأجهزة','All devices'),on.length],['open',L('عليها طلب مفتوح','Open request'),on.filter(x=>st(x.no).open).length],['hot',L('تتعطل كثيراً','Break down often'),on.filter(x=>devHot(st(x.no))).length],['off',L('خارج الخدمة','Out of service'),l0.length-on.length]]
     .map(t=>`<button type="button" class="ntab" data-dvt="${t[0]}" aria-pressed="${t[0]===dvTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
   const l=devView(st).sort((a,b)=>dvTab==='hot'?st(b.no).n90-st(a.no).n90||a.no.localeCompare(b.no,'en',{numeric:true}):a.no.localeCompare(b.no,'en',{numeric:true}));
@@ -1728,7 +1727,7 @@ const mRec=makeRecorder('m');
 /* a cashier closes in their own name. Anyone else picks the cashier from the branch's registered staff */
 const branchPeople=b=>{const l=isMgmt()?dirLists(users)[b]||[]:DIR[b]||[];return fbUser&&!l.some(p=>p.id===fbUser.uid)&&!isMgmt()?[{id:fbUser.uid,name:myName(),role},...l]:l};
 function drawCashier(){
-  const own=role==='cashier';$('c_nameBox').hidden=!own;$('c_whoBox').hidden=own;$('c_name').value=myName();
+  const own=role==='cashier';$('c_nameBox').hidden=true;$('c_date').hidden=!canLate();document.querySelector('label[for=c_date]').hidden=!canLate();$('c_whoBox').hidden=own;$('c_name').value=myName();
   const el=$('c_who'),v=el.value,l=branchPeople(deptOf($('c_dept').value).b).slice().sort((a,b)=>(a.role==='cashier'?0:1)-(b.role==='cashier'?0:1)||String(a.name).localeCompare(String(b.name)));
   const h=`<option value="">${esc(CHOOSE)}</option>`+l.map(p=>`<option value="${esc(p.id)}">${esc(p.name+(ROLE_L[p.role]?' — '+L(...ROLE_L[p.role]):''))}</option>`).join('');
   if(el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h;langify(el);if(l.some(p=>p.id===v))el.value=v}
@@ -1800,15 +1799,16 @@ $('fc').addEventListener('input',e=>{if(/^c_(cash|mada|visa|mc|kapp|hunger|jahez
 $('fc').addEventListener('submit',async e=>{
   e.preventDefault();
   if(!fs||!fbUser)return;
+  if(!$('cBtn').offsetParent){cNextGo();return}
   const T=calcCash(),dept=$('c_dept').value;
   if(!cashSendDepts().includes(dept)){say('cMsg','اختر الفرع · Choose the branch',1);return}
-  if(!$('c_shift').value){say('cMsg','اختر الوردية · Choose the shift',1);$('c_shift').focus();return}
-  if(!T.any){say('cMsg','أدخل مبالغ المبيعات · Enter the sales amounts',1);$('c_cash').focus();return}
-  if(T.foodics==null){say('cMsg','أدخل صافي المبيعات في فودكس · Enter the net sales per Foodics',1);$('c_foodics').focus();return}
-  if(T.diff&&Math.abs(T.diff)>=0.01&&!val('c_mnote')){say('cMsg','اكتب سبب الفرق · Explain the difference',1);$('c_mnote').focus();return}
-  if(!dateOk('c_date','cMsg'))return;
+  if(!$('c_shift').value){say('cMsg','اختر الوردية · Choose the shift',1);cFocus('c_shift');return}
+  if(!T.any){say('cMsg','أدخل مبالغ المبيعات · Enter the sales amounts',1);cFocus('c_cash');return}
+  if(T.foodics==null){say('cMsg','أدخل صافي المبيعات في فودكس · Enter the net sales per Foodics',1);cFocus('c_foodics');return}
+  if(T.diff&&Math.abs(T.diff)>=0.01&&!val('c_mnote')){say('cMsg','اكتب سبب الفرق · Explain the difference',1);cFocus('c_mnote');return}
+  if(!dateOk('c_date','cMsg')){cFocus('c_date');return}
   const who=role==='cashier'?{id:fbUser.uid,name:myName()}:branchPeople(deptOf(dept).b).find(p=>p.id===$('c_who').value);
-  if(!who){say('cMsg','اختر اسم الكاشير · Choose the cashier',1);$('c_who').focus();return}
+  if(!who){say('cMsg','اختر اسم الكاشير · Choose the cashier',1);cFocus('c_who');return}
   const workDay=bizDate(deptOf(dept).b),day=canLate()?$('c_date').value||workDay:workDay,late=day<workDay;
   if(late&&day<addDays(workDay,-7)){say('cMsg','آخر 7 أيام فقط · Only the last 7 days',1);return}
   const btn=$('cBtn');
@@ -1821,7 +1821,7 @@ $('fc').addEventListener('submit',async e=>{
       {card:T.B,apps:T.C,total:T.actual,foodics:T.foodics,diff:T.diff,note:val('c_mnote'),orders:num($('c_orders').value),ops,opnotes:val('c_opnotes'),notes:val('c_notes'),files:fr.files,void:false});
     const r=await save(fs.collection(`depts/${dept}/money`).doc(),doc);
     [...SALES_IDS,'foodics','orders','mnote','notes','opnotes'].forEach(k=>$('c_'+k).value='');Object.values(C_OPS).forEach(id=>$(id).value='');$('c_shift').value='';
-    $('c_who').value='';$('c_date').value=workDay;drawCashier();$('c_opsBox').open=false;cPick.clear();calcCash();saveDraft();
+    $('c_who').value='';$('c_date').value=workDay;drawCashier();$('c_opsBox').open=false;cPick.clear();calcCash();saveDraft();cGo(1,1);
     say('cMsg',r==='queued'||fr.queued?QUEUED:fr.big?'أُرسل التقرير، لكن ملف PDF كان كبيراً جداً · Report sent, but a PDF was too large':fr.lost?'أُرسل التقرير بدون بعض المرفقات · Report sent without some attachments':'تم إرسال التقرير ✓ · Report sent',!!(fr.big||fr.lost));
   }catch(err){say('cMsg',errText(err),1)}finally{btn.disabled=false}
 });
@@ -2123,51 +2123,6 @@ document.addEventListener('click',async e=>{
     else await ref.update({hr:false,hrAt:null,hrBy:'',hrNote:''});
   }catch(err){b.disabled=false;note(errText(err))}
 });
-
-/* ---------- home: the people who send ---------- */
-function homeButtons(){
-  const B=(href,cls,t)=>`<a class="bigbtn ${cls}" href="#${href}"><b>${t}</b></a>`,out=[];
-  if(cashSendDepts().length)out.push(B('cash','cash','🧾 تقفيل اليوم · Day closing'));
-  if(noteWriter())out.push(B('incident','','📝 ملاحظة أو مشكلة · Log a note'),'<a class="bigbtn" href="#incident" data-newmt><b>🔧 طلب صيانة · Maintenance request</b></a>');
-  if(buySendDepts().length)out.push(B('buy','buy','🛒 فاتورة مشتريات · Purchase bill'));
-  if(stockSendDepts().length)out.push(B('stock','buy','↩️ إرجاع، هدر، انتهاء صلاحية · Return, waste, expiry'));
-  if(handSendDepts().length)out.push(B('hand','cash','💵 تسليم كاش للإيداع · Hand over cash'));
-  if(depSendDepts().length){const n=rows('hand').filter(x=>x.st==='sent'&&forMe(x)).length;out.push(B('dep','cash','🏦 استلام وإيداع في البنك · Receive and deposit').replace('</a>',n?`<b class="badge">${n}</b></a>`:'</a>'))}
-  if(repDepts().length)out.push(B('report','alt','📋 تقرير نهاية اليوم · End-of-day report'));
-  if(drinkSendDepts().length)out.push(B('drink','pen','☕ مشروب أو وجبة موظف · Staff drink or meal'));
-  if(penSendDepts().length)out.push(B('pen','pen','⚠️ جزاء موظف · Staff penalty'));
-  return out.join('');
-}
-function renderHome(){
-  const d=bizDate(myBranch()),h=ksa(Date.now()).getUTCHours(),uid=fbUser&&fbUser.uid,nd=noteDepts(),un=unreadCount()+sharedNew();
-  $('hDept').textContent=needBr(role)&&myBranches().length?myBranches().map(brL).join(L('، ',', ')):nd.length===1?deptL(nd[0]):L(`${nd.length} أقسام`,`${nd.length} departments`);
-  $('hMsg').innerHTML=(myTasks().length?`<a class="msgbar" href="#tasks">${esc(L(`مهام مطلوبة منك: ${myTasks().length}`,myTasks().length===1?'1 task for you':`${myTasks().length} tasks for you`))}</a>`:'')+(un?`<a class="msgbar" href="#messages">${esc(L(`رسائل وأسئلة جديدة: ${un}`,un===1?'1 new message or question':`${un} new messages and questions`))}</a>`:'');
-  const notes=allItems().filter(x=>x.uid===uid),cash=allCash().filter(x=>x.date===d&&!x.void&&(x.uid===uid||x.cashierUid===uid)),rd=repDepts();
-  const n=notes.filter(x=>(x.t==='inc'||x.t==='quick')&&x.date===d).length;
-  if(cashSendDepts().length){
-    $('hStateL').textContent='تقفيل اليوم · Day closing';
-    $('hState').textContent=cash.length?L(`✓ أرسلت ${cash.length}`,`✓ ${cash.length} sent`):'✗ لم يُرسل بعد · Not sent yet';$('hState').className='state '+(cash.length?'ok':'no');
-    $('hCount').textContent=L(`ملاحظاتك اليوم: ${n}`,n===1?'Your notes today: 1':`Your notes today: ${n}`);
-    $('remind').hidden=true;
-  }else if(rd.length){
-    const sent=rd.filter(dep=>notes.some(x=>x.t==='rep'&&x.dept===dep&&x.date===d));
-    $('hStateL').textContent='تقرير نهاية اليوم · End-of-day report';
-    $('hState').textContent=rd.length>1?L(`${sent.length} من ${rd.length}`,`${sent.length} of ${rd.length}`):sent.length?'✓ تم الإرسال · Sent':'✗ لم يُرسل بعد · Not sent yet';
-    $('hState').className='state '+(sent.length===rd.length&&rd.length?'ok':'no');
-    $('hCount').textContent=L(`ملاحظاتك اليوم: ${n}`,n===1?'Your notes today: 1':`Your notes today: ${n}`);
-    $('remind').hidden=!rd.length||sent.length===rd.length||(h>=5&&h<21);
-  }else{
-    $('hStateL').textContent='ملاحظاتك اليوم · Your notes today';
-    $('hState').textContent=String(n);$('hState').className='state '+(n?'ok':'');
-    $('hCount').textContent='';$('remind').hidden=true;
-  }
-  const quick=notes.filter(x=>x.t==='quick'&&x.status!=='done'&&x.uid===uid),open=notes.filter(x=>x.t==='inc'&&x.status!=='done'&&x.uid===uid);
-  $('hQuick').innerHTML=(viewAs?'':draftsHTML())+(quick.length?'<h3 class="h">ملاحظات أرسلتها وتنتظر التفاصيل <span class="en">Sent notes waiting for the details</span></h3>'+quick.map(q=>quickCard(q,'head')).join(''):'')
-    +(open.length?'<h3 class="h">ملاحظاتك بانتظار المراجعة <span class="en">Your notes waiting to be reviewed</span></h3>'+open.slice(0,8).map(i=>isMt(i)&&i.mst==='fixed'?incCard(i,'head'):noteMini(i)).join(''):'');
-  $('hBig').innerHTML=homeButtons();
-  const latest=[...notes.filter(x=>x.t!=='quick'&&!(x.t==='inc'&&x.status!=='done')),...allCash(),...allBuys(),...allStaff(),...allStock(),...allDeps()].filter(x=>x.uid===uid).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,8);
-  keepTyping('hList',waiting(ready('notes')&&ready('money'),latest.map(x=>itemRow(x)).join(''),'لم يُرسل شيء بعد · Nothing sent yet'));
-}
 
 /* ---------- my department, sorted by category ---------- */
 let mineCat='all';
@@ -2768,7 +2723,7 @@ const appsOf=b=>Array.isArray(APPCFG[b])?APPCFG[b]:(BRANCHES.find(x=>x.id===b)||
 function drawApps(){
   const on=appsOf(deptOf($('c_dept').value).b);let cut=false;
   APPS.forEach(a=>{const i=$('c_'+a[0]),show=on.includes(a[0]);i.closest('div').hidden=!show;if(!show&&i.value){i.value='';cut=true}});
-  $('c_appsH').hidden=$('c_appsG').hidden=$('c_Cbox').hidden=!on.length;if(cut)calcCash();
+  $('c_appsH').hidden=$('c_appsG').hidden=$('c_Cbox').hidden=!on.length;if(cut)calcCash();drawCStep();
   const c=appsOf(deptOf($('i_dept').value).b),s=$('i_ch'),k=c.join();if(s.dataset.k!==k){s.dataset.k=k;const v=s.value;s.innerHTML=opts(CHANNELS.filter(x=>!APPS.some(a=>a[0]===x[0])||c.includes(x[0])),'',CHOOSE);langify(s);if([...s.options].some(o=>o.value===v))s.value=v}
 }
 ['c_dept','i_dept'].forEach(i=>$(i).addEventListener('change',drawApps));
@@ -3506,13 +3461,13 @@ const starNav=()=>NAV.find(n=>n.id==='star').ok();
 function drawStarIn(){
   const v=current,f=STAR_IN[v];if(starIn&&starIn!==v){const o=$('v-'+starIn);if(o)o.classList.remove('staron');starIn=''}
   if(!f)return;const sec=$('v-'+v),l=f().filter(x=>x.star).sort((a,b)=>(b.starAt||0)-(a.starAt||0));
-  let bar=sec.querySelector(':scope>.starbar');
-  if(!bar){sec.insertAdjacentHTML('afterbegin',`<div class="starbar ntabs two" role="group" data-raw></div><div class="starlist" id="sl_${v}" data-raw></div>`);bar=sec.querySelector(':scope>.starbar')}
+  const row=sec.querySelector(':scope>.fbar');let bar=sec.querySelector('.starbar');
+  if(!bar){if(row){row.insertAdjacentHTML('beforeend','<div class="starbar" data-raw></div>');row.insertAdjacentHTML('afterend',`<div class="starlist" id="sl_${v}" data-raw></div>`)}else sec.insertAdjacentHTML('afterbegin',`<div class="starbar ntabs two" role="group" data-raw></div><div class="starlist" id="sl_${v}" data-raw></div>`);bar=sec.querySelector('.starbar')}
   if(!starNav()&&!l.length)starIn='';
   /* on the notes page Important is inside the filter */
-  bar.hidden=(!starNav()&&!l.length)||(v==='notes'&&starIn!=='notes');
+  bar.hidden=row?!l.length&&starIn!==v:(!starNav()&&!l.length)||(v==='notes'&&starIn!=='notes');
   const on=starIn===v,k=LANG+on+l.length;sec.classList.toggle('staron',on);
-  if(bar.dataset.k!==k){bar.dataset.k=k;bar.innerHTML=`<button type="button" class="ntab" data-stin="" aria-pressed="${!on}">${esc(L('الكل','All'))}</button><button type="button" class="ntab" data-stin="1" aria-pressed="${on}"><span class="stx">★</span> ${esc(L('المهم','Important'))}<b>${l.length}</b></button>`}
+  if(bar.dataset.k!==k){bar.dataset.k=k;bar.innerHTML=row?(on?`<button type="button" class="starone" data-stin=""><span class="stx">★</span> ${esc(L('المهم فقط. اضغط لإظهار الكل','Important only. Tap to show all'))}</button>`:`<button type="button" class="starone" data-stin="1" aria-label="${esc(L('المهم','Important'))}"><span class="stx">★</span> <b>${l.length}</b></button>`):`<button type="button" class="ntab" data-stin="" aria-pressed="${!on}">${esc(L('الكل','All'))}</button><button type="button" class="ntab" data-stin="1" aria-pressed="${on}"><span class="stx">★</span> ${esc(L('المهم','Important'))}<b>${l.length}</b></button>`}
   if(on)keepTyping('sl_'+v,l.map(x=>itemRow(x)).join('')||`<div class="empty">${esc(L('لا يوجد شيء في المهم هنا. افتح أي ملاحظة أو تقرير واضغط ☆','Nothing here yet. Open any note or report and tap ☆'))}</div>`);
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-stin]');if(!b)return;const on=b.dataset.stin==='1';starIn=on?current:'';if(!on)$('v-'+current).classList.remove('staron');drawStarIn();const n=document.querySelector(`#v-${current} [data-stin="${on?'1':''}"]`);if(n)n.focus({preventScroll:true})});
@@ -3917,16 +3872,24 @@ const arrSet=(id,v)=>{try{localStorage.setItem(arrName(id),JSON.stringify(v))}ca
 function arrKeys(id){const n={},m=new Map();[...$(id).children].forEach(el=>{const i=el.querySelector('[id]');let k=id==='aCols'?(i?i.id:''):el.dataset.dr||'x';n[k]=(n[k]||0)+1;m.set(el,n[k]>1?k+'~'+n[k]:k)});return m}
 function arrOrder(id){const v=arrGet(id),ks=[...arrKeys(id).values()],known=v.o.filter(k=>ks.includes(k));
   /* a card that is new since the order was saved goes after the one it normally follows */
-  ks.forEach((k,i)=>{if(!known.includes(k)){const p=i?known.indexOf(ks[i-1]):-1;known.splice(p+1,0,k)}});return v.o.length?known:ks}
+  ks.forEach((k,i)=>{if(!known.includes(k)){const p=i?known.indexOf(ks[i-1]):-1;known.splice(p+1,0,k)}});return v.o.length?known:[...(FIRST[id]||[]).filter(k=>ks.includes(k)),...ks.filter(k=>!(FIRST[id]||[]).includes(k))]}
+/* the most important cards; the others open with one tap */
+const FIRST={aKpis:['sales','mistakes','loss','urgent'],aCols:['aGroup','aSrc'],fFigs:['pend','sales','shortall','hand']},SHOW={aKpis:4,aCols:2,fFigs:4,bFigs:4},xOpen={};
+function moreBtn(p){const ids=ARR[p];let n=0,b=$('xm_'+p);const on=arrOn===p;
+  ids.forEach(id=>{const v=arrGet(id),o=arrOrder(id).filter(k=>!v.h.includes(k)),fold=o.length>SHOW[id]+1;arrKeys(id).forEach((k,el)=>{const x=fold&&!v.h.includes(k)&&o.indexOf(k)>=SHOW[id];if(x&&!(el.hidden))n++;el.classList.toggle('xtra',x&&!on&&!xOpen[p])})});
+  if(!b){b=document.createElement('button');b.type='button';b.id='xm_'+p;b.className='btn ghost xbtn noprint';b.dataset.raw='';b.dataset.xm=p;$(ids[ids.length-1]).after(b)}
+  b.hidden=!n||on;const t=xOpen[p]?L('إظهار الأهم فقط','Show only the main ones'):L(`باقي الأرقام (${n})`,`The other figures (${n})`);if(b.textContent!==t)b.textContent=t}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-xm]');if(!b)return;const p=b.dataset.xm;xOpen[p]=!xOpen[p];moreBtn(p);if(!xOpen[p])$(ARR[p][0]).scrollIntoView({block:'center'})});
 function arrDraw(id){
   const box=$(id),v=arrGet(id),o=arrOrder(id),on=(ARR[arrOn]||[]).includes(id);box.classList.toggle('arr',on);
   arrKeys(id).forEach((k,el)=>{el.style.order=String(o.indexOf(k));const off=v.h.includes(k);el.classList.toggle('off1',off);el.classList.toggle('picked1',on&&!!arrPick&&arrPick.id===id&&arrPick.k===k);
     let h=el.querySelector('.arrhide');if(!on){if(h)h.remove();return}
     if(!h){h=document.createElement('span');h.className='arrhide';h.dataset.raw='';h.setAttribute('role','button');el.append(h)}h.textContent=off?L('إظهار','Show'):L('إخفاء','Hide')});
+  moreBtn(Object.keys(ARR).find(p=>ARR[p].includes(id)));
 }
 function arrBars(){
-  Object.keys(ARR).forEach(p=>{let b=$('arr_'+p);if(!b){b=document.createElement('div');b.id='arr_'+p;b.dataset.raw='';$(ARR[p][0]).before(b)}
-    const on=arrOn===p;b.className='arrbar noprint'+(on?' on':'');
+  Object.keys(ARR).forEach(p=>{let b=$('arr_'+p);if(!b){b=document.createElement('div');b.id='arr_'+p;b.dataset.raw=''}
+    const on=arrOn===p;if(on){if(b.parentElement!==$('v-'+p))$(ARR[p][0]).before(b)}else if(b.parentElement!==$('fb_'+p))$('fb_'+p).append(b);b.className='arrbar noprint'+(on?' on':'');
     b.innerHTML=on?`<p>${esc(arrPick?L('الآن اضغط على المكان الجديد','Now tap its new place'):L('اضغط على البطاقة، ثم على مكانها الجديد','Tap a card, then tap its new place'))}</p><button class="btn small" type="button" data-arrgo="done">${esc(L('تم','Done'))}</button><button class="btn ghost small" type="button" data-arrgo="reset">${esc(L('الترتيب الأصلي','Original order'))}</button>`
       :`<button class="btn ghost small" type="button" data-arrgo="${p}">⇅ ${esc(L('ترتيب البطاقات','Arrange the cards'))}</button>`;
     ARR[p].forEach(arrDraw)});
@@ -3945,6 +3908,193 @@ document.addEventListener('click',e=>{
   arrBars();
 },true);
 addEventListener('hashchange',()=>{if(arrOn){arrOn='';arrPick=null}arrBars()});
+
+/* ======================================================================
+   Simple layout: first page for every job, bottom bar, Add sheet, one filter button, closing in steps
+   ====================================================================== */
+/* everything this person can add or send, in one place: the Add button, and the main buttons on the first page */
+function sends(){
+  const l=[],a=(id,ic,ar,en,o)=>l.push({id,href:id,ic,ar,en,...o});if(viewAs&&!sendDepts().length)return l;
+  if(noteWriter()){a('incident','📝','ملاحظة أو مشكلة','Log a note');a('quick','⚡','ملاحظة سريعة','Quick note',{n:DRAFTS.length});a('mt','🔧','طلب صيانة','Maintenance request',{href:'incident',mt:1})}
+  if(cashSendDepts().length)a('cash','🧾','تقفيل اليوم','Day closing');
+  if(repDepts().length)a('report','📋','تقرير نهاية اليوم','End-of-day report');
+  if(buySendDepts().length)a('buy','🛒','فاتورة مشتريات','Purchase bill');
+  if(stockSendDepts().length)a('stock','↩️','إرجاع، هدر، انتهاء صلاحية','Return, waste, expiry');
+  if(handSendDepts().length)a('hand','💵','تسليم كاش للإيداع','Hand over cash');
+  if(depSendDepts().length)a('dep','🏦','استلام وإيداع في البنك','Receive and deposit',{n:rows('hand').filter(x=>x.st==='sent'&&forMe(x)).length});
+  if(allowedView('accrep'))a('accrep','📊','تقرير المحاسب','Accountant report');
+  if(drinkSendDepts().length)a('drink','☕','مشروب أو وجبة موظف','Staff drink or meal');
+  if(penSendDepts().length)a('pen','⚠️',...(isHR()?['قرار الموارد البشرية','HR decision']:['جزاء موظف','Staff penalty']));
+  if(taskSender()&&!viewAs)a('task','✅','مهمة جديدة','New task',{href:'tasks',op:'tkNew'});
+  if(canSend())a('msg','✉️','رسالة جديدة','New message',{href:'messages',op:'m_text'});
+  return l;
+}
+/* what each job sends most; the rest is one tap away under Add */
+const MAIN_S={cashier:['cash','incident','buy'],whead:['buy','stock','report'],procurement:['buy','stock','incident'],headchef:['incident','report','stock'],execchef:['incident','report','stock'],chef:['incident','report','stock'],accountant:['accrep'],hr:['pen'],maint:['incident','mt']};
+const sendA=(s,cls)=>`<a class="${cls}" href="#${s.href}"${s.mt?' data-newmt':''}${s.op?` data-op="${s.op}"`:''}><i aria-hidden="true">${s.ic}</i><span>${esc(L(s.ar,s.en))}</span>${s.n?`<b class="badge">${s.n}</b>`:''}</a>`;
+function homeButtons(){
+  if(isMgmt())return '';
+  const l=sends().filter(s=>s.id!=='quick'&&!s.op),m=MAIN_S[role]||['incident','report','buy'],top=m.map(i=>l.find(s=>s.id===i)).filter(Boolean),rest=l.filter(s=>!top.includes(s)),show=l.length<=4?[...top,...rest]:top;
+  return show.map((s,i)=>sendA(s,'sendb'+(i?'':' main'))).join('')+(l.length>show.length?`<button type="button" class="sendb moreb" data-add><i aria-hidden="true">＋</i><span>${esc(L('إضافة شيء آخر','Add something else'))}</span></button>`:'');
+}
+/* what waits for this person now. Every line opens the page where it is done */
+function needRows(){
+  const l=[],a=(k,n,href,ar,en,o)=>{if(n)l.push({k,n,href,ar,en,...o})};if(!fbUser||viewAs)return l;
+  const pg=notesPage(),mine=x=>x.uid===fbUser.uid,from=addDays(bizDate(),-29);
+  if((isMgmt()||leadBranch().length)&&pg!=='mine'){
+    const N=(pg==='crew'?crewNotes():allItems()).filter(x=>['inc','quick'].includes(x.t)&&x.status!=='done'&&(x.date>=from||urgOpen(x)||pg==='crew')),u=N.filter(urgOpen);
+    a('urg',u.length,pg,'ملاحظات عاجلة','Urgent notes',{red:1,sub:['لم تُراجع بعد','Not reviewed yet']});a('rev',N.length-u.length,pg,'ملاحظات بانتظار المراجعة','Notes to review')}
+  const late=x=>x.due&&x.due<bizDate(),tk=myTasks();a('tk',tk.length,'tasks','مهام مطلوبة منك','Tasks for you',tk.some(late)?{red:1,sub:['منها مهمة فات موعدها','One or more is overdue']}:{});
+  a('msg',unreadCount()+sharedNew(),'messages','رسائل جديدة','New messages');
+  if(role==='owner')a('pend',Object.values(users).filter(u=>u.role==='pending').length,'team','حسابات جديدة تنتظر موافقتك','New accounts waiting for you');
+  if(depSendDepts().length){const h=rows('hand').filter(x=>x.st==='sent'&&forMe(x)),k=heldCash();
+    a('hand',h.length,'dep','كاش ينتظر استلامك','Cash waiting for you',{sub:[sar(sum(h,x=>x.gave))+' ريال',sar(sum(h,x=>x.gave))+' SAR']});
+    a('held',k.length,'dep','كاش معك لم تودعه','Cash you hold, not deposited',{sub:[sar(sum(k,x=>x.recv))+' ريال',sar(sum(k,x=>x.recv))+' SAR']})}
+  if(isMgmt()){const h=allHand().filter(x=>x.st!=='dep'&&x.recvUid!==fbUser.uid&&!(x.st==='sent'&&forMe(x))),t=sar(sum(h,x=>x.recv==null?x.gave:x.recv));a('nodep',h.length,'finance','كاش لم يُودع في البنك','Cash not deposited in the bank',{sub:[t+' ريال',t+' SAR'],all:1})}
+  if(isAcc()){const c=[...allCash(),...allDeps()].filter(x=>!x.void&&!x.chk).length,b=[...allBuys(),...allStock()].filter(x=>!x.void&&!x.chk).length,p=allBuys().filter(x=>owedBack(x)&&canPayB(x));
+    a('chk',c,'finance','تقفيلات وإيداعات للمراجعة','Closings and deposits to check');a('chkb',b,'buys','فواتير للمراجعة','Bills to check');
+    a('owe',p.length,'buys','فواتير دفعها موظفون، بانتظار التعويض','Bills staff paid, to pay back',{sub:[sar(sum(p,x=>x.amount))+' ريال',sar(sum(p,x=>x.amount))+' SAR']});a('days',reviewDays().length,'review','أيام تنتظر المراجعة النهائية','Days waiting for the final review')}
+  if(isHR())a('pen',allStaff().filter(p=>!p.void&&!p.hr&&p.t!=='hr').length,'penalties','جزاءات تنتظر قرارك','Penalties waiting for your decision');
+  if(isMaintP())a('mt',rows('notes').filter(x=>isMt(x)&&['new','doing','parts'].includes(stageOf(x))).length,'maint','طلبات صيانة مفتوحة','Open maintenance requests');
+  const fx=allItems().filter(x=>isMt(x)&&x.mst==='fixed'&&x.status!=='done'&&mine(x)).length;if(isMgmt())a('fix',fx,'maint','صيانة تنتظر تأكيدك','Repairs waiting for you to confirm',{mt:'fixed'});
+  if(!isMgmt())return l.sort((x,y)=>(y.red||0)-(x.red||0));a('dr',DRAFTS.length,'quick','ملاحظات محفوظة لم ترسلها','Saved notes you have not sent');
+  return l.sort((x,y)=>(y.red||0)-(x.red||0));
+}
+const needHTML=r=>`<a class="need${r.red?' red':''}" href="#${r.href}" data-need="${r.k}"><b>${r.n}</b><span>${esc(L(r.ar,r.en))}${r.sub?`<small>${esc(L(...r.sub))}</small>`:''}</span></a>`;
+document.addEventListener('click',e=>{const n=e.target.closest('[data-need]');if(!n)return;const k=n.dataset.need;
+  if(k==='urg')urgOpened.notes=urgOpened.crew=true;
+  if(k==='urg'||k==='rev'){nPlace='';nKindV='';$('nBy').value='';crTab='open';if(!$('nClear').hidden)$('nClear').click()}
+  if(k==='fix')mtTab='fixed';if(k==='mt')mtTab='open'});
+/* one line for each branch; a tap opens its report */
+function branchLines(){
+  const bs=branchScope(),now=bizDate(),ok=['notes','money','buys','stock'].every(ready),old=ok&&!anyReport(bs,now),d=old?addDays(now,-1):now;
+  if(!ok)return `<div class="empty">${esc(L('جاري التحميل…','Loading…'))}</div>`;
+  return `<h2 class="hsec">${esc(old?L('الفروع أمس','Branches yesterday'):L('الفروع اليوم','Branches today'))} <small dir="ltr">${esc(d)}</small></h2><div class="brows">${bs.map(b=>{
+    const x=branchData(b,d),sd=x.cash.length,sales=seesSales(b)&&deptsOfBranch(b).some(id=>deptOf(id).sales),open=allItems().filter(i=>['inc','quick'].includes(i.t)&&i.status!=='done'&&deptOf(i.dept).b===b).length;
+    const others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&seesNoteD(id)&&!deptOf(id).off),sent=others.filter(id=>x.reps.some(r=>r.dept===id)).length;
+    const st=sales?(sd?['ok',L('✓ وصل التقفيل','✓ Closing sent')]:[old?'':'no',L('لم يصل التقفيل','No closing yet')]):others.length?(sent===others.length?['ok',L('✓ وصل التقرير','✓ Report sent')]:[old?'':'no',L('لم يصل التقرير','No report yet')]):['no',''];
+    const F=(v,ar,en)=>`<span><b>${esc(v)}</b> ${esc(L(ar,en))}</span>`,s=sales?null:stockData(b,d,d);
+    return `<button type="button" class="brow" data-gobr="${esc(b)}" data-god="${esc(d)}"><span><span class="bt1"><span>${esc(brL(b))}</span><span class="bst ${st[0]}">${esc(st[1])}</span></span><span class="bnum">${sales?(sd?F(sar(sum(x.cash,cashSales)),'ريال مبيعات','SAR sales')+F(String(sum(x.cash,c=>c.orders)),'طلب','orders'):''):F(String(s.buys.length),'فاتورة',s.buys.length===1?'bill':'bills')}${F(String(open),'ملاحظة مفتوحة',open===1?'open note':'open notes')}</span></span></button>`}).join('')}</div><a class="hall" href="#today" data-goall>${esc(L('التقرير اليومي كامل','The full daily report'))}</a>`;
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-gobr]');if(b){tBranch=b.dataset.gobr;tPick=b.dataset.god;tMode='day';location.hash='today';return}if(e.target.closest('[data-goall]')){tBranch='';tPick=''}});
+function renderHome(){
+  const d=bizDate(myBranch()),h=ksa(Date.now()).getUTCHours(),uid=fbUser&&fbUser.uid,nd=noteDepts(),mg=isMgmt(),office=mg||['accountant','hr','procurement','maint'].includes(role);
+  const nr=needRows(),need=nr.length?`<h2 class="hsec">${esc(L('يحتاجك الآن','Needs you now'))}</h2><div class="needs">${nr.map(needHTML).join('')}</div>`:!office||viewAs?'':!ready('notes')?`<div class="empty">${esc(L('جاري التحميل…','Loading…'))}</div>`:`<div class="allok">✓ ${esc(L('لا يوجد شيء ينتظرك الآن','Nothing is waiting for you now'))}</div>`;
+  if($('hMsg').dataset.h!==need){$('hMsg').dataset.h=need;$('hMsg').innerHTML=need}
+  const br=mg?branchLines():'';if($('hBr').dataset.h!==br){$('hBr').dataset.h=br;$('hBr').innerHTML=br}
+  $('hHero').hidden=office;$('hLast').hidden=mg;
+  $('hDept').textContent=needBr(role)&&myBranches().length?myBranches().map(brL).join(L('، ',', ')):nd.length===1?deptL(nd[0]):L(`${nd.length} أقسام`,`${nd.length} departments`);
+  const notes=allItems().filter(x=>x.uid===uid),cash=allCash().filter(x=>x.date===d&&!x.void&&(x.uid===uid||x.cashierUid===uid)),rd=repDepts();
+  const n=notes.filter(x=>(x.t==='inc'||x.t==='quick')&&x.date===d).length,cnt=n?L(`ملاحظاتك اليوم: ${n}`,`Your notes today: ${n}`):'';
+  /* a cashier is asked about the closing; whoever writes the end-of-day report, about the report */
+  if(cashSendDepts().length&&!(rd.length&&role!=='cashier')){
+    $('hStateL').textContent='تقفيل اليوم · Day closing';
+    $('hState').textContent=cash.length?L(`✓ أرسلت ${cash.length}`,`✓ ${cash.length} sent`):'لم يُرسل بعد · Not sent yet';$('hState').className='state '+(cash.length?'ok':'wait1');
+    $('hCount').textContent=cnt;$('remind').hidden=true;
+  }else if(rd.length){
+    const sent=rd.filter(dep=>allItems().some(x=>x.t==='rep'&&x.dept===dep&&x.date===d));
+    $('hStateL').textContent='تقرير نهاية اليوم · End-of-day report';
+    $('hState').textContent=rd.length>1?L(`${sent.length} من ${rd.length}`,`${sent.length} of ${rd.length}`):sent.length?'✓ تم الإرسال · Sent':'لم يُرسل بعد · Not sent yet';
+    $('hState').className='state '+(sent.length===rd.length&&rd.length?'ok':'wait1');
+    $('hCount').textContent=cnt;
+    $('remind').hidden=!rd.length||sent.length===rd.length||(h>=5&&h<21);
+  }else{
+    $('hStateL').textContent='ملاحظاتك اليوم · Your notes today';
+    $('hState').textContent=String(n);$('hState').className='state '+(n?'ok':'');
+    $('hCount').textContent='';$('remind').hidden=true;
+  }
+  if(office)$('remind').hidden=true;
+  const quick=notes.filter(x=>x.t==='quick'&&x.status!=='done'&&x.uid===uid),open=notes.filter(x=>x.t==='inc'&&x.status!=='done'&&x.uid===uid);
+  $('hQuick').innerHTML=mg?'':(viewAs?'':draftsHTML())+(quick.length?'<h3 class="h">ملاحظات أرسلتها وتنتظر التفاصيل <span class="en">Sent notes waiting for the details</span></h3>'+quick.map(q=>quickCard(q,'head')).join(''):'')
+    +(open.length?'<h3 class="h">ملاحظاتك بانتظار المراجعة <span class="en">Your notes waiting to be reviewed</span></h3>'+open.slice(0,8).map(i=>isMt(i)&&i.mst==='fixed'?incCard(i,'head'):noteMini(i)).join(''):'');
+  const hb=homeButtons();if($('hBig').dataset.h!==hb){$('hBig').dataset.h=hb;$('hBig').innerHTML=hb}
+  if(mg)return;
+  const latest=[...notes.filter(x=>x.t!=='quick'&&!(x.t==='inc'&&x.status!=='done')),...allCash(),...allBuys(),...allStaff(),...allStock(),...allDeps()].filter(x=>x.uid===uid).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,5);
+  $('hLast').hidden=!latest.length&&office;
+  keepTyping('hList',waiting(ready('notes')&&ready('money'),latest.map(x=>itemRow(x)).join(''),'لم يُرسل شيء بعد · Nothing sent yet'));
+}
+
+/* ---------- the bottom bar on phones: Home, Notes, Add, More ---------- */
+const notesPage=()=>role==='maint'?'maint':isMgmt()?'notes':leadBranch().length&&allowedView('crew')?'crew':allowedView('notes')?'notes':allowedView('mine')&&noteWriter()?'mine':allowedView('messages')?'messages':'';
+function drawTabs(){
+  const on=!document.body.classList.contains('nonav')&&!!NAV.some(n=>n.id===current||['item','drill','device'].includes(current)),bar=$('tabbar');document.body.classList.toggle('tb',on);bar.hidden=!on;if(!on){addClose();return}
+  const pg=notesPage(),svg=k=>`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${k}</svg>`,cur=v=>v===current?' aria-current="page"':'';
+  const nr=needRows(),nb=nr.filter(r=>r.href===pg&&(r.red||role==='maint'||pg==='messages'||pg==='crew')).reduce((t,r)=>t+r.n,0),other=nr.some(r=>r.href!==pg&&r.k!=='dr');
+  const T={notes:L('الملاحظات','Notes'),crew:L('الملاحظات','Notes'),maint:L('الصيانة','Repairs'),mine:L('ما أرسلته','Sent'),messages:L('الرسائل','Messages')}[pg];
+  const h=`<a href="#home"${cur('home')} data-tb="home">${svg(I_.home)}<span>${esc(L('الرئيسية','Home'))}</span>${other&&current!=='home'?'<i class="dot1"></i>':''}</a>`
+    +(pg?`<a href="#${pg}"${cur(pg)} data-tb="notes">${svg(I_[pg]||I_.notes)}<span>${esc(T)}</span>${nb?`<b class="badge">${nb>99?'99+':nb}</b>`:''}</a>`:'')
+    +(sends().length&&!viewAs?`<button type="button" class="plus" data-add data-tb="add" aria-haspopup="dialog">${svg('<path d="M12 6v12M6 12h12"/>')}<span>${esc(L('إضافة','Add'))}</span></button>`:'')
+    +`<button type="button" data-tb="more" aria-controls="side">${svg('<path d="M4 7h16M4 12h16M4 17h16"/>')}<span>${esc(L('المزيد','More'))}</span></button>`;
+  if(bar.dataset.h!==h){bar.dataset.h=h;bar.innerHTML=h}
+}
+$('tabbar').addEventListener('click',e=>{if(e.target.closest('[data-tb=more]'))setMenu(true);else if(e.target.closest('a'))setMenu(false)});
+let addFrom=null;
+function addOpen(){const l=sends();if(!l.length)return;setMenu(false);addFrom=document.activeElement;
+  $('addSheet').innerHTML=`<div class="addh"><h2 id="addH">${esc(L('ماذا تريد أن تضيف؟','What do you want to add?'))}</h2><button type="button" class="addx" aria-label="${esc(L('إغلاق','Close'))}">×</button></div><div class="addl">${l.map(s=>sendA(s,'')).join('')}</div>`;
+  $('addBack').hidden=$('addSheet').hidden=false;$('addSheet').querySelector('.addl a').focus({preventScroll:true})}
+function addClose(){if($('addSheet').hidden)return;$('addBack').hidden=$('addSheet').hidden=true;if(addFrom&&addFrom.isConnected)addFrom.focus({preventScroll:true})}
+document.addEventListener('click',e=>{if(e.target.closest('[data-add]'))return addOpen();const o=e.target.closest('[data-op]');if(e.target.id==='addBack'||e.target.closest('.addx,#addSheet a'))addClose();
+  if(o)setTimeout(()=>{const n=$(o.dataset.op);if(!n)return;if(n.id==='m_text'){const t=document.querySelector('#mTabs [data-mt=new]');if(t)t.click()}if(n.tagName==='DETAILS')n.open=true;n.scrollIntoView({block:'start'});const f=n.matches('textarea')?n:n.querySelector('textarea,input');if(f&&f.offsetParent)f.focus({preventScroll:true});scrollBy(0,-80)},250)});
+addEventListener('keydown',e=>{if($('addSheet').hidden)return;if(e.key==='Escape')addClose();
+  if(e.key==='Tab'){const f=[...$('addSheet').querySelectorAll('a,button')],i=f.indexOf(document.activeElement);if(e.shiftKey?i<=0:i===f.length-1){e.preventDefault();f[e.shiftKey?f.length-1:0].focus()}}});
+/* the bar leaves the screen to the keyboard while typing */
+const types=n=>n&&n.matches&&n.matches('textarea,input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=date]):not([type=time])');
+document.addEventListener('focusin',e=>{if(types(e.target)&&matchMedia('(pointer:coarse)').matches)document.body.classList.add('typing')});
+document.addEventListener('focusout',()=>setTimeout(()=>{if(!types(document.activeElement))document.body.classList.remove('typing')},120));
+
+/* ---------- content first: every filter of a page behind one button that says what is shown ---------- */
+const FB={today:['#tMode','#tBranches','#sel_tBranches','.bar'],finance:['.bar','#fBranches','#sel_fBranches','.bar:has(#fType)'],buys:['.bar','.filt'],drinks:['.bar'],penalties:['.bar','.filt'],analysis:['#aMode','.bar']};
+for(const p in FB){const s=$('v-'+p),box=document.createElement('div');box.className='panel fbox';box.id='fb_'+p;box.hidden=true;
+  const dl=p==='today'?$('tPdf').parentElement:null;if(dl){dl.className='chips noprint';dl.style.marginBottom='14px';$('tBody').before(dl)}
+  FB[p].forEach(q=>{const n=s.querySelector(':scope>'+q);if(!n)return;if(n.matches('.filt')){box.append(n.querySelector('.grid'));n.remove()}else box.append(n)});
+  s.prepend(box);box.insertAdjacentHTML('beforebegin',`<div class="fbar noprint" data-raw><button type="button" class="fbtn" data-ff="${p}" aria-expanded="false" aria-controls="fb_${p}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span></span><i aria-hidden="true">⌄</i></button></div>`)}
+['crew','maint'].forEach(p=>$('v-'+p).insertAdjacentHTML('afterbegin','<div class="fbar noprint" data-raw></div>'));
+function drawFilters(){
+  const p=current;if(!FB[p])return;const box=$('fb_'+p),b=document.querySelector(`[data-ff="${p}"]`),out=[];
+  if(p==='today'){const d=$('tDate').value,now=bizDate();out.push(tMode==='week'?L('الأسبوع حتى ','Week to ')+d:d===now?L('اليوم','Today'):d===addDays(now,-1)?L('أمس','Yesterday'):d);if(branchScope().length>1)out.push(tBranch?brL(tBranch):L('كل الفروع','All branches'))}
+  else box.querySelectorAll('select').forEach(s=>{if(s.hidden||s.closest('[hidden]:not(.fbox)'))return;const o=s.selectedOptions[0],t=o?pickLang(o.textContent.trim()):'';if(!t)return;
+    if(s.value==='x'){const i=[...box.querySelectorAll('input[type=date]')].slice(0,2).map(n=>n.value);out.push(i[0]===i[1]?i[0]:i.join(' ← '))}
+    else if(s.id==='aBranch'&&!s.value)out.push(L('كل الفروع','All branches'));else if(/^sel_/.test(s.id)||s.value)out.push(t)});
+  if(p==='penalties'&&$('pSearch').value)out.push($('pSearch').value);
+  if(p==='analysis'&&aFinal)out.push(L('الأرقام النهائية','Final figures'));
+  const t=out.join(' · ');if(b.querySelector('span').textContent!==t)b.querySelector('span').textContent=t;b.setAttribute('aria-label',L('تصفية: ','Filter: ')+t);
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ff]');if(!b)return;const x=$('fb_'+b.dataset.ff);x.hidden=!x.hidden;b.setAttribute('aria-expanded',!x.hidden)});
+document.addEventListener('change',e=>{if(e.target.closest('.fbox'))setTimeout(drawFilters,0)});document.addEventListener('click',e=>{if(e.target.closest('.fbox'))setTimeout(drawFilters,0)});
+
+/* ---------- the cashier closing, one part at a time, with the running total ---------- */
+let cStep=1;
+const cAll=()=>[1,2,...($('c_appsG').hidden?[]:[3]),4],C_ST={1:['الكاش','Cash'],2:['الشبكة','Cards'],3:['التطبيقات','Apps'],4:['الإرسال','Send']};
+function drawCStep(){
+  const S=cAll();if(!S.includes(cStep))cStep=4;const i=S.indexOf(cStep),T=cashSum();
+  document.querySelectorAll('#fc [data-cst]').forEach(n=>n.hidden=+n.dataset.cst!==cStep);
+  const h=`<ol>${S.map((s,k)=>`<li class="${k<i?'done':k===i?'now':''}"><button type="button" data-cgo="${s}"${k===i?' aria-current="step"':''}>${esc(L(...C_ST[s]))}</button></li>`).join('')}</ol>`;
+  if($('cStepH').dataset.h!==h){$('cStepH').dataset.h=h;$('cStepH').innerHTML=h}
+  $('cTot').innerHTML=`<span>${esc(L('المجموع حتى الآن','Total so far'))}</span><b>${esc(T.any?sar(T.actual)+L(' ريال',' SAR'):'—')}</b>`;$('cTot').hidden=cStep===4;
+  $('c_A').textContent=T.any?sar(T.v.cash||0):'—';
+  $('cBack').hidden=!i;$('cNext').hidden=cStep===4;$('cBtn').hidden=cStep!==4;
+}
+const cashSum=()=>{const v={};SALES_IDS.forEach(k=>v[k]=num($('c_'+k).value));return {v,any:SALES_IDS.some(k=>v[k]!=null),actual:Math.round(SALES_IDS.reduce((t,k)=>t+(v[k]||0),0)*100)/100}};
+function cGo(s,quiet){cStep=s;drawCStep();if(!quiet){say('cMsg','');const y=$('fc').getBoundingClientRect().top+scrollY-74;if(scrollY>y)scrollTo({top:Math.max(0,y)})}}
+/* a missing answer opens its own part */
+function cFocus(id){const n=$(id),b=n.closest('[data-cst]');if(b&&+b.dataset.cst!==cStep)cGo(+b.dataset.cst,1);n.focus()}
+function cNextGo(to){
+  const S=cAll(),t=to||S[S.indexOf(cStep)+1];if(t<=cStep){cGo(t);return}
+  if(cStep===1){
+    if(!cashSendDepts().includes($('c_dept').value))return say('cMsg','اختر الفرع · Choose the branch',1);
+    if(!$('c_shift').value){say('cMsg','اختر الوردية · Choose the shift',1);return cFocus('c_shift')}
+    if(!dateOk('c_date','cMsg'))return;
+    if(role!=='cashier'&&!$('c_who').value){say('cMsg','اختر اسم الكاشير · Choose the cashier',1);return cFocus('c_who')}
+  }
+  if(t===4&&!cashSum().any)return say('cMsg','أدخل مبالغ المبيعات · Enter the sales amounts',1);
+  cGo(t);
+}
+$('cNext').onclick=()=>cNextGo();$('cBack').onclick=()=>{const S=cAll();cGo(S[S.indexOf(cStep)-1])};
+$('cStepH').addEventListener('click',e=>{const b=e.target.closest('[data-cgo]');if(b)cNextGo(+b.dataset.cgo)});
+$('fc').addEventListener('input',drawCStep);$('fc').addEventListener('change',()=>setTimeout(drawCStep,0));
+/* Enter on the keyboard goes to the next part; only the last one sends */
+$('fc').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input')&&cStep!==4){e.preventDefault();cNextGo()}});
+addEventListener('hashchange',()=>{if(current==='cash')cGo(1,1)});
 
 /* the whole page once; the observer above handles everything drawn later */
 langify(document.body);setLang(LANG);
@@ -4444,17 +4594,18 @@ function renderTeamRows(){
   $('pList').innerHTML=ids.length?ids.map(id=>{
     const u=users[id];
     if(u.role==='owner')return `<div class="person"><div><b>${esc(u.name||u.email)}</b><div class="muted">${esc(u.email||'')} · ${esc(L('المستخدم الرئيسي','Main user'))}</div></div></div>`;
-    return `<div class="person" data-uid="${esc(id)}"><div><b>${esc(u.name||L('بدون اسم','No name'))}</b>${u.role==='pending'?'<span class="pill">جديد · New</span>':''}<div class="muted" dir="ltr" style="text-align:start">${esc(u.email||'')}</div></div>
+    return `<details class="person" data-uid="${esc(id)}"${teamOpen[id]?' open':''}><summary data-raw><span><b>${esc(u.name||L('بدون اسم','No name'))}</b><small>${esc(u.role==='pending'?L('اختر وظيفته وفرعه','Choose the job and the branch'):roleText(u))}</small></span>${u.role==='pending'?`<span class="tag a">${esc(L('ينتظر موافقتك','Waiting for you'))}</span>`:u.role==='off'?`<span class="tag r">${esc(L('موقوف','Stopped'))}</span>`:''}</summary><div class="pin"><div class="muted" dir="ltr" style="text-align:start">${esc(u.email||'')}</div>
       <div class="grid"><div><label for="ro_${esc(id)}">الوظيفة · Role</label><select id="ro_${esc(id)}" data-role>${LEGACY_ROLES.includes(u.role)?`<option value="${esc(u.role)}" selected>${esc(L('وظيفة قديمة: اختر الجديدة','Old role: choose the new one'))}</option>`:''}${opts(ROLES,u.role||'pending')}</select></div>
       <div${LEGACY_ROLES.includes(u.role)?'':' hidden'} data-deptbox><label for="de_${esc(id)}">القسم · Department</label><select id="de_${esc(id)}" data-dept>${opts(DEPT_O,u.dept||'',CHOOSE)}</select></div>
       <div${needBr(u.role)?'':' hidden'} data-brbox><label for="br_${esc(id)}">الفرع · Branch</label><select id="br_${esc(id)}" data-branch>${opts(BR.filter(b=>b[0]===u.branch||!(BRANCHES.find(x=>x.id===b[0])||{}).off),u.branch||(u.dept?deptOf(u.dept).b:u.role==='whead'?'wh':''),CHOOSE)}</select></div>
       ${xbBox(u)}
       <details class="see perms" data-permbox${hasPerms(u.role)?'':' hidden'}><summary>${esc(L('الصلاحيات','Permissions'))}${permN(u)?` <span class="pill">${permN(u)}</span>`:''}</summary><div class="perml"><p class="hint" data-penauto${PEN_AUTO.includes(u.role)?'':' hidden'}>✓ ${esc(L('إرسال الجزاءات مفعّل لهذه الوظيفة','This job can always send penalties'))}</p>${PERMS.map(p=>`<label class="check" style="margin:0"${p[3]().includes(u.role)?'':' hidden'} data-${p[0]}box><input type="checkbox" data-${p[0]}${u[p[0]]===true?' checked':''}><span>${esc(L(p[1],p[2]))}</span></label>`).join('')}${seeBox(id,u)}</div></details>
       ${['off','pending'].includes(u.role)?`<div><button class="link" type="button" data-deluser>${esc(L('حذف الحساب','Delete the account'))}</button></div>`:''}
-      <div><button class="btn small" type="button" data-saveuser>حفظ · Save</button> <span class="msg" data-umsg role="status"${Date.now()-(savedAt[id]||0)<5000?' style="color:var(--ok)"':''}>${Date.now()-(savedAt[id]||0)<5000?esc(L('تم الحفظ ✓','Saved ✓')):''}</span></div></div></div>`;
+      <div><button class="btn small" type="button" data-saveuser>حفظ · Save</button> <span class="msg" data-umsg role="status"${Date.now()-(savedAt[id]||0)<5000?' style="color:var(--ok)"':''}>${Date.now()-(savedAt[id]||0)<5000?esc(L('تم الحفظ ✓','Saved ✓')):''}</span></div></div></details>`;
   }).join(''):'<div class="empty">لم ينضم أحد بعد · Nobody has joined yet</div>';
   document.querySelectorAll('#pList [data-uid]').forEach(xbDraw);
 }
+const teamOpen={};$('pList').addEventListener('toggle',e=>{const d=e.target;if(d.matches('details.person'))teamOpen[d.dataset.uid]=d.open},true);
 /* data arrives in many small pieces: the page is drawn once for all of them, not once for each */
 let soon=0;
 function renderSoon(){if(!soon)soon=setTimeout(()=>{soon=0;render()},60)}
@@ -4462,7 +4613,7 @@ function render(){
   updateBadges();
   ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,repset:renderRepSet,quick:renderQuick,maint:renderMaint,labour:renderLabour,devices:renderDevs,device:renderDev,shares:renderShares,crew:renderCrew,tasks:renderTasks,export:renderExport,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,team:renderTeam,places:renderBranches,viewas:renderViewAs,
     finance:renderFinance,penalties:renderPenalties,messages:renderMessages,buys:renderBuys,drinks:renderDrinks,drink:renderDrinkForm,accrep:renderAccForm}[current]||(()=>{}))();
-  drawStarIn();
+  drawStarIn();drawFilters();
   PICKERS.forEach(p=>p.draw());hydratePhotos();hydrateFiles();
 }
 
@@ -4470,7 +4621,7 @@ function render(){
 function route(){
   if(!role){document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='v-loading');document.body.classList.add('nonav');return}
   const h0=location.hash.slice(1);let v=goneTo(h0);if(v!==h0)history.replaceState(null,'','#'+v);
-  if(!allowedView(v))v=HOME[role];
+  if(!allowedView(v))v=HOME[role]||'home';
   const moved=v!==current;current=v;
   document.querySelectorAll('.view').forEach(x=>x.hidden=x.id!=='v-'+v);
   buildNav(v);
@@ -4480,8 +4631,6 @@ function route(){
   if(['cash','buy','pen','drink','accrep','stock','dep','hand'].includes(v))extraDefaults();
   if(v==='search'&&moved&&!$('s_q').value)setTimeout(()=>$('s_q').focus(),50);
   $('findBtn').hidden=!allowedView('search')||v==='search';drawSelects();
-  /* the quick-note button floats over pages you read; forms have their own send button at the bottom */
-  $('fab').hidden=!noteDepts().length||['quick','incident','auth','pending','config','cash','report','buy','pen','drink','accrep','team','places','item','messages','stock','dep','hand','review','search','viewas','shares','week','people','devices','device','labour'].includes(v)||!!viewAs;
   if(v==='pending'){
     $('pWho').textContent=[me&&me.name,fbUser&&fbUser.email].filter(Boolean).join(' · ');
     const off=role==='off';
