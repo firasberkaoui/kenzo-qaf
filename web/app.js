@@ -338,7 +338,8 @@ const drinkDepts=()=>fullDepts('drinks');
 /* reads everything of a department, so can ask, star and forward */
 const seesAll=(c,d)=>fullDepts(c).includes(d)||(c==='fin'&&readsFin());
 const readsFin=()=>isMgmt()||role==='accountant';
-const HOME={signedout:'auth',pending:'pending',off:'pending',config:'config'};
+const PLAN=document.documentElement.dataset.plan||'a';
+const HOME={signedout:'auth',pending:'pending',off:'pending',config:'config',...(PLAN==='b'?{owner:'today',ceo:'today',opsmgr:'today',accountant:'finance',procurement:'buy',hr:'penalties',maint:'maint'}:{})};
 const myName=()=>(me&&me.name)||(fbUser&&fbUser.email)||'';
 
 /* ---------- fill lists ---------- */
@@ -768,7 +769,7 @@ $('langSeg').addEventListener('click',e=>{const b=e.target.closest('[data-lang]'
 /* ---------- side menu: what each person can open ---------- */
 const noteWriter=()=>noteDepts().length>0;
 const NAV=[
-  {id:'home',ar:'الرئيسية',en:'Home',ok:()=>ACTIVE_ROLES.includes(role)},
+  {id:'home',ar:'الرئيسية',en:'Home',ok:()=>PLAN==='b'?!isMgmt()&&sendDepts().length>0:ACTIVE_ROLES.includes(role)},
   {id:'today',ttl:['التقرير اليومي','Daily report'],lab:()=>isMgmt()||readsMoney()?['التقرير اليومي والأسبوعي','Daily and weekly report']:['التقرير اليومي','Daily report'],ok:()=>readsNotes()||readsMoney()},
   {id:'notes',ar:'الملاحظات والمشاكل',en:'Notes and problems',ok:readsNotes,b:'crew'},
   {id:'crew',ar:'ملاحظات الموظفين',en:'Staff notes',ok:()=>leadBranch().length>0&&!leadBranch().every(d=>noteSee().includes(d)),b:'crew'},
@@ -892,12 +893,12 @@ function updateBadges(){
 /* new urgent notes nobody here has opened yet: a bar on every page, for whoever receives them */
 function drawUrgBar(){
   const pg=isMgmt()?'notes':!leadBranch().length?'':allowedView('crew')?'crew':'notes',el=$('urgBar');
-  const n=!pg||viewAs||!fbUser||['home',pg,'item'].includes(current)?0:(pg==='notes'?allItems():crewNotes()).filter(x=>x.t==='inc'&&urgOpen(x)&&x.uid!==fbUser.uid&&!(x.seen||{})[fbUser.uid]&&x.at>Date.now()-2*864e5).length;
+  const n=!pg||viewAs||!fbUser||[PLAN==='a'?'home':pg,pg,'item'].includes(current)?0:(pg==='notes'?allItems():crewNotes()).filter(x=>x.t==='inc'&&urgOpen(x)&&x.uid!==fbUser.uid&&!(x.seen||{})[fbUser.uid]&&x.at>Date.now()-2*864e5).length;
   el.hidden=!n;if(n){el.href='#'+pg;el.textContent=L(`🚨 ملاحظات عاجلة لم تفتحها: ${n}`,n===1?'🚨 1 urgent note you have not opened':`🚨 ${n} urgent notes you have not opened`)}
 }
 function drawCashBar(){
   const l=fbUser&&!viewAs&&depSendDepts().length?rows('hand').filter(x=>x.st==='sent'&&forMe(x)):[],el=$('cashBar'),t=sar(sum(l,x=>x.gave));
-  el.hidden=!l.length||['home','dep','hand'].includes(current);
+  el.hidden=!l.length||[PLAN==='a'?'home':'dep','dep','hand'].includes(current);
   if(l.length)el.textContent='💵 '+(l.length===1?L(`عندك ${t} ريال للاستلام من ${l[0].byName||''}`,`${t} SAR waiting for you from ${l[0].byName||''}`):L(`عندك ${l.length} مبالغ للاستلام، المجموع ${t} ريال`,`${l.length} amounts waiting for you, ${t} SAR in total`));
 }
 /* what came to each section since this person last opened it on this phone (the first time: in the last day).
@@ -3935,7 +3936,7 @@ const sendA=(s,cls)=>`<a class="${cls}" href="#${s.href}"${s.mt?' data-newmt':''
 function homeButtons(){
   if(isMgmt())return '';
   const l=sends().filter(s=>s.id!=='quick'&&!s.op),m=MAIN_S[role]||['incident','report','buy'],top=m.map(i=>l.find(s=>s.id===i)).filter(Boolean),rest=l.filter(s=>!top.includes(s)),show=l.length<=4?[...top,...rest]:top;
-  return show.map((s,i)=>sendA(s,'sendb'+(i?'':' main'))).join('')+(l.length>show.length?`<button type="button" class="sendb moreb" data-add><i aria-hidden="true">＋</i><span>${esc(L('إضافة شيء آخر','Add something else'))}</span></button>`:'');
+  return show.map((s,i)=>sendA(s,'sendb'+(i?'':' main'))).join('');
 }
 /* what waits for this person now. Every line opens the page where it is done */
 function needRows(){
@@ -3977,7 +3978,8 @@ function branchLines(){
     return `<button type="button" class="brow" data-gobr="${esc(b)}" data-god="${esc(d)}"><span><span class="bt1"><span>${esc(brL(b))}</span><span class="bst ${st[0]}">${esc(st[1])}</span></span><span class="bnum">${sales?(sd?F(sar(sum(x.cash,cashSales)),'ريال مبيعات','SAR sales')+F(String(sum(x.cash,c=>c.orders)),'طلب','orders'):''):F(String(s.buys.length),'فاتورة',s.buys.length===1?'bill':'bills')}${F(String(open),'ملاحظة مفتوحة',open===1?'open note':'open notes')}</span></span></button>`}).join('')}</div><a class="hall" href="#today" data-goall>${esc(L('التقرير اليومي كامل','The full daily report'))}</a>`;
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-gobr]');if(b){tBranch=b.dataset.gobr;tPick=b.dataset.god;tMode='day';location.hash='today';return}if(e.target.closest('[data-goall]')){tBranch='';tPick=''}});
-function renderHome(){
+function renderHome(){return PLAN==='b'?renderHomeB():PLAN==='c'?renderHomeC():renderHomeA()}
+function renderHomeA(){
   const d=bizDate(myBranch()),h=ksa(Date.now()).getUTCHours(),uid=fbUser&&fbUser.uid,nd=noteDepts(),mg=isMgmt(),office=mg||['accountant','hr','procurement','maint'].includes(role);
   const nr=needRows(),need=nr.length?`<h2 class="hsec">${esc(L('يحتاجك الآن','Needs you now'))}</h2><div class="needs">${nr.map(needHTML).join('')}</div>`:!office||viewAs?'':!ready('notes')?`<div class="empty">${esc(L('جاري التحميل…','Loading…'))}</div>`:`<div class="allok">✓ ${esc(L('لا يوجد شيء ينتظرك الآن','Nothing is waiting for you now'))}</div>`;
   if($('hMsg').dataset.h!==need){$('hMsg').dataset.h=need;$('hMsg').innerHTML=need}
@@ -4014,16 +4016,69 @@ function renderHome(){
   keepTyping('hList',waiting(ready('notes')&&ready('money'),latest.map(x=>itemRow(x)).join(''),'لم يُرسل شيء بعد · Nothing sent yet'));
 }
 
+const homeButtonsB=()=>sends().filter(s=>s.id!=='quick'&&!s.op).map((s,n)=>sendA(s,'sendb'+(n?'':' main'))).join('');
+function renderHomeB(){
+  const d=bizDate(myBranch()),h=ksa(Date.now()).getUTCHours(),uid=fbUser&&fbUser.uid,nd=noteDepts(),un=unreadCount()+sharedNew();
+  $('hDept').textContent=needBr(role)&&myBranches().length?myBranches().map(brL).join(L('، ',', ')):nd.length===1?deptL(nd[0]):L(`${nd.length} أقسام`,`${nd.length} departments`);
+  $('hMsg').innerHTML=(myTasks().length?`<a class="msgbar" href="#tasks">${esc(L(`مهام مطلوبة منك: ${myTasks().length}`,myTasks().length===1?'1 task for you':`${myTasks().length} tasks for you`))}</a>`:'')+(un?`<a class="msgbar" href="#messages">${esc(L(`رسائل وأسئلة جديدة: ${un}`,un===1?'1 new message or question':`${un} new messages and questions`))}</a>`:'');
+  const notes=allItems().filter(x=>x.uid===uid),cash=allCash().filter(x=>x.date===d&&!x.void&&(x.uid===uid||x.cashierUid===uid)),rd=repDepts();
+  const n=notes.filter(x=>(x.t==='inc'||x.t==='quick')&&x.date===d).length;
+  if(cashSendDepts().length){
+    $('hStateL').textContent='تقفيل اليوم · Day closing';
+    $('hState').textContent=cash.length?L(`✓ أرسلت ${cash.length}`,`✓ ${cash.length} sent`):'✗ لم يُرسل بعد · Not sent yet';$('hState').className='state '+(cash.length?'ok':'no');
+    $('hCount').textContent=L(`ملاحظاتك اليوم: ${n}`,n===1?'Your notes today: 1':`Your notes today: ${n}`);
+    $('remind').hidden=true;
+  }else if(rd.length){
+    const sent=rd.filter(dep=>notes.some(x=>x.t==='rep'&&x.dept===dep&&x.date===d));
+    $('hStateL').textContent='تقرير نهاية اليوم · End-of-day report';
+    $('hState').textContent=rd.length>1?L(`${sent.length} من ${rd.length}`,`${sent.length} of ${rd.length}`):sent.length?'✓ تم الإرسال · Sent':'✗ لم يُرسل بعد · Not sent yet';
+    $('hState').className='state '+(sent.length===rd.length&&rd.length?'ok':'no');
+    $('hCount').textContent=L(`ملاحظاتك اليوم: ${n}`,n===1?'Your notes today: 1':`Your notes today: ${n}`);
+    $('remind').hidden=!rd.length||sent.length===rd.length||(h>=5&&h<21);
+  }else{
+    $('hStateL').textContent='ملاحظاتك اليوم · Your notes today';
+    $('hState').textContent=String(n);$('hState').className='state '+(n?'ok':'');
+    $('hCount').textContent='';$('remind').hidden=true;
+  }
+  const quick=notes.filter(x=>x.t==='quick'&&x.status!=='done'&&x.uid===uid),open=notes.filter(x=>x.t==='inc'&&x.status!=='done'&&x.uid===uid);
+  $('hQuick').innerHTML=(viewAs?'':draftsHTML())+(quick.length?'<h3 class="h">ملاحظات أرسلتها وتنتظر التفاصيل <span class="en">Sent notes waiting for the details</span></h3>'+quick.map(q=>quickCard(q,'head')).join(''):'')
+    +(open.length?'<h3 class="h">ملاحظاتك بانتظار المراجعة <span class="en">Your notes waiting to be reviewed</span></h3>'+open.slice(0,8).map(i=>isMt(i)&&i.mst==='fixed'?incCard(i,'head'):noteMini(i)).join(''):'');
+  $('hBig').innerHTML=homeButtonsB();
+  const latest=[...notes.filter(x=>x.t!=='quick'&&!(x.t==='inc'&&x.status!=='done')),...allCash(),...allBuys(),...allStaff(),...allStock(),...allDeps()].filter(x=>x.uid===uid).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,8);
+  keepTyping('hList',waiting(ready('notes')&&ready('money'),latest.map(x=>itemRow(x)).join(''),'لم يُرسل شيء بعد · Nothing sent yet'));
+}
+
+
+/* ---------- plan C: the first page is the whole app, one picture button for each page ---------- */
+const EMO={tasks:'✅',messages:'✉️',mine:'📤',notes:'📝',crew:'📝',incident:'📝',quick:'⚡',maint:'🔧',devices:'🧊',finance:'💰',cash:'🧾',hand:'💵',dep:'🏦',review:'🔎',accrep:'📊',labour:'👥',buys:'🛒',buy:'🛒',stock:'↩️',drinks:'☕',drink:'☕',penalties:'⚠️',pen:'⚠️',team:'🧑‍🍳',people:'📇',today:'📅',week:'📅',report:'📋',analysis:'📈',export:'⬇️',places:'🏠',repset:'☑️',shares:'🔗',viewas:'👁️'};
+function renderHomeC(){
+  renderHomeA();$('hMsg').innerHTML='';$('hMsg').dataset.h='';$('hBig').innerHTML='';$('hBig').dataset.h='';$('hLast').hidden=true;
+  const G=MENU_G.map(([k,ar,en,ids])=>({k,ar,en,rows:menuRows(ids).filter(r=>r.id!=='home')})).filter(g=>g.rows.length);
+  const T=r=>{const bs=uniq(r.ids.map(id=>(NAV.find(n=>n.id===id)||{}).b).filter(b=>b&&b!=='dr'));
+    return `<a class="tile" href="#${r.id}"><i aria-hidden="true">${EMO[r.id]||'•'}</i><span>${esc(L(r.lab[0],r.lab[1]))}</span><span class="tbs">${r.ids.filter(id=>NEW_IN[id]).map(id=>`<b class="badge new" data-nw="${id}" hidden></b>`).join('')}${bs.map(b=>`<b class="badge" data-b="${b}" hidden></b>`).join('')}</span></a>`};
+  const me1=`<button type="button" class="tile" data-acct><i aria-hidden="true">👤</i><span>${esc(L('حسابي واللون واللغة','My account, colour, language'))}</span></button>`;
+  const h=`<div class="tiles">${G.flatMap(g=>g.rows).map(T).join('')}${me1}</div>`;
+  if($('hBr').dataset.h!==h){$('hBr').dataset.h=h;$('hBr').innerHTML=h;updateBadges()}
+}
+document.addEventListener('click',e=>{if(e.target.closest('[data-acct]'))setMenu(true)});
+
+/* ---------- the floating + ---------- */
+const FAB_NO=['quick','incident','cash','report','buy','pen','drink','accrep','stock','dep','hand','auth','pending','config','loading','item','device','messages','search','viewas','places','repset','review','labour','team'];
+function drawFab(){const on=!viewAs&&!FAB_NO.includes(current)&&!document.body.classList.contains('nonav')&&(PLAN==='b'?noteDepts().length>0:sends().length>0);
+  $('fab').hidden=!on;document.body.classList.toggle('hasfab',on);$('fab').setAttribute('aria-label',PLAN==='b'?L('ملاحظة سريعة','Quick note'):L('إضافة','Add'))}
+$('fab').onclick=()=>{if(PLAN==='b')location.hash='quick';else addOpen()};
+$('homeBtn').onclick=()=>{location.hash='home'};
+
 /* ---------- the bottom bar on phones: Home, Notes, Add, More ---------- */
 const notesPage=()=>role==='maint'?'maint':isMgmt()?'notes':leadBranch().length&&allowedView('crew')?'crew':allowedView('notes')?'notes':allowedView('mine')&&noteWriter()?'mine':allowedView('messages')?'messages':'';
 function drawTabs(){
-  const on=!document.body.classList.contains('nonav')&&!!NAV.some(n=>n.id===current||['item','drill','device'].includes(current)),bar=$('tabbar');document.body.classList.toggle('tb',on);bar.hidden=!on;if(!on){addClose();return}
+  drawFab();$('homeBtn').hidden=PLAN!=='c'||current==='home'||!fbUser||document.body.classList.contains('nonav');
+  const on=PLAN==='a'&&!document.body.classList.contains('nonav')&&!!NAV.some(n=>n.id===current||['item','drill','device'].includes(current)),bar=$('tabbar');document.body.classList.toggle('tb',on);bar.hidden=!on;if(!on){if(document.body.classList.contains('nonav'))addClose();return}
   const pg=notesPage(),svg=k=>`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${k}</svg>`,cur=v=>v===current?' aria-current="page"':'';
   const nr=needRows(),nb=nr.filter(r=>r.href===pg&&(r.red||role==='maint'||pg==='messages'||pg==='crew')).reduce((t,r)=>t+r.n,0),other=nr.some(r=>r.href!==pg&&r.k!=='dr');
   const T={notes:L('الملاحظات','Notes'),crew:L('الملاحظات','Notes'),maint:L('الصيانة','Repairs'),mine:L('ما أرسلته','Sent'),messages:L('الرسائل','Messages')}[pg];
   const h=`<a href="#home"${cur('home')} data-tb="home">${svg(I_.home)}<span>${esc(L('الرئيسية','Home'))}</span>${other&&current!=='home'?'<i class="dot1"></i>':''}</a>`
     +(pg?`<a href="#${pg}"${cur(pg)} data-tb="notes">${svg(I_[pg]||I_.notes)}<span>${esc(T)}</span>${nb?`<b class="badge">${nb>99?'99+':nb}</b>`:''}</a>`:'')
-    +(sends().length&&!viewAs?`<button type="button" class="plus" data-add data-tb="add" aria-haspopup="dialog">${svg('<path d="M12 6v12M6 12h12"/>')}<span>${esc(L('إضافة','Add'))}</span></button>`:'')
     +`<button type="button" data-tb="more" aria-controls="side">${svg('<path d="M4 7h16M4 12h16M4 17h16"/>')}<span>${esc(L('المزيد','More'))}</span></button>`;
   if(bar.dataset.h!==h){bar.dataset.h=h;bar.innerHTML=h}
 }
@@ -4066,6 +4121,7 @@ document.addEventListener('change',e=>{if(e.target.closest('.fbox'))setTimeout(d
 let cStep=1;
 const cAll=()=>[1,2,...($('c_appsG').hidden?[]:[3]),4],C_ST={1:['الكاش','Cash'],2:['الشبكة','Cards'],3:['التطبيقات','Apps'],4:['الإرسال','Send']};
 function drawCStep(){
+  if(PLAN==='b'){cStep=4;$('cStepH').hidden=$('cTot').hidden=$('cBack').hidden=$('cNext').hidden=true;$('c_A').textContent=$('c_cash').value?sar(num($('c_cash').value)):'—';return}
   const S=cAll();if(!S.includes(cStep))cStep=4;const i=S.indexOf(cStep),T=cashSum();
   document.querySelectorAll('#fc [data-cst]').forEach(n=>n.hidden=+n.dataset.cst!==cStep);
   const h=`<ol>${S.map((s,k)=>`<li class="${k<i?'done':k===i?'now':''}"><button type="button" data-cgo="${s}"${k===i?' aria-current="step"':''}>${esc(L(...C_ST[s]))}</button></li>`).join('')}</ol>`;
@@ -4075,7 +4131,7 @@ function drawCStep(){
   $('cBack').hidden=!i;$('cNext').hidden=cStep===4;$('cBtn').hidden=cStep!==4;
 }
 const cashSum=()=>{const v={};SALES_IDS.forEach(k=>v[k]=num($('c_'+k).value));return {v,any:SALES_IDS.some(k=>v[k]!=null),actual:Math.round(SALES_IDS.reduce((t,k)=>t+(v[k]||0),0)*100)/100}};
-function cGo(s,quiet){cStep=s;drawCStep();if(!quiet){say('cMsg','');const y=$('fc').getBoundingClientRect().top+scrollY-74;if(scrollY>y)scrollTo({top:Math.max(0,y)})}}
+function cGo(s,quiet){cStep=s;if(PLAN==='b'){drawCStep();return}drawCStep();if(!quiet){say('cMsg','');const y=$('fc').getBoundingClientRect().top+scrollY-74;if(scrollY>y)scrollTo({top:Math.max(0,y)})}}
 /* a missing answer opens its own part */
 function cFocus(id){const n=$(id),b=n.closest('[data-cst]');if(b&&+b.dataset.cst!==cStep)cGo(+b.dataset.cst,1);n.focus()}
 function cNextGo(to){
