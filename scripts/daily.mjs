@@ -33,7 +33,7 @@ export function addPlaces(v) {
   for (const id of Object.keys(br)) if (!BRANCH_IDS.includes(id)) BRANCH_IDS.push(id);
   for (const d of v && v.depts || []) {
     const n = br[d.b] ? [br[d.b].ar, br[d.b].en] : base[d.b];
-    if (n && !DEPTS.some(x => x.id === d.id)) DEPTS.push({ id: d.id, ar: `${n[0]} — ${d.ar}`, en: `${n[1]} ${d.en}`, b: d.b, sales: (v.sales || []).includes(d.id), stock: (v.stock || []).includes(d.id), housing: d.cat === 'housing' });
+    if (n && !DEPTS.some(x => x.id === d.id)) DEPTS.push({ id: d.id, ar: `${n[0]} — ${d.ar}`, en: `${n[1]} ${d.en}`, b: d.b, sales: (v.sales || []).includes(d.id), stock: (v.stock || []).includes(d.id), housing: d.cat === 'housing' || (d.cat === 'other' && /(^|\s)(ال)?سكن(\s|$)|accommodation|housing/i.test(`${d.ar || ''} ${d.en || ''}`)) });
   }
   const hideD = v && v.hideD || ['qaf-a'], hideB = v && v.hideB || [];
   for (const d of DEPTS) d.off = hideD.includes(d.id) || hideB.includes(d.b);
@@ -57,10 +57,13 @@ const SRC = {
   packing: ['التغليف أو التوصيل', 'packing or delivery'], ck: ['المطبخ المركزي', 'the main kitchen'], cafe: ['المقهى', 'the café'],
   supplier: ['المورد', 'the supplier'], guest: ['الضيف', 'the guest'], unknown: ['غير معروف', 'unknown']
 };
+const GO = new Set(['complaint', 'comp', 'g_guest', 'wrong', 'serve', 'mod', 'missing', 'late', 'quality', 'foreign', 'g_orders']);
 const WASTED = ['wasted', 'void', 'damaged', 'broken', 'g_loss'];
 const ERR = new Set(['wrong', 'serve', 'mod', 'missing', 'quality', 'foreign', 'g_orders']);
 // a housing has a weekly check instead of the end-of-day report
 const isHousing = d => !!dept(d).housing || /-a$/.test(d);
+// every place added on the Branches page is expected to send its report; accommodation has its weekly check instead
+const wantsRep = d => !dept(d).sales && !isHousing(d);
 const dept = id => DEPTS.find(d => d.id === id) || { id, ar: id, en: id, b: '', sales: false };
 const num = v => { if (v === '' || v == null) return null; const n = parseFloat(v); return isFinite(n) ? n : null; };
 const sum = (a, f) => a.reduce((t, x) => t + (num(f(x)) || 0), 0);
@@ -125,9 +128,10 @@ export function stats(list) {
   const oKeys = new Set(sd.filter(r => r.orders).map(r => dept(r.dept).b + '|' + r.date)), hasO = x => oKeys.has(dept(x.dept).b + '|' + x.date);
   const errs = maxCount(inc.filter(hasO), rep.filter(hasO), i => ERR.has(i.kind), 'errors');
   const mistakes = maxCount(inc, rep, i => ERR.has(i.kind), 'errors');
-  const comp = sum(inc.filter(i => i.kind === 'comp'), i => i.value);
+  // what guest and order notes say was lost, anything given free included
+  const comp = sum(inc.filter(i => GO.has(i.kind)), i => i.value);
   const wasted = sum(inc.filter(i => WASTED.includes(i.kind)), i => i.value) + sum(list.filter(x => ['waste', 'exp'].includes(x.t) && !x.void), x => x.amount) + sum(rep0.flatMap(r => r.waste || []), w => w.value);
-  const otherLoss = sum(inc.filter(i => !['comp', ...WASTED].includes(i.kind)), i => i.value);
+  const otherLoss = sum(inc.filter(i => !GO.has(i.kind) && !WASTED.includes(i.kind)), i => i.value);
   const variance = sd.reduce((t, r) => t + r.diff, 0), short = sd.reduce((t, r) => t + r.short, 0), over = sd.reduce((t, r) => t + r.over, 0);
   const compl = maxCount(inc, rep, i => i.kind === 'complaint' || i.kind === 'g_guest' || !!i.gc, 'compl'), praise = sum(rep, r => r.ops && r.ops.praise);
   return {
@@ -144,7 +148,7 @@ export function buildSummary(all, users, D) {
   const st = stats(day), pv = stats(before);
   const avg = v => v / 6;
   // every department that has someone running it and no cashier report sends an end-of-day report
-  const heads = [...new Set(users.flatMap(deptsOf).filter(d => !dept(d).sales))];
+  const heads = [...new Set(users.flatMap(deptsOf).filter(d => wantsRep(d)))];
   const sent = new Set(st.rep.map(r => r.dept));
   const missing = heads.filter(d => !sent.has(d));
   const tone = (bad, good) => bad ? 'bad' : good ? 'good' : '';
@@ -154,7 +158,7 @@ export function buildSummary(all, users, D) {
     st.acc == null
       ? { ar: 'أخطاء الطلبات', en: 'Order mistakes', v: String(st.mistakes), tone: '' }
       : { ar: 'دقة الطلبات', en: 'Order accuracy', v: (Math.round(st.acc * 10) / 10) + '%', tone: st.acc < 98 ? 'bad' : 'good' },
-    { ar: 'طلبات مجانية', en: 'Free orders', v: `${sar(st.comp)} SAR${st.sales ? ' · ' + pct(st.comp, st.sales) + '%' : ''}`, tone: tone(st.comp > avg(pv.comp) * 1.2 && st.comp > 0, false) },
+    { ar: 'خسائر الشكاوى والطلبات', en: 'Lost on complaints and orders', v: `${sar(st.comp)} SAR${st.sales ? ' · ' + pct(st.comp, st.sales) + '%' : ''}`, tone: tone(st.comp > avg(pv.comp) * 1.2 && st.comp > 0, false) },
     { ar: 'هدر وإتلاف', en: 'Waste', v: `${sar(st.wasted)} SAR${st.sales ? ' · ' + pct(st.wasted, st.sales) + '%' : ''}`, tone: tone(st.wasted > avg(pv.wasted) * 1.2 && st.wasted > 0, false) },
     { ar: 'عجز الكاش / الزيادة', en: 'Cash short / extra', v: `${sar(st.short)} / ${st.over ? '+' : ''}${sar(st.over)} SAR`, tone: tone(st.short < 0, st.sd.length > 0 && st.short === 0) },
     { ar: 'المشتريات', en: 'Purchases', v: `${sar(st.purch)} SAR`, tone: '' },
@@ -168,8 +172,8 @@ export function buildSummary(all, users, D) {
   else {
     happened.push({ ar: `الملاحظات: ${st.inc.length}، وتقارير نهاية اليوم: ${st.rep.length}.`, en: `${pl(st.inc.length, 'note')} and ${pl(st.rep.length, 'end-of-day report')}.` });
     if (st.cash.length || st.buys.length) happened.push({
-      ar: `تقارير الكاشير: ${st.cash.length}، والمشتريات: ${sar(st.purch)} ريال (فواتير: ${st.buys.length}).`,
-      en: `${pl(st.cash.length, 'cash report')}; purchases ${sar(st.purch)} SAR (${pl(st.buys.length, 'bill')}).` });
+      ar: `التقفيلات: ${st.cash.length}، والمشتريات: ${sar(st.purch)} ريال (فواتير: ${st.buys.length}).`,
+      en: `${pl(st.cash.length, 'day closing')}; purchases ${sar(st.purch)} SAR (${pl(st.buys.length, 'bill')}).` });
     if (st.drinks.length) happened.push({ ar: `مشروبات ووجبات الموظفين: ${st.drinks.length} بقيمة ${sar(sum(st.drinks, x => x.price))} ريال.`, en: `Staff drinks and meals: ${st.drinks.length}, worth ${sar(sum(st.drinks, x => x.price))} SAR.` });
     const ret = day.filter(x => x.t === 'ret' && !x.void), dep = day.filter(x => x.t === 'dep' && !x.void);
     if (ret.length) happened.push({ ar: `إرجاع للموردين: ${ret.length} بقيمة ${sar(sum(ret, x => x.amount))} ريال.`, en: `${pl(ret.length, 'return')} to suppliers, worth ${sar(sum(ret, x => x.amount))} SAR.` });
@@ -188,12 +192,12 @@ export function buildSummary(all, users, D) {
   const quick = countBy(day.filter(x => x.t === 'quick'), x => x.dept);
   if (quick.length) follow.push({ ar: 'ملاحظات سريعة لم تُكتب تفاصيلها: ' + quick.map(([d, n]) => `${dept(d).ar} (${n})`).join('، '), en: 'Quick notes never written up: ' + quick.map(([d, n]) => `${dept(d).en} (${n})`).join(', ') });
   if (missing.length) follow.push({ ar: 'لم يرسل التقرير: ' + missing.map(d => dept(d).ar).join('، '), en: 'No report from: ' + missing.map(d => dept(d).en).join(', ') });
-  st.rep.filter(r => r.sales && num(r.sales.diff) && !String(r.sales.note || '').trim()).forEach(r => follow.push({ ar: `فرق ${sar(r.sales.diff)} ريال بدون سبب — ${dept(r.dept).ar}`, en: `Variance of ${sar(r.sales.diff)} SAR with no reason — ${dept(r.dept).en}` }));
+  st.rep.filter(r => r.sales && num(r.sales.diff) && !String(r.sales.note || '').trim()).forEach(r => follow.push({ ar: `فرق ${sar(r.sales.diff)} ريال بدون سبب — ${dept(r.dept).ar}`, en: `Difference of ${sar(r.sales.diff)} SAR with no reason — ${dept(r.dept).en}` }));
   st.cash.filter(c => num(c.diff) && !String(c.note || '').trim()).forEach(c => follow.push({ ar: `فرق ${sar(c.diff)} ريال بدون سبب — ${dept(c.dept).ar} (${c.cashier || c.byName || ''})`, en: `Difference of ${sar(c.diff)} SAR with no reason — ${dept(c.dept).en} (${c.cashier || c.byName || ''})` }));
   // departments with a cashier (or a head of service) are expected to send at least one cash report a day
   const cashDepts = [...new Set([...users.filter(u => u.role === 'cashier' && u.dept).flatMap(u => [u.dept, ...(u.depts || [])]), ...users.flatMap(deptsOf)].filter(d => dept(d).sales))];
   const noCash = cashDepts.filter(d => !st.cash.some(c => c.dept === d) && !st.rep.some(r => r.dept === d && r.sales));
-  if (noCash.length) follow.push({ ar: 'لا يوجد تقرير كاشير: ' + noCash.map(d => dept(d).ar).join('، '), en: 'No cash report from: ' + noCash.map(d => dept(d).en).join(', ') });
+  if (noCash.length) follow.push({ ar: 'لم يصل التقفيل: ' + noCash.map(d => dept(d).ar).join('، '), en: 'No day closing from: ' + noCash.map(d => dept(d).en).join(', ') });
   const extra = st.drinks.filter(x => x.extra);
   if (extra.length) follow.push({ ar: `مشروب ثانٍ لموظف في نفس اليوم: ${extra.map(x => x.emp).join('، ')}`, en: `A second drink on the same day: ${extra.map(x => x.emp).join(', ')}` });
   const unpaid = st.buys.filter(b => b.paid === 'own' && !b.pb && !b.void);
@@ -215,7 +219,7 @@ export function buildSummary(all, users, D) {
   if (has('out') >= 2) recs.push({ ar: 'أصناف تنفد بشكل متكرر: راجع كميات الطلب والتحضير قبل ساعة الذروة.', en: 'Items keep running out: review order and prep quantities before the peak.' });
   if (has('train') >= 2) recs.push({ ar: 'احتياجات تدريب متكررة: خصص جلسة تدريب قصيرة هذا الأسبوع.', en: 'Training needs keep coming up: plan a short training session this week.' });
   if (has('late') >= 3) recs.push({ ar: 'راجع أوقات التحضير وتوزيع الموظفين في ساعة الذروة.', en: 'Review prep times and staffing at the peak hour.' });
-  if (st.sales && st.comp / st.sales > 0.01) recs.push({ ar: 'الطلبات المجانية فوق 1% من المبيعات: راجع من يعتمدها ولماذا.', en: 'Free orders are above 1% of sales: review who approves them and why.' });
+  if (st.sales && st.comp / st.sales > 0.01) recs.push({ ar: 'خسائر الشكاوى والطلبات فوق 1% من المبيعات: راجع أسبابها.', en: 'Complaints and orders cost more than 1% of sales: review the reasons.' });
   if (missing.length) recs.push({ ar: 'تابع مع الأقسام التي لم ترسل التقرير اليوم.', en: 'Follow up with the departments that didn\'t send their report.' });
   if (!recs.length) recs.push({ ar: 'استمروا على نفس المستوى، ولا توجد مشكلة متكررة.', en: 'Keep it up; there is no repeated problem.' });
 
@@ -349,10 +353,11 @@ async function main() {
     };
     const snap = await db.collection('messages').where('pushed', '==', false).limit(50).get();
     let sent = 0;
+    const brOf = u => { const d = DEPTS.find(x => x.b === (u.branch || dept(u.dept).b)); return d ? ` (${String(d.ar).split(' — ')[0]})` : ''; };
     for (const m of snap.docs) {
       const v = m.data(), by = users.find(u => u.id === v.from), to = users.filter(u => (v.to || []).includes(u.id) && mayWrite(by, u));
       const text = String(v.text || '').split('\n')[0].slice(0, 120) || 'رسالة جديدة · New message';
-      sent += await notify(to, by && !['owner', 'ceo', 'opsmgr'].includes(by.role) ? `رسالة من ${by.name || ''} · Message from ${by.name || ''}` : 'رسالة جديدة من الإدارة · New message from management', text, '#messages');
+      sent += await notify(to, by && !['owner', 'ceo', 'opsmgr'].includes(by.role) ? `رسالة من ${by.name || ''}${brOf(by)} · Message from ${by.name || ''}` : 'رسالة جديدة من الإدارة · New message from management', text, '#messages');
       await m.ref.update({ pushed: true });
     }
     // questions about a report, answers and forwarded items of the last hours: tell each person once
@@ -367,13 +372,13 @@ async function main() {
       }
     }
     // new bank deposits: to the accountant, who checks them, once (the main user only when there is no accountant)
-    const working = users.filter(u => !['pending', 'off'].includes(u.role)), acc = working.filter(u => u.role === 'accountant'), checks = acc.length ? acc : working.filter(u => u.role === 'owner');
+    const working = users.filter(u => !['pending', 'off'].includes(u.role)), checksOf = b => { const acc = working.filter(u => u.role === 'accountant' && inBr(u, b)); return acc.length ? acc : working.filter(u => u.role === 'owner'); };
     for (const d of DEPTS.filter(v => v.sales)) {
       for (const m of (await db.collection(`depts/${d.id}/deps`).where('at', '>', Date.now() - 6 * 36e5).get()).docs) {
         const v = m.data();
         if (v.pushed || v.void) continue;
-        sent += await notify(checks.filter(u => u.id !== v.uid), 'إيداع في البنك · Bank deposit',
-          `${branchName(d)}: ${sar(v.amount)} ريال${num(v.diff) ? ` · فرق ${sar(v.diff)}` : ''}`, '#finance');
+        sent += await notify(checksOf(d.b).filter(u => u.id !== v.uid), 'إيداع في البنك · Bank deposit',
+          `${branchName(d)}: ${sar(v.amount)} ريال${num(v.diff) ? ` · فرق ${sar(v.diff)}` : ''}`, '#cb');
         await m.ref.update({ pushed: true });
       }
     }
@@ -390,9 +395,10 @@ async function main() {
           await m.ref.update({ pushed: true });
         }
         if (!v.pushedDiff && num(v.recv) != null && num(v.recv) !== num(v.gave)) {
-          sent += await notify(users.filter(u => ['accountant', 'ceo', 'owner'].includes(u.role)), 'فرق في تسليم الكاش · Cash handover differs',
-            `${branchName(d)}: سلّم ${v.byName || ''} ${sar(v.gave)}، وعدّ ${v.recvBy || ''} ${sar(v.recv)} ريال · Given ${sar(v.gave)}, counted ${sar(v.recv)} SAR`, '#finance');
-          sent += await notify(users.filter(u => u.id === v.uid && !['accountant', 'ceo', 'owner'].includes(u.role)), 'المستلم عدّ مبلغاً مختلفاً · The receiver counted a different amount',
+          const own = users.filter(u => ['accountant', 'ceo', 'owner'].includes(u.role) && inBr(u, d.b));
+          sent += await notify(own.length ? own : users.filter(u => u.role === 'owner'), 'فرق في تسليم الكاش · Cash handover differs',
+            `${branchName(d)}: سلّم ${v.byName || ''} ${sar(v.gave)}، وعدّ ${v.recvBy || ''} ${sar(v.recv)} ريال · Given ${sar(v.gave)}, counted ${sar(v.recv)} SAR`, '#cb');
+          sent += await notify(users.filter(u => u.id === v.uid && !(['accountant', 'ceo', 'owner'].includes(u.role) && inBr(u, d.b))), 'المستلم عدّ مبلغاً مختلفاً · The receiver counted a different amount',
             `${branchName(d)}: سلّمت ${sar(v.gave)}، وعدّ ${v.recvBy || ''} ${sar(v.recv)} ريال · You gave ${sar(v.gave)}, counted ${sar(v.recv)} SAR`, '#hand');
           await m.ref.update({ pushedDiff: true });
         }
@@ -404,8 +410,8 @@ async function main() {
       const CREW = ['waiter', 'runner', 'hbarista', 'barista', 'chef', 'worker'], OFFICE = ['procurement', 'maint', 'whead', 'execchef'], dir = Object.fromEntries(['office', 'mgmt', ...BRANCH_IDS].map(b => [b, []]));
       for (const u of users.slice().sort((a, b) => a.id < b.id ? -1 : 1)) {
         const p = { id: u.id, name: u.name || '', role: u.role };
-        // maintenance and the executive chef: the branches chosen for them (none = every branch); a warehouse officer: their warehouse
-        const bs = u.role === 'whead' ? (u.branches && u.branches.length ? u.branches : [u.branch || 'wh']) : ['maint', 'execchef'].includes(u.role) ? u.branches || [] : [];
+        // maintenance and the executive chef: the branches chosen for them (none = no branch); a warehouse officer: their warehouse
+        const bs = u.role === 'whead' ? (u.branches && u.branches.length ? u.branches : [u.branch || 'wh']) : OFFICE.includes(u.role) ? u.branches || [] : [];
         if (['owner', 'ceo', 'opsmgr'].includes(u.role)) dir.mgmt.push(p); // read by HR alone, who may write to them
         else if (OFFICE.includes(u.role)) dir.office.push(bs.length ? { ...p, bs } : p);
         else if (['brmgr', 'brhead', 'brsup', 'cashier', 'captain', ...CREW, 'headchef', 'supervisor', 'head'].includes(u.role)) { for (const b of new Set([u.branch || dept(u.dept).b, ...(u.branches || [])])) if (dir[b]) dir[b].push(p); }
@@ -413,9 +419,9 @@ async function main() {
       const dd = (await db.collection('dir').get()).docs, cur = Object.fromEntries(dd.map(d => [d.id, d.data().list])), curDep = Object.fromEntries(dd.map(d => [d.id, d.data().dep]));
       // who may receive cash and deposit it: name, job and branch
       const dep = users.filter(u => u.dep === true && !['pending', 'off'].includes(u.role)).sort((a, b) => a.id < b.id ? -1 : 1).map(u => ({ id: u.id, name: u.name || '', role: u.role, b: u.branch || dept(u.dept).b || '', ...((u.branches || []).length ? { bs: u.branches } : {}) }));
-      // each branch's record holds its own people only, so no branch reads another's; management and the office are apart
-      const officeCash = p => ['owner', 'ceo', 'opsmgr', 'accountant', 'hr', 'procurement'].includes(p.role) || (p.role === 'whead' && ['', 'wh'].includes(p.b || '')), inPlace = (p, b) => (!!p.b && p.b === b) || (p.bs || []).includes(b);
-      const depFor = b => dep.filter(p => b === 'office' ? officeCash(p) : !officeCash(p) && inPlace(p, b));
+      // each branch's record holds its own people only, management and the office too: only the branches chosen for them
+      const inPlace = (p, b) => (!!p.b && p.b === b) || (p.bs || []).includes(b);
+      const depFor = b => dep.filter(p => inPlace(p, b));
       for (const b in dir) if (JSON.stringify(cur[b]) !== JSON.stringify(dir[b]) || JSON.stringify(curDep[b]) !== JSON.stringify(depFor(b))) await db.doc('dir/' + b).set({ list: dir[b], dep: depFor(b) });
     }
     // Closings and bills are hidden, never deleted: "h3" hides a closing from whoever sent it after 3 days (they keep the day and
@@ -510,7 +516,7 @@ async function main() {
       if (change) { await latin.set({ at: Date.now() }); console.log('note letters are English now'); }
       if (todo.length) console.log(`numbered ${todo.length} notes`);
     }
-    const team = d => { for (const f of [u => (u.role === 'maint' && (!(u.branches || []).length || inBr(u, d.b))) || (u.role !== 'maint' && u.mnt === true), u => ['opsmgr', 'ceo'].includes(u.role), u => u.role === 'owner']) { const l = users.filter(u => live(u) && f(u)); if (l.length) return l; } return []; };
+    const team = d => { for (const f of [u => (u.role === 'maint' || u.mnt === true) && inBr(u, d.b), u => ['opsmgr', 'ceo'].includes(u.role) && inBr(u, d.b), u => u.role === 'owner']) { const l = users.filter(u => live(u) && f(u)); if (l.length) return l; } return []; };
     // the branch manager and officer of a department's branch
     const leadsOf = d => users.filter(u => live(u) && ['brmgr', 'brhead'].includes(u.role) && inBr(u, d.b));
     // a chef whose kitchen this is
@@ -527,20 +533,22 @@ async function main() {
       }
       // a note from the branch: to its manager and officer. Management sees it in the app and is told only of urgent ones (below); of all, when the branch has neither
       for (const m of (await col.where('bp', '==', true).get()).docs) {
-        const v = m.data(), mg = users.filter(u => live(u) && ['opsmgr', 'ceo'].includes(u.role)), l = leadsOf(d);
-        if (v.kind !== 'equipment') sent += await notify((l.length ? l : v.uPush ? [] : mg).filter(u => u.id !== v.uid), v.urg === 'high' || v.allergy ? '🚨 ملاحظة عاجلة في فرعك · Urgent note in your branch' : 'ملاحظة جديدة في فرعك · A new note in your branch', `${v.no ? v.no + ' · ' : ''}${v.byName || ''} · ${d.ar}: ${String(v.detail || v.memo || v.item || '').slice(0, 100)}`, l.length ? '#crew' : '#notes');
+        const v = m.data(), mg = users.filter(u => live(u) && ['opsmgr', 'ceo'].includes(u.role) && inBr(u, d.b)), l = leadsOf(d);
+        if (v.kind !== 'equipment') sent += await notify((l.length ? l : v.uPush ? [] : mg).filter(u => u.id !== v.uid), v.urg === 'high' || v.allergy ? '🚨 ملاحظة عاجلة في فرعك · Urgent note in your branch' : 'ملاحظة جديدة في فرعك · A new note in your branch', `${v.no ? v.no + ' · ' : ''}${v.byName || ''} · ${d.ar} · ${v.date || ''}: ${String(v.detail || v.memo || v.item || '').slice(0, 100)}`, l.length ? '#crew' : '#notes');
         await m.ref.update({ bp: false });
       }
       // an urgent note: to management, and to the chefs who read it (their own kitchen, or a food note from the hall)
       for (const m of (await col.where('uPush', '==', true).get()).docs) {
         const v = m.data();
-        if (v.status !== 'done') sent += await notify(users.filter(u => live(u) && (['owner', 'opsmgr', 'ceo'].includes(u.role) || cook(u, d) || (v.toC || []).includes(u.id)) && u.id !== v.uid), '🚨 ملاحظة عاجلة · Urgent note', `${v.no ? v.no + ' · ' : ''}${v.byName || ''} · ${d.ar}: ${String(v.detail || v.item || '').slice(0, 100)}`, '#notes');
+        // the main user is told of an urgent note only when nobody in management has its branch
+        const top = users.filter(u => live(u) && ['owner', 'opsmgr', 'ceo'].includes(u.role) && inBr(u, d.b) && u.id !== v.uid);
+        if (v.status !== 'done') sent += await notify(users.filter(u => live(u) && (top.includes(u) || (!top.length && u.role === 'owner') || cook(u, d) || (v.toC || []).includes(u.id)) && u.id !== v.uid), '🚨 ملاحظة عاجلة · Urgent note', `${v.no ? v.no + ' · ' : ''}${v.byName || ''} · ${d.ar} · ${v.date || ''}: ${String(v.detail || v.item || '').slice(0, 100)}`, '#notes');
         await m.ref.update({ uPush: false });
       }
       // shown to someone by its sender
       for (const m of (await col.where('toPush', '==', true).get()).docs) {
         const v = m.data();
-        sent += await notify(users.filter(u => (v.to || []).includes(u.id) && !(v.toC || []).includes(u.id) && live(u)), 'ملاحظة وصلتك · A note was shown to you', `${v.byName || ''} · ${d.ar}: ${String(v.detail || v.notes || '').slice(0, 100)}`, '#messages');
+        sent += await notify(users.filter(u => (v.to || []).includes(u.id) && !(v.toC || []).includes(u.id) && live(u)), 'ملاحظة وصلتك · A note was shown to you', `${v.byName || ''} · ${d.ar} · ${v.date || ''}: ${String(v.detail || v.notes || '').slice(0, 100)}`, '#messages');
         await m.ref.update({ toPush: false });
       }
       // maintenance requests: new ones, every step, and a reminder each 24 hours until the sender confirms
@@ -549,7 +557,7 @@ async function main() {
         if (!v.mPushed) {
           up.mPushed = true;
           if (now - (v.writtenAt || v.at) < 48 * H) {
-            const l = [...new Map([...team(d), ...leadsOf(d), ...(v.urg === 'high' ? users.filter(u => ['opsmgr', 'ceo'].includes(u.role)) : [])].map(u => [u.id, u])).values()].filter(u => u.id !== v.uid);
+            const l = [...new Map([...team(d), ...leadsOf(d), ...(v.urg === 'high' ? users.filter(u => ['opsmgr', 'ceo'].includes(u.role) && inBr(u, d.b)) : [])].map(u => [u.id, u])).values()].filter(u => u.id !== v.uid);
             sent += await notify(l, v.urg === 'high' ? '🚨 صيانة عاجلة · Urgent repair' : 'طلب صيانة جديد · New maintenance request', what, '#maint');
             if (v.urg === 'high') sent += await notify(users.filter(u => live(u) && cook(u, d) && u.id !== v.uid && !l.includes(u)), '🚨 صيانة عاجلة · Urgent repair', what, '#notes');
           }
@@ -603,7 +611,7 @@ async function main() {
     }
     // end-of-day reports, to the people who send them for that department
     const late = [];
-    for (const d of [...new Set(users.flatMap(deptsOf))].filter(d => !dept(d).sales && !isHousing(d))) {
+    for (const d of [...new Set(users.flatMap(deptsOf))].filter(d => wantsRep(d))) {
       if ((await db.collection(`depts/${d}/notes`).where('date', '==', D).get()).docs.some(x => x.data().t === 'rep')) continue;
       late.push(d);
     }
@@ -665,7 +673,8 @@ async function main() {
   let summary = buildSummary(all, users, D);
   summary = await claudeText(summary, all.filter(x => x.date === D));
   await db.doc('summaries/' + D).set(summary);
-  const mgmt = users.filter(u => ['owner', 'ceo', 'opsmgr'].includes(u.role));
+  // one summary covers every branch, so it goes to those who have them all
+  const openB = [...new Set(DEPTS.filter(d => !d.off).map(d => d.b))], mgmt = users.filter(u => ['owner', 'ceo', 'opsmgr'].includes(u.role) && openB.every(b => inBr(u, b)));
   const n = await notify(mgmt, `ملخص ${D} · Summary for ${D}`, `${summary.headline_ar}\n${summary.headline_en}`, '#summary');
   console.log('Summary written for', D, '— notifications sent:', n);
 }

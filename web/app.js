@@ -5,7 +5,7 @@
 /* The page and this code must be the same version. A phone can still hold the page of an older version:
    then get the new page and open again (at most twice), instead of stopping half-way. */
 {
-  const V='41',box=document.getElementById('v-loading');
+  const V='42',box=document.getElementById('v-loading');
   let n=0;try{n=+(sessionStorage.getItem('kq-fresh')||0)}catch(err){n=2}
   if(!box||box.dataset.v!==V){
     const again=()=>Promise.all(['./','index.html','app.js','app.js?v='+V].map(u=>fetch(u,{cache:'reload'}))).then(()=>location.reload());
@@ -62,11 +62,17 @@ const BRANCHES=[
 /* branches and places the main user added or closed (config/places). Kept on the device so the app starts with the right list;
    when the list changes the app loads again (see subPlaces). The ones written here never change, and nothing is ever deleted. */
 const PL_CAT={kitchen:['مطبخ','Kitchen'],housing:['سكن','Accommodation'],warehouse:['مستودع','Warehouse'],other:['مكان آخر','Other place']};
+/* the colours a branch can have. No bright red or green: those mean urgent, short or done */
+const BCOL=[['teal','#0b7a75','تركوازي','Teal'],['blue','#1d5fbf','أزرق','Blue'],['purple','#6b3fb0','بنفسجي','Purple'],['pink','#b8337a','وردي','Pink'],['orange','#b04f00','برتقالي','Orange'],['brown','#7a4a22','بني','Brown'],['navy','#2b3f8c','كحلي','Navy'],['gold','#806000','ذهبي','Gold'],['olive','#5d6410','زيتي','Olive'],['sky','#0a7299','سماوي','Sky'],['plum','#7d2a5e','عنابي','Plum'],['grey','#55606b','رمادي','Grey'],['indigo','#4b3fe0','نيلي','Indigo'],['royal','#1666f0','أزرق فاتح','Light blue'],['violet','#9a1fb5','أرجواني','Violet'],['lavender','#7c62bd','لافندر','Lavender'],['dusty','#a8556a','وردي غامق','Dusty pink'],['maroon','#6d1518','خمري','Maroon'],['coffee','#46301f','بني غامق','Dark brown'],['forest','#14532d','أخضر غامق','Dark green'],['petrol','#0b4557','بترولي','Petrol'],['black','#1a1f1e','أسود','Black']];
+const BCOL0={taif:'teal',makkah:'purple',jeddah:'blue',qaf:'orange',ck:'brown',wh:'grey'};
+/* accommodation added as "other place" is still accommodation */
+const isHouseName=d=>/(^|\s)(ال)?سكن(\s|$)|accommodation|housing/i.test(String(d.ar||'')+' '+String(d.en||''));
 function cleanPlaces(v){
   v=v||{};const S=(x,n)=>String(x||'').trim().slice(0,n||40),A=x=>Array.isArray(x)?x:[];
   return {branches:A(v.branches).filter(b=>b&&/^x[a-z0-9]{3,12}$/.test(b.id)&&b.ar).map(b=>({id:b.id,ar:S(b.ar),en:S(b.en)||S(b.ar),brand:b.brand==='QAF'?'QAF':'KENZO',type:['rest','cafe','store'].includes(b.type)?b.type:'rest'})),
-    depts:A(v.depts).filter(d=>d&&/^x[a-z0-9]{3,12}-\d{1,3}$/.test(d.id)&&d.b&&d.ar).map(d=>({id:d.id,b:S(d.b),cat:['service','cafe'].includes(d.cat)||PL_CAT[d.cat]?d.cat:'other',ar:S(d.ar),en:S(d.en)||S(d.ar)})),
-    hideB:A(v.hideB).map(x=>S(x)).sort(),hideD:v.hideD?A(v.hideD).map(x=>S(x)).sort():['qaf-a']};
+    depts:A(v.depts).filter(d=>d&&/^x[a-z0-9]{3,12}-\d{1,3}$/.test(d.id)&&d.b&&d.ar).map(d=>({id:d.id,b:S(d.b),cat:['service','cafe'].includes(d.cat)||PL_CAT[d.cat]?(d.cat==='other'&&isHouseName(d)?'housing':d.cat):'other',ar:S(d.ar),en:S(d.en)||S(d.ar)})),
+    hideB:A(v.hideB).map(x=>S(x)).sort(),hideD:v.hideD?A(v.hideD).map(x=>S(x)).sort():['qaf-a'],
+    col:Object.fromEntries(Object.entries(v.col&&typeof v.col==='object'?v.col:{}).filter(([b,c])=>/^[a-z0-9]{2,13}$/.test(b)&&BCOL.some(k=>k[0]===c)).sort())};
 }
 const plKey=v=>JSON.stringify(cleanPlaces(v));
 let PLACES;try{PLACES=cleanPlaces(JSON.parse(localStorage.getItem('kq-places')||'null'))}catch(err){PLACES=cleanPlaces(null)}
@@ -178,8 +184,9 @@ const BR_ROLES=['brmgr','brhead','brsup'],CREW_ROLES=['waiter','runner','hbarist
 /* jobs that belong to one branch */
 const CHEFS=['headchef','execchef'];
 const needBr=r=>BR_ROLES.includes(r)||STAFF_ROLES.includes(r)||['whead','headchef'].includes(r);
-/* jobs that can be limited to some branches; without any, all of them */
-const optBr=r=>['maint','execchef'].includes(r);
+/* jobs that are not tied to one branch: the main user adds their branches one by one in Team, his own too.
+   Without any they see nothing: nobody has every branch by himself */
+const WIDE=['owner','ceo','opsmgr','accountant','hr','procurement','maint','execchef'],optBr=r=>WIDE.includes(r);
 /* roles of the earlier version, tied to one department: they keep working until the main user picks a new role */
 const LEGACY_ROLES=['supervisor','head'];
 const ACTIVE_ROLES=['owner','ceo','opsmgr',...BR_ROLES,...CHEFS,...STAFF_ROLES,'accountant','whead','procurement','maint','hr',...LEGACY_ROLES];
@@ -203,6 +210,18 @@ const opts=(arr,sel,blank)=>(blank?`<option value="">${esc(blank)}</option>`:'')
 const deptOf=id=>DEPTS.find(d=>d.id===id)||{id,ar:id||'—',en:'',b:'',sales:false};
 const dname=id=>{const d=deptOf(id);return d.ar+(d.en?' · '+d.en:'')};
 const deptL=id=>{const d=deptOf(id);return d.en?L(d.ar,d.en):d.ar};
+/* the colour of a branch, and its name as a coloured label: the same everywhere a report or a note shows */
+/* no two branches share a colour: those chosen first, then the usual ones, then the first free one */
+let colM=null,colP=null;
+const bColK=b=>{
+  if(colP!==PLACES){colP=PLACES;colM={};const used=()=>Object.values(colM);
+    BRANCHES.forEach(x=>{if(PLACES.col[x.id])colM[x.id]=PLACES.col[x.id]});
+    [1,2].forEach(n=>BRANCHES.forEach(x=>{if(colM[x.id])return;const d=BCOL0[x.id];if(n===1){if(d&&!used().includes(d))colM[x.id]=d}else colM[x.id]=(BCOL.find(k=>!used().includes(k[0]))||BCOL[0])[0]}))}
+  return colM[b]||'grey'};
+const bCol=b=>b==='office'?'#37474f':b?BCOL.find(k=>k[0]===bColK(b))[1]:'#55606b';
+const brT=b=>b&&BRANCHES.some(x=>x.id===b)?`<b class="brt" data-raw style="--bc:${bCol(b)}">${esc(brL(b))}</b>`:'';
+/* the place inside its branch: the branch itself is said by the label before it */
+const placeL=id=>{const d=deptOf(id);return !d.b?'':BRANCHES.some(b=>b.id===d.b&&isStock(b.id))?'':String(deptL(id)).split(/ — | · /).pop()};
 const deptS=id=>{const d=deptOf(id);return d.sh?L(d.sh[0],d.sh[1]):deptL(id)};
 const isUrgent=i=>!!i.allergy||i.urg==='high';
 const menuName=m=>m[0]+' · '+m[1];
@@ -223,7 +242,7 @@ if(CONFIGURED){
 /* ---------- state ---------- */
 let fbUser=null,me=null,role=null,current='',dataKey='',userUnsub=null,triedOwner=false,pendingName='';
 let users={},sums=[],sumReady=false,dataSubs=[];
-let aFinal=false,nFilter='open',authMode='in';
+let aFinal=false,nFilter='open',nAuto=true,nKeep=false,authMode='in';
 let rDraft={waste:[]};
 const photoCache={},voiceCache={};
 let editing=null;
@@ -248,15 +267,15 @@ const crewDept=(r,b)=>{const l=DEPTS.filter(d=>d.b===b&&d.cat!=='housing'&&!d.of
 const isCrew=()=>CREW_ROLES.includes(role);
 const kitchensOf=b=>DEPTS.filter(d=>d.b===b&&d.cat==='kitchen'&&!d.off).map(d=>d.id);
 const brandIs=b=>(BRANCHES.find(x=>x.id===b)||{}).brand||'';
-/* every branch of a person. For maintenance and the executive chef an empty list means all */
+/* every branch of a person: only those chosen for them. An empty list means none */
 function userBranches(u){const l=(u.branches||[]).filter(b=>BRANCHES.some(x=>x.id===b));
   return optBr(u.role)?l:uniq([u.branch||(u.dept?deptOf(u.dept).b:'')||(u.role==='whead'?'wh':''),...l]).filter(Boolean)}
 /* what follows from the job and the branches: the departments someone works in, and what a chef reads.
    Written in the person's record by the main user's app, because the database rules read it there */
 function derive(u){
-  const bs=userBranches(u),r=u.role,open=b=>!(BRANCHES.find(x=>x.id===b)||{}).off;
+  const bs=userBranches(u),r=u.role;
   let depts=CREW_ROLES.includes(r)?bs.map(b=>crewDept(r,b)):STAFF_ROLES.includes(r)?bs.map(b=>salesDeptsOf(b)[0]):r==='whead'?bs.map(whOf):[];
-  const area=r==='execchef'?(bs.length?bs:BRANCHES.filter(b=>b.brand!=='QAF'&&open(b.id)).map(b=>b.id)):bs;
+  const area=bs;
   if(CHEFS.includes(r))depts=area.flatMap(kitchensOf);
   depts=uniq(depts.filter(Boolean));
   const all=area.flatMap(brDepts),brands=uniq(bs.map(brandIs).filter(Boolean));
@@ -271,12 +290,15 @@ const can=k=>!!me&&me[k]===true&&ACTIVE_ROLES.includes(role);
 const canDown=c=>isMgmt()||(c==='staff'?role==='hr':can('dl')||(role==='accountant'&&['money','buys','stock','deps','hand','fin','drinks'].includes(c))||(role==='hr'&&c==='drinks'));
 const anyDown=()=>isMgmt()||can('dl')||['accountant','hr'].includes(role);
 const isMaintP=()=>role==='maint'||can('mnt');
-const maintDepts=()=>role==='maint'&&myBranches().length?myBranches().flatMap(brDepts):ALL_DEPTS;
+/* the places of my branches, and the branches among the ones that are open */
+const myAll=()=>myBranches().flatMap(brDepts),inMine=l=>{const s=new Set(myBranches());return l.filter(d=>s.has(deptOf(d).b))};
+const hasAll=u=>BRANCHES.filter(b=>!b.off).every(b=>userBranches(u).includes(b.id)),allMine=()=>!!me&&hasAll(Object.assign({},me,{role}));
+const maintDepts=()=>myAll();
 /* the branch manager and officer: notes of the branch's staff, and its maintenance requests */
 const leadBranch=()=>['brmgr','brhead'].includes(role)?myBranches().flatMap(brDepts):[];
 /* where this person writes notes */
 function sendDepts(){
-  if(isMgmt())return ALL_DEPTS;
+  if(isMgmt())return myAll();
   if(BR_ROLES.includes(role))return myBranches().flatMap(brDepts);
   if(CREW_ROLES.includes(role)||CHEFS.includes(role))return myDepts();
   if(STAFF_ROLES.includes(role)){const l=myDepts().filter(d=>deptOf(d).sales);return l.length?l:salesDeptsOf(myBranch()).slice(0,1)}
@@ -286,18 +308,18 @@ function sendDepts(){
 }
 /* the accountant, HR, procurement and maintenance write notes about any department, and read only their own (maintenance also the maintenance requests) */
 const OFFICE_ROLES=['accountant','hr','procurement','maint'];
-const leadDepts=sendDepts,noteDepts=()=>role==='maint'?maintDepts():OFFICE_ROLES.includes(role)?ALL_DEPTS:sendDepts();
+const leadDepts=sendDepts,noteDepts=()=>role==='maint'?maintDepts():OFFICE_ROLES.includes(role)?myAll():sendDepts();
 const extraSee=()=>isMgmt()||!me||!Array.isArray(me.see)?[]:me.see.filter(d=>ALL_DEPTS.includes(d));
 /* a chef reads notes apart from closings and bills */
 const listSee=k=>isMgmt()||!me||!Array.isArray(me[k])?[]:me[k].filter(d=>ALL_DEPTS.includes(d));
 const noteSee=()=>uniq([...extraSee(),...listSee('seeN')]),moneySee=()=>uniq([...extraSee(),...listSee('seeF')]);
 const readsNotes=()=>isMgmt()||noteSee().length>0,readsMoney=()=>isMgmt()||moneySee().some(d=>deptOf(d).sales);
 const DRINK_DEPTS=DEPTS.filter(d=>d.cat!=='housing').map(d=>d.id);
-const cashSendDepts=()=>role==='owner'?SALES_DEPTS:BR_ROLES.includes(role)?myBranches().flatMap(salesDeptsOf):role==='cashier'||((role==='captain'||isCrew())&&can('cls'))?sendDepts().filter(d=>deptOf(d).sales):['head','supervisor'].includes(role)&&deptOf(myDept()).sales?[myDept()]:[];
-const buySendDepts=()=>role==='procurement'||role==='owner'?ALL_DEPTS:isCrew()||['ceo','opsmgr','accountant','hr','captain'].includes(role)?[]:sendDepts();
+const cashSendDepts=()=>role==='owner'?inMine(SALES_DEPTS):BR_ROLES.includes(role)?myBranches().flatMap(salesDeptsOf):role==='cashier'||((role==='captain'||isCrew())&&can('cls'))?sendDepts().filter(d=>deptOf(d).sales):['head','supervisor'].includes(role)&&deptOf(myDept()).sales?[myDept()]:[];
+const buySendDepts=()=>role==='procurement'||role==='owner'?myAll():isCrew()||['ceo','opsmgr','accountant','hr','captain'].includes(role)?[]:sendDepts();
 /* penalties: HR, the main user, the CEO, the operations manager and branch managers; the others when allowed in Team */
 const PEN_AUTO=['ceo','opsmgr','brmgr'],PEN_ROLES=['brhead','brsup','whead',...CHEFS,...LEGACY_ROLES];
-const penSendDepts=()=>role==='hr'||role==='owner'?ALL_DEPTS:PEN_AUTO.includes(role)?sendDepts():can('pen')&&PEN_ROLES.includes(role)?sendDepts():[];
+const penSendDepts=()=>role==='hr'||role==='owner'?myAll():PEN_AUTO.includes(role)?sendDepts():can('pen')&&PEN_ROLES.includes(role)?sendDepts():[];
 /* staff log their own; the branch manager, officer and supervisor log anyone's */
 const drinkTeam=()=>role==='owner'||BR_ROLES.includes(role)||['head','supervisor'].includes(role);
 const drinkSendDepts=()=>drinkTeam()||STAFF_ROLES.includes(role)||CHEFS.includes(role)?DRINK_DEPTS.filter(d=>sendDepts().includes(d)):[];
@@ -308,24 +330,26 @@ const STOCK_DEPTS=DEPTS.filter(d=>d.cat==='warehouse'||(isStock(d.b)&&d.cat!=='h
 const whOf=b=>(DEPTS.find(d=>d.b===b&&d.cat==='warehouse'&&!d.off)||{}).id||'';
 const stockSendDepts=()=>buySendDepts().filter(d=>STOCK_DEPTS.includes(d));
 /* bank deposits: whoever the main user allowed in Team */
-const depSendDepts=()=>role==='owner'?SALES_DEPTS:me&&me.dep===true&&ACTIVE_ROLES.includes(role)?depMine():[];
+const depSendDepts=()=>role==='owner'?inMine(SALES_DEPTS):me&&me.dep===true&&ACTIVE_ROLES.includes(role)?depMine():[];
 /* cash handed over: whoever sends closings gives it, whoever may deposit receives it */
 const handSendDepts=()=>cashSendDepts();
 /* end-of-day reports: departments without a cashier (sales departments send the closing) */
 const repAll=()=>openDepts(isCrew()||['ceo','opsmgr','cashier','captain','execchef'].includes(role)?[]:sendDepts().filter(d=>!deptOf(d).sales));
 /* a housing has its own weekly check instead of the end-of-day report */
 const repDepts=()=>repAll().filter(d=>deptOf(d).cat!=='housing'),houseDepts=()=>repAll().filter(d=>deptOf(d).cat==='housing');
+/* the form lists every place of the branch: the hall and the café too (their closing is enough, a report is extra), and the accommodation, which opens its weekly check */
+const repForm=()=>{const n=repDepts();return n.length?[...n,...openDepts(sendDepts()).filter(d=>!n.includes(d))]:[]};
 /* departments where this person reads everything of a kind */
 function fullDepts(c){
   const see=moneySee();
-  if(c==='notes')return isMgmt()?ALL_DEPTS:noteSee();
-  if(c==='money')return isMgmt()||role==='accountant'?SALES_DEPTS:see.filter(d=>deptOf(d).sales);
-  if(c==='buys')return isMgmt()||['accountant','procurement'].includes(role)?ALL_DEPTS:see;
-  if(c==='staff')return isMgmt()||role==='hr'?ALL_DEPTS:[];
-  if(c==='stock')return isMgmt()||['accountant','procurement'].includes(role)?STOCK_DEPTS:STOCK_DEPTS.filter(d=>see.includes(d)||(CHEFS.includes(role)&&myDepts().includes(d)));
-  if(c==='deps')return isMgmt()||role==='accountant'?SALES_DEPTS:[];
-  if(c==='hand')return isMgmt()||role==='accountant'?SALES_DEPTS:[];
-  if(c==='drinks')return isMgmt()||['accountant','hr'].includes(role)?DRINK_DEPTS:drinkTeam()?DRINK_DEPTS.filter(d=>sendDepts().includes(d)):[];
+  if(c==='notes')return isMgmt()?myAll():noteSee();
+  if(c==='money')return isMgmt()||role==='accountant'?inMine(SALES_DEPTS):see.filter(d=>deptOf(d).sales);
+  if(c==='buys')return isMgmt()||['accountant','procurement'].includes(role)?myAll():see;
+  if(c==='staff')return isMgmt()||role==='hr'?myAll():[];
+  if(c==='stock')return isMgmt()||['accountant','procurement'].includes(role)?inMine(STOCK_DEPTS):STOCK_DEPTS.filter(d=>see.includes(d)||(CHEFS.includes(role)&&myDepts().includes(d)));
+  if(c==='deps')return isMgmt()||role==='accountant'?inMine(SALES_DEPTS):[];
+  if(c==='hand')return isMgmt()||role==='accountant'?inMine(SALES_DEPTS):[];
+  if(c==='drinks')return isMgmt()||['accountant','hr'].includes(role)?inMine(DRINK_DEPTS):drinkTeam()?DRINK_DEPTS.filter(d=>sendDepts().includes(d)):[];
   if(c==='fin')return isMgmt()||role==='accountant'?['_']:[];
   return [];
 }
@@ -390,7 +414,7 @@ async function startViewAs(){
   const w=viewWant();if(!w)return false;
   let u=null;
   if(w.uid){try{const s=await DB.doc('users/'+w.uid).get();if(s.exists)u=s.data()}catch(err){}}
-  else if(w.role&&ACTIVE_ROLES.includes(w.role)&&w.role!=='owner')u={name:ROLE_L[w.role]?L(...ROLE_L[w.role]):w.role,role:w.role,branch:w.branch||'',dept:'',see:[],dep:false};
+  else if(w.role&&ACTIVE_ROLES.includes(w.role)&&w.role!=='owner')u={name:ROLE_L[w.role]?L(...ROLE_L[w.role]):w.role,role:w.role,branch:w.branch||'',branches:optBr(w.role)?BRANCHES.filter(b=>!b.off&&(w.role!=='execchef'||kitchensOf(b.id).length)).map(b=>b.id):[],dept:'',see:[],dep:false};
   if(u&&!w.uid)Object.assign(u,derive(u));
   if(!u||u.role==='owner'||!ACTIVE_ROLES.includes(u.role)){try{sessionStorage.removeItem(VIEW_KEY)}catch(err){}note('لا يمكن مشاهدة هذا الحساب · This account cannot be viewed');return false}
   if(userUnsub){userUnsub();userUnsub=null}
@@ -476,9 +500,32 @@ $('fr').addEventListener('input',e=>{
   const t=e.target,row=t.closest('.row');
   if(row&&t.dataset.k)rDraft[row.dataset.l][+row.dataset.i][t.dataset.k]=t.value;
 });
-$('fr').addEventListener('change',e=>{const t=e.target,row=t.closest('.row');if(row&&t.dataset.k)rDraft[row.dataset.l][+row.dataset.i][t.dataset.k]=t.value;if(t.id==='r_dept')toggleSales();saveDraft()});
+$('fr').addEventListener('change',e=>{const t=e.target,row=t.closest('.row');if(row&&t.dataset.k)rDraft[row.dataset.l][+row.dataset.i][t.dataset.k]=t.value;if(t.id==='r_dept'){repPicked=true;toggleSales()}if(t.id==='r_date')drawRepPick();saveDraft()});
+/* the places of a branch as buttons: which one the report is for, and what each has sent that day */
+let repPicked=false;
+function repState(d){
+  const day=$('r_date').value||bizDate(deptOf(d).b),dp=deptOf(d);
+  if(dp.cat==='housing'){const l=allItems().filter(x=>x.hc&&x.dept===d).sort((a,b)=>a.date<b.date?1:-1)[0];return [l?'ok':'',l?L('آخر تفقد '+l.date.slice(5),'Checked '+l.date.slice(5)):L('تفقد أسبوعي','Weekly check')]}
+  if(allItems().some(x=>x.t==='rep'&&!x.hc&&x.dept===d&&x.date===day))return ['ok',L('✓ أُرسل','✓ Sent')];
+  if(dp.sales)return allCash().some(c=>!c.void&&c.dept===d&&c.date===day)?['ok',L('✓ يكفي التقفيل','✓ Closing sent')]:['',L('يكفي التقفيل','Closing is enough')];
+  return ['wait1',L('لم يُرسل','Not sent')];
+}
+function drawRepPick(){
+  const l=repForm(),v=$('r_dept').value,b0=deptOf(v).b,bs=BRANCHES.map(b=>b.id).filter(b=>l.some(d=>deptOf(d).b===b));
+  const h=(bs.length>1?`<span class="lbl">${esc(L('الفرع','Branch'))}</span><div class="rpk">${bs.map(b=>`<button type="button" class="rpb dotb" data-rpb="${b}" aria-pressed="${b===b0}" style="--bc:${bCol(b)}"><b>${esc(brL(b))}</b></button>`).join('')}</div>`:'')
+    +`<span class="lbl">${esc(L('القسم','Section'))}</span><div class="rpk">${l.filter(d=>deptOf(d).b===b0).sort((a,b)=>ALL_DEPTS.indexOf(a)-ALL_DEPTS.indexOf(b)).map(d=>{const s=repState(d);return `<button type="button" class="rpb" data-rpd="${esc(d)}" aria-pressed="${d===v}" style="--bc:${bCol(b0)}"><b>${esc(placeL(d)||deptS(d))}</b><small class="${s[0]}">${esc(s[1])}</small></button>`}).join('')}</div>`;
+  if($('r_pick').dataset.h!==h){$('r_pick').dataset.h=h;$('r_pick').innerHTML=h}
+}
+$('r_pick').addEventListener('click',e=>{const b=e.target.closest('[data-rpb],[data-rpd]');if(!b)return;const s=$('r_dept');
+  s.value=b.dataset.rpd||repDepts().find(d=>deptOf(d).b===b.dataset.rpb)||repForm().find(d=>deptOf(d).b===b.dataset.rpb);s.dispatchEvent(new Event('change',{bubbles:true}));
+  const n=$('r_pick').querySelector(`[data-rpd="${CSS.escape(s.value)}"]`);if(n)n.focus({preventScroll:true})});
 function toggleSales(){
-  const dp=deptOf($('r_dept').value),s=dp.sales;
+  const dp=deptOf($('r_dept').value),s=dp.sales,food=s||dp.cat==='kitchen';
+  drawRepPick();
+  /* accommodation has no operations and no waste: only the way to its weekly check */
+  $('fr').classList.toggle('hous',dp.cat==='housing');$('r_house').hidden=dp.cat!=='housing';
+  {const a=food?L('العمليات والخدمة','Operations and service'):L('الصيانة والسلامة','Maintenance and safety');if($('r_opsH').textContent!==a)$('r_opsH').textContent=a}
+  document.querySelectorAll('#fr [data-food]').forEach(el=>el.hidden=!food);
   document.querySelectorAll('#fr [data-svc]').forEach(el=>el.hidden=!s);
   drawRepX();
   document.querySelectorAll('#fr [data-ord]').forEach(el=>el.hidden=!ORDER_CATS.has(dp.cat)||STOCK_DEPTS.includes(dp.id));
@@ -714,9 +761,11 @@ const ROLE_L={owner:['المستخدم الرئيسي','Main user'],ceo:['الم
 const isAcc=()=>role==='accountant',isHR=()=>role==='hr';
 const fmtDay=ms=>ms?ksaDay(ms)+' '+fmtTime(ms):'';
 const sgn=n=>(n>0?'+':'')+sar(n);
-const brL=id=>{const b=BRANCHES.find(x=>x.id===id);return b?L(b.ar,b.en):id||''};
+const brL=id=>{const b=BRANCHES.find(x=>x.id===id);return b?L(b.ar,b.en):id==='office'?L('الإدارة','Head office'):id||''};
 const deptsOfBranch=b=>DEPTS.filter(d=>d.b===b).map(d=>d.id);
 const norm=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
+/* the same name even when written with أ or ا, ة or ه, ى or ي */
+const flat=s=>norm(s).replace(/[\u064b-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي'),same=(a,b)=>!!flat(a)&&flat(a)===flat(b);
 
 /* ---------- language: Arabic, English or both ---------- */
 /* set only when it changes: setting text is itself a change the observer sees */
@@ -769,7 +818,8 @@ $('langSeg').addEventListener('click',e=>{const b=e.target.closest('[data-lang]'
 const noteWriter=()=>noteDepts().length>0;
 const NAV=[
   {id:'home',ar:'الرئيسية',en:'Home',ok:()=>ACTIVE_ROLES.includes(role)},
-  {id:'today',ttl:['التقرير اليومي','Daily report'],lab:()=>isMgmt()||readsMoney()?['التقرير اليومي والأسبوعي','Daily and weekly report']:['التقرير اليومي','Daily report'],ok:()=>readsNotes()||readsMoney()},
+  {id:'reports',ar:'التقارير',en:'Reports',ok:()=>RPT.some(x=>x.ok())},
+  {id:'today',hide:true,ar:'التقرير اليومي',en:'Daily report',ok:()=>readsNotes()||readsMoney()},
   {id:'notes',ar:'الملاحظات والمشاكل',en:'Notes and problems',ok:readsNotes,b:'crew'},
   {id:'crew',ar:'ملاحظات الموظفين',en:'Staff notes',ok:()=>leadBranch().length>0&&!leadBranch().every(d=>noteSee().includes(d)),b:'crew'},
   {id:'tasks',ar:'المهام',en:'Tasks',ok:()=>ACTIVE_ROLES.includes(role),b:'tk'},
@@ -779,20 +829,20 @@ const NAV=[
   /* every section has its own Important on top; this page only gathers them */
   {id:'star',hide:true,ar:'المهم ★',en:'Important ★',ok:()=>readsNotes()||['accountant','procurement','hr'].includes(role)},
   {id:'finance',ar:'المبيعات والتقفيل',en:'Sales and closings',ok:()=>isAcc()||readsMoney(),b:'chk'},
-  {id:'labour',ar:'الرواتب والمشتريات %',en:'Salaries and purchases %',ok:()=>readsFin()},
+  {id:'labour',ar:'الرواتب',en:'Salaries',ok:()=>readsFin()},
   {id:'buys',ar:'المشتريات',en:'Purchases',ok:()=>fullDepts('buys').length>0,b:'chkb'},
   {id:'drinks',ar:'مشروبات ووجبات الموظفين',en:'Staff drinks and meals',ok:()=>drinkDepts().length>0},
   {id:'penalties',ar:'الجزاءات والقرارات',en:'Penalties and decisions',ok:()=>isMgmt()||isHR()},
   {id:'mine',ar:'ما أرسلته',en:'What I sent',ok:()=>!isMgmt()&&(noteDepts().length>0||buySendDepts().length>0||penSendDepts().length>0||depSendDepts().length>0)},
   {id:'messages',ar:'الرسائل',en:'Messages',ok:()=>ACTIVE_ROLES.includes(role),b:'unread'},
-  {id:'analysis',ar:'التحليل',en:'Analysis',ok:()=>isMgmt()},
-  {id:'week',ar:'التقرير الأسبوعي',en:'Weekly report',ok:()=>isMgmt()},
-  {id:'export',ar:'تنزيل التقارير',en:'Download reports',ok:()=>anyDown()},
+  {id:'analysis',hide:true,ar:'التحليل',en:'Analysis',ok:()=>isMgmt()},
+  {id:'week',hide:true,ar:'تقييم الفروع',en:'Branch scores',ok:()=>isMgmt()},
   {id:'shares',ar:'سجل المشاركة والتنزيل',en:'Sharing record',ok:()=>isMgmt()},
   {id:'people',ar:'حسابات الموظفين',en:'Staff accounts',ok:()=>['ceo','opsmgr'].includes(role)},
   {id:'team',ar:'الفريق',en:'Team',ok:()=>role==='owner',b:'pend'},
   {id:'places',ar:'الفروع',en:'Branches',ok:()=>isMgmt()},
   {id:'repset',ar:'بنود تقرير نهاية اليوم',en:'End-of-day report items',ok:()=>isMgmt()},
+  {id:'fabset',ar:'تخصيص زر +',en:'Choose what + shows',ok:()=>ACTIVE_ROLES.includes(role)&&(!!viewAs||sends().length>0)},
   {id:'viewas',ar:'مشاهدة كموظف',en:'View as an employee',ok:()=>role==='owner'},
   {id:'quick',ar:'ملاحظة سريعة',en:'Quick note',ok:noteWriter,b:'dr'},
   {id:'incident',ar:'ملاحظة أو مشكلة',en:'Log a note',ok:noteWriter},
@@ -801,6 +851,7 @@ const NAV=[
   {id:'house',ar:'تفقد السكن الأسبوعي',en:'Weekly housing check',ok:()=>isMgmt()||houseDepts().length>0},
   {id:'buy',ar:'مشتريات',en:'Purchase',ok:()=>buySendDepts().length>0},
   {id:'stock',ar:'إرجاع، هدر، انتهاء صلاحية',en:'Return, waste, expiry',ok:()=>stockSendDepts().length>0},
+  {id:'cb',ar:'الكاش والبنك',en:'Cash and bank',ok:()=>readsFin()||depSendDepts().length>0,b:'chkd'},
   {id:'hand',ar:'تسليم كاش للإيداع',en:'Hand over cash',ok:()=>handSendDepts().length>0},
   {id:'dep',ar:'استلام وإيداع في البنك',en:'Receive and deposit',ok:()=>depSendDepts().length>0,b:'hand'},
   {id:'drink',ar:'مشروب أو وجبة موظف',en:'Staff drink or meal',ok:()=>drinkSendDepts().length>0},
@@ -815,17 +866,17 @@ function allowedView(v){
   if(v==='config')return role==='config';
   if(v==='item')return !!openRef&&ACTIVE_ROLES.includes(role);
   if(v==='device')return !!openDev&&devPage();
+  if(v==='rp'){const x=rpOf(RP.id);return !!x&&!x.page&&x.ok()}
   if(v==='drill')return !!drill&&ACTIVE_ROLES.includes(role);
   return NAV.some(n=>n.id===v&&n.ok());
 }
 /* ---------- the menu: by subject ----------
    Pages about one thing share one row. PLUS: the form that adds to a page is the + beside it.
    FAMS: pages that belong together open with tabs on top, the open one marked. */
-const PLUS={notes:'incident',crew:'incident',maint:'incident',finance:'cash',buys:'buy',drinks:'drink',penalties:'pen',today:'report'};
-const FAMS=[{ids:['today','week'],lab:['التقرير اليومي والأسبوعي','Daily and weekly report'],tabs:[['يومي','Daily'],['أسبوعي','Weekly']]},
-  {ids:['incident','quick'],lab:['سجّل ملاحظة','Log a note'],tabs:[['ملاحظة كاملة','Full note'],['ملاحظة سريعة','Quick note']]},
+const PLUS={notes:'incident',crew:'incident',maint:'incident',finance:'cash',buys:'buy',drinks:'drink',penalties:'pen',reports:'report'};
+const FAMS=[  {ids:['incident','quick'],lab:['سجّل ملاحظة','Log a note'],tabs:[['ملاحظة كاملة','Full note'],['ملاحظة سريعة','Quick note']]},
   {ids:['buy','stock'],lab:['تسجيل مشتريات','Log a purchase'],tabs:[['مشتريات','Purchase'],['إرجاع، هدر، انتهاء صلاحية','Return, waste, expiry']]},
-  {ids:['hand','dep'],lab:['الكاش والبنك','Cash and bank'],tabs:[['تسليم كاش','Hand over cash'],['استلام وإيداع','Receive and deposit']]},
+  {ids:['cb','hand','dep'],lab:['الكاش والبنك','Cash and bank'],tabs:[['السجل','Record'],['تسليم كاش','Hand over cash'],['استلام وإيداع','Receive and deposit']]},
   {ids:['review','accrep'],lab:['مراجعة المحاسب','Accountant review'],tabs:[['المراجعة النهائية','Final review'],['تقرير المحاسب','Accountant report']]}];
 const I_={home:'<path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/>',tasks:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.300l2.700 2.700L16 9.500"/>',messages:'<rect x="3.500" y="5.500" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/>',mine:'<path d="M4 12l16-7-6 16-3-6z"/>',
   notes:'<path d="M6 3.500h9l3.500 3.500v13.500H6z"/><path d="M9 10h6M9 13.500h6M9 17h3"/>',maint:'<path d="M20 7.500a5 5 0 0 1-6.600 5.300L7.200 19a2.100 2.100 0 0 1-3-3l6.200-6.200A5 5 0 0 1 16.500 4L13.700 6.800l.6 2.900 2.900.6z"/>',
@@ -833,8 +884,8 @@ const I_={home:'<path d="M4 11l8-7 8 7v9h-5v-6h-6v6H4z"/>',tasks:'<rect x="4" y=
   staff:'<circle cx="9" cy="8" r="3.300"/><path d="M3 20c0-3.600 2.600-6 6-6s6 2.400 6 6M15.500 5a3.300 3.300 0 0 1 0 6M17.500 14.500c2.200.7 3.500 2.700 3.500 5.500"/>',rep:'<path d="M4 20V4M4 20h16"/><path d="M8.500 16.500v-4M12.500 16.500v-8M16.500 16.500v-6"/>',
   set:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'};
 const MENU_G=[['','','',['home','tasks','messages','mine']],['notes','الملاحظات','Notes',['notes','crew','incident','quick']],['maint','الصيانة','Maintenance',['maint','devices']],
-  ['money','المالية','Money',['finance','cash','hand','dep','review','accrep','labour']],['buy','المشتريات','Purchases',['buys','buy','stock']],
-  ['staff','الموظفون','Staff',['drinks','drink','penalties','pen','team','people']],['rep','التقارير','Reports',['today','week','report','house','analysis','export']],['set','الإعدادات','Settings',['places','repset','shares','viewas']]];
+  ['money','المالية','Money',['finance','cash','cb','hand','dep','review','accrep','labour']],['buy','المشتريات','Purchases',['buys','buy','stock']],
+  ['staff','الموظفون','Staff',['drinks','drink','penalties','pen','team','people']],['rep','التقارير','Reports',['reports','report','house']],['set','الإعدادات','Settings',['fabset','places','repset','shares','viewas']]];
 const famOf=id=>FAMS.find(f=>f.ids.includes(id)),famOn=f=>f?f.ids.filter(allowedView):[];
 /* the rows of one group for this person: {id, ids (all the pages it stands for), plus, lab} */
 function menuRows(ids){
@@ -843,6 +894,7 @@ function menuRows(ids){
     const f=famOn(famOf(id)),pl=PLUS[id],n=NAV.find(x=>x.id===id),r={id,ids:[id,...f.filter(x=>x!==id)],plus:pl&&allowedView(pl)?pl:'',lab:f.length>1&&famOf(id).lab||navLab(n)};
     /* a repair request is a note too, but the notes row stands for the note form */
     if(r.plus&&id!=='maint')famOn(famOf(pl)).concat(pl).forEach(x=>{if(!r.ids.includes(x))r.ids.push(x)});
+    if(id==='reports')r.ids.push('rp','today','week','analysis');
     r.ids.forEach(x=>used.add(x));out.push(r)});
   return out;
 }
@@ -861,7 +913,7 @@ function buildNav(v){
     const o=navOpen===g.k,all=g.rows.flatMap(r=>r.ids);
     return `<button type="button" class="ni ngb${at===g?' here':''}" data-ng="${g.k}" aria-expanded="${o}" aria-controls="ng_${g.k}">${ic(g.k)}<span class="nl">${bi2([g.ar,g.en])}</span><span class="navn">${o?'':B(all)}<i class="nar" aria-hidden="true"></i></span></button><div class="ngp" id="ng_${g.k}"${o?'':' hidden'}>${g.rows.map(r=>row(r)).join('')}</div>`}).join('');
   const cur=NAV.find(n=>n.id===v),cl=cur&&(cur.ttl||navLab(cur));
-  $('pageTitle').textContent=cl?cl[0]+' · '+cl[1]:v==='item'||v==='drill'?'التفاصيل · Details':v==='device'?'بطاقة الجهاز · Device card':'';
+  $('pageTitle').textContent=cl?cl[0]+' · '+cl[1]:v==='rp'?rpT(rpOf(RP.id)).join(' · '):v==='item'||v==='drill'?'التفاصيل · Details':v==='device'?'بطاقة الجهاز · Device card':'';
   /* the tabs of pages that belong together */
   {const f=famOf(v),on=famOn(f);$('famTabs').hidden=on.length<2;if(on.length>1)$('famTabs').innerHTML=on.map(id=>{const t=f.tabs[f.ids.indexOf(id)],b=(NAV.find(n=>n.id===id)||{}).b;return `<a class="ntab" href="#${id}"${id===v?' aria-current="page"':''}>${bi2(t)}${b?`<b data-b="${b}" hidden></b>`:''}</a>`}).join('')}
   document.body.classList.toggle('nonav',!total);
@@ -870,7 +922,7 @@ function buildNav(v){
 }
 $('nav').addEventListener('click',e=>{const b=e.target.closest('[data-ng]');if(!b)return;navOpen=navOpen===b.dataset.ng?'':b.dataset.ng;buildNav(current);const n=document.querySelector(`#nav [data-ng="${b.dataset.ng}"]`);if(n){n.focus({preventScroll:true});n.scrollIntoView({block:'nearest'})}});
 /* old links and alerts still open the right page */
-const goneTo=v=>{if(v==='summary'&&isMgmt()){tMode='day';tBranch='';sumOpen=true;tPick=(sums[0]&&(sums[0].date||sums[0].id))||addDays(bizDate(),-1);return 'today'}if(v==='crew'&&!allowedView('crew')&&allowedView('notes'))return 'notes';return v};
+const goneTo=v=>{if(v==='export')return 'reports';if(v.startsWith('rp-')&&rpOf(v.slice(3))){RP.id=v.slice(3);rpSave();return 'rp'}if(v==='summary'&&isMgmt()){tBranch='';sumOpen=true;tPick=(sums[0]&&(sums[0].date||sums[0].id))||addDays(bizDate(),-1);return 'today'}if(v==='crew'&&!allowedView('crew')&&allowedView('notes'))return 'notes';return v};
 function drawWho(){
   const r=ROLE_L[role],show=fbUser&&r&&!['pending','off'].includes(role);
   const where=(needBr(role)||optBr(role))&&role!=='whead'&&myBranches().length?' — '+myBranches().map(brL).join(L('، ',', ')):LEGACY_ROLES.includes(role)&&myDept()?' — '+deptL(myDept()):'';
@@ -878,13 +930,12 @@ function drawWho(){
 }
 function updateBadges(){
   const live=c=>{const o=[];for(const d in (LIVE[c]||{}))if(!/^(mt|mo|to|br):/.test(d))LIVE[c][d].forEach(x=>o.push(x));return o};
-  const c={crew:leadBranch().length&&!viewAs?crewNotes().filter(x=>x.status!=='done'&&!(x.seen||{})[fbUser.uid]).length:0,unread:unreadCount()+sharedNew(),dr:DRAFTS.length,tk:myTasks().length,mt:isMaintP()?rows('notes').filter(x=>isMt(x)&&['new','doing','parts'].includes(stageOf(x))).length:0,
+  const c={crew:leadBranch().length&&!viewAs?crewNotes().filter(x=>x.status!=='done'&&!(x.seen||{})[fbUser.uid]).length:0,unread:unreadCount()+sharedNew(),dr:DRAFTS.length,tk:myTasks().length,mt:isMaintP()?rows('notes').filter(x=>isMt(x)&&['new','doing'].includes(stageOf(x))).length:0,
     pend:role==='owner'?Object.values(users).filter(u=>u.role==='pending').length:0,
     hand:depSendDepts().length?rows('hand').filter(x=>x.st==='sent'&&forMe(x)).length:0,rev:isAcc()?reviewDays().length:0,
-    chk:isAcc()?[...live('money').filter(x=>x.t!=='buy'),...live('deps')].filter(x=>!x.void&&!x.chk).length:0,
+    chk:isAcc()?live('money').filter(x=>x.t!=='buy'&&!x.void&&!x.chk).length:0,chkd:isAcc()?live('deps').filter(x=>!x.void&&!x.chk).length:0,
     chkb:isAcc()?[...live('money').filter(x=>x.t==='buy'),...live('buys'),...live('stock')].filter(x=>!x.void&&(!x.chk||(owedBack(x)&&canPayB(x)))).length:0};
   drawUrgBar();drawCashBar();
-  for(const [i,c] of [['fClosePdf','money'],['fCsv','money'],['bPdf','buys'],['bCsv','buys'],['dCsv','drinks'],['pCsv','staff'],['tPdf','notes'],['tPrint','notes']])$(i).classList.toggle('nodl',!!viewAs||!canDown(c));
   document.querySelectorAll('[data-b]').forEach(b=>{const n=c[b.dataset.b]||0;b.hidden=!n;b.textContent=n});
   const nw=newCounts();document.querySelectorAll('[data-nw]').forEach(b=>{const n=nw[b.dataset.nw]||0;b.hidden=!n;b.textContent=n>99?'99+':n;b.setAttribute('aria-label',L(`جديد: ${n}`,`New: ${n}`))});
   $('menuBtn').classList.toggle('dot',!!(c.unread||c.pend||c.hand));
@@ -949,7 +1000,8 @@ let LIVE={},OLD={},RDY={},oldFrom={},oldBusyN=0,msgs=[],msgReady=false,ownInbox=
 const liveFrom=()=>addDays(bizDate(),-LIVE_DAYS);
 /* each listener: [key, department, 'all' (everything) or 'me' (only what this person sent)] */
 function colSubs(c){
-  if(c==='fin')return readsFin()?[['_','_','all']]:[];
+  /* the accountant's reports, branch by branch: the database gives only the branches chosen for this person */
+  if(c==='fin')return readsFin()?myBranches().map(b=>['fb:'+b,b,'fb']):[];
   /* branch staff allowed to read reports see closings and bills for 15 days; whoever sends a closing sees it for 3 (a branch manager 15).
      Nothing is deleted: "h3" and "h15" are turned on by the scheduled job, and the database rules check them */
   const lim=(c==='money'&&!isMgmt()&&role!=='accountant')||(c==='buys'&&!isMgmt()&&!['accountant','procurement'].includes(role)),full=fullDepts(c);
@@ -960,7 +1012,7 @@ function colSubs(c){
   /* my own meals and drinks, whoever logged them */
   if(c==='drinks'&&!full.length)drinkSendDepts().forEach(d=>out.push(['de:'+d,d,'de']));
   /* cash handed to me by name; and older handovers without a name */
-  if(c==='hand'&&!isMgmt()&&role!=='accountant'&&depSendDepts().length)SALES_DEPTS.forEach(d=>out.push(['h1:'+d,d,'h1'],['h2:'+d,d,'h2'],['h0:'+d,d,'h0']));
+  if(c==='hand'&&!isMgmt()&&role!=='accountant'&&depSendDepts().length)depSendDepts().forEach(d=>out.push(['h1:'+d,d,'h1'],['h2:'+d,d,'h2'],['h0:'+d,d,'h0']));
   /* notes: maintenance reads every maintenance request; a sender keeps their open requests however old; and what someone chose to show them */
   if(c==='notes'&&!isMgmt()){
     if(isMaintP())maintDepts().forEach(d=>out.push(['mt:'+d,d,'mt']));
@@ -971,19 +1023,20 @@ function colSubs(c){
   }
   return out;
 }
-/* people of a branch are shown notes of their branch; office roles of any department */
-const toDepts=()=>OFFICE_ROLES.includes(role)||['whead','execchef'].includes(role)?ALL_DEPTS:myBranches().flatMap(brDepts);
+/* people are shown notes of the branches chosen for them */
+const toDepts=()=>myAll();
 const colDepts=c=>uniq(colSubs(c).map(x=>x[1]));
 const lastDays=(n,to)=>{const a=[];for(let i=0;i<=n;i++)a.push(addDays(to||bizDate(),-i));return a};
 /* only what I sent: two equality filters need no extra index in Firebase; if one is asked for anyway, read all I sent */
 const ownAll={};
 const colPath=(c,d)=>c==='fin'?'fin':`depts/${d}/${c}`;
-const docOf=(c,d)=>x=>({id:x.id,_c:c,_dept:d==='_'?'':d,...x.data()});
-function resetData(){mTab='in';mSel.clear();msgOpen.clear();ownInbox=[];PAYL=[];payOn=payRdy=payOpen=false;payM=payKey='';PMON={};$('lyForm').open=false;say('lyMsg','');DEVL={};DEVRDY={};devOn=false;for(const k in DEVC)delete DEVC[k];LIVE={};OLD={};RDY={};oldFrom={};oldBusyN=0;msgs=[];msgReady=false;ownInbox=[];inReady=false;DRAFTS=[];draftsReady=false;DIR={};mtOn=false;STAT=null;TASKS={};tkReady={};SHARES=[];shOn=shReady=false}
+const docOf=(c,d)=>x=>({id:x.id,_c:c,_dept:c==='fin'?'':d,...x.data()});
+function resetData(){nAsk=false;Object.assign(RP,{b:'',p:'7',m:''});MTP.p='a';perNew();cTab='dep';[LB,dayOpen,dayMore,dayFar].forEach(o=>{for(const k in o)delete o[k]});tAsk=false;tPick='';fBranch=dBranch=tBranch=rvB=rvD='';mTab='in';mSel.clear();msgOpen.clear();ownInbox=[];PAYL=[];payOn=payRdy=payOpen=false;payM=payKey='';$('lyForm').open=false;say('lyMsg','');DEVL={};DEVRDY={};devOn=false;for(const k in DEVC)delete DEVC[k];LIVE={};OLD={};RDY={};oldFrom={};oldBusyN=0;msgs=[];msgReady=false;ownInbox=[];inReady=false;DRAFTS=[];draftsReady=false;DIR={};mtOn=false;STAT=null;TASKS={};tkReady={};SHARES=[];shOn=shReady=false}
 function startLive(){
   const from=liveFrom(),days=lastDays(LIVE_DAYS);
   COLS.forEach(c=>{LIVE[c]={};OLD[c]={};RDY[c]={};colSubs(c).forEach(([k,d,m])=>{
     const ref=fs.collection(colPath(c,d)),onS=s=>{LIVE[c][k]=s.docs.map(docOf(c,d));if(!s.metadata.fromCache)RDY[c][k]=true;renderSoon()};
+    if(m==='fb'){dataSubs.push(ref.where('branch','==',d).where('date','in',days).onSnapshot(META,onS,fail));return}
     if(m==='all'){dataSubs.push(ref.where('date','>=',from).orderBy('date','desc').limit(1500).onSnapshot(META,onS,fail));return}
     const lq={h15:()=>ref.where('h15','==',false),o3:()=>ref.where('uid','==',fbUser.uid).where('h3','==',false),o15:()=>ref.where('uid','==',fbUser.uid).where('h15','==',false),cu:()=>ref.where('cashierUid','==',fbUser.uid).where('h3','==',false),
       h1:()=>ref.where('toUid','==',fbUser.uid).where('st','in',['sent','recv']),h2:()=>ref.where('toUid','==',fbUser.uid).where('date','in',days),h0:()=>ref.where('toUid','==','').where('st','in',['sent','recv'])}[m];
@@ -1017,9 +1070,10 @@ function needFrom(from){
     const n=daysBetween(from,addDays(have,-1)),dates=lastDays(n-1,addDays(have,-1));
     colSubs(c).forEach(([k,d,m])=>{
       const add=s=>{OLD[c]=OLD[c]||{};OLD[c][k]=(OLD[c][k]||[]).concat(s.docs.map(docOf(c,d)))};
-      if(!['all','me'].includes(m))return;
+      if(!['all','me','fb'].includes(m))return;
       const ref=fs.collection(colPath(c,d)),qs=[];
       if(m==='all')qs.push(ref.where('date','>=',from).where('date','<',have));
+      else if(m==='fb')for(let i=0;i<dates.length;i+=30)qs.push(ref.where('branch','==',d).where('date','in',dates.slice(i,i+30)));
       else if(!ownAll[c+k])for(let i=0;i<dates.length;i+=30)qs.push(ref.where('uid','==',fbUser.uid).where('date','in',dates.slice(i,i+30)));
       qs.forEach(q=>{oldBusyN++;q.get().then(add).catch(()=>{if(oldFrom[c]===from)oldFrom[c]=have}).finally(()=>{oldBusyN--;renderSoon()})});
     });
@@ -1035,10 +1089,11 @@ function subOldSent(){OLDSENT=[];if(cashSendDepts().length&&!isMgmt())dataSubs.p
 function subDrafts(){dataSubs.push(fs.collection(`users/${fbUser.uid}/drafts`).onSnapshot(META,s=>{DRAFTS=s.docs.map(x=>({id:x.id,...x.data()})).sort(sortInc);if(!s.metadata.fromCache)draftsReady=true;renderSoon()},fail))}
 /* names and jobs of colleagues a note can be shown to: the same branch, and the office */
 let DEPB={};
-function subDir(){DEPB={};if(isMgmt())return;const l=role==='hr'?['office','mgmt']:OFFICE_ROLES.includes(role)||['whead','execchef'].includes(role)?['office']:uniq(['office',...myBranches()]);l.forEach(b=>dataSubs.push(fs.doc('dir/'+b).onSnapshot(s=>{DIR[b]=s.exists?s.data().list||[]:[];DEPB[b]=s.exists?s.data().dep||[]:[];{const m=new Map();Object.values(DEPB).flat().forEach(p=>m.set(p.id,p));DEPL=[...m.values()]}drawTo()},()=>{})))}
+function subDir(){DEPB={};if(isMgmt())return;const l=role==='hr'?['office','mgmt']:OFFICE_ROLES.includes(role)||['whead','execchef'].includes(role)?['office']:uniq(['office',...myBranches()]);/* the office reads its branches' records only for who may receive cash there, never as people to choose from */
+  const only=me&&me.dep===true?myBranches().filter(b=>!l.includes(b)):[];[...l,...only].forEach(b=>dataSubs.push(fs.doc('dir/'+b).onSnapshot(s=>{if(!only.includes(b))DIR[b]=s.exists?s.data().list||[]:[];DEPB[b]=s.exists?s.data().dep||[]:[];{const m=new Map();Object.values(DEPB).flat().forEach(p=>m.set(p.id,p));DEPL=[...m.values()]}drawTo()},()=>{})))}
 const DIR_OFFICE=['procurement','maint','whead','execchef'];
-/* maintenance and the executive chef: the branches chosen for them, none = every branch. A warehouse officer: their warehouse */
-const officeBr=u=>u.role==='whead'?(u.branches&&u.branches.length?u.branches:[u.branch||'wh']):['maint','execchef'].includes(u.role)?u.branches||[]:[];
+/* the branches chosen for each of them, none = no branch. A warehouse officer: their warehouse */
+const officeBr=u=>u.role==='whead'?(u.branches&&u.branches.length?u.branches:[u.branch||'wh']):userBranches(u);
 function dirLists(us){
   /* "mgmt" is read by HR alone: only they, the CEO and operations may write to management */
   const out={office:[],mgmt:[]};BRANCHES.forEach(b=>{if(b.id!=='wh')out[b.id]=[]});
@@ -1056,7 +1111,7 @@ async function syncDir(){
 }
 /* the people of one branch: its own staff, and maintenance and the executive chef when they work in it. Nobody from another branch */
 const peopleOf=b=>{const D=isMgmt()?dirLists(users):DIR,m=new Map();
-  [...(D[b]||[]),...(D.office||[]).filter(p=>p.role==='whead'?(p.bs||['wh']).includes(b):['maint','execchef'].includes(p.role)&&(!p.bs||p.bs.includes(b)))].forEach(p=>m.set(p.id,p));return b?[...m.values()]:[]};
+  [...(D[b]||[]),...(D.office||[]).filter(p=>p.role==='whead'?(p.bs||['wh']).includes(b):['maint','execchef'].includes(p.role)&&(p.bs||[]).includes(b))].forEach(p=>m.set(p.id,p));return b?[...m.values()]:[]};
 /* only who works in that branch: maintenance, the executive chef and the warehouse officer when it is one of theirs */
 const ownPeople=b=>peopleOf(b).filter(p=>!DIR_OFFICE.includes(p.role)||(p.bs||(p.role==='whead'?['wh']:[])).includes(b));
 const toPeople=i=>{const b=deptOf($(i==='r_to'?'r_dept':'i_dept').value).b;
@@ -1083,7 +1138,7 @@ function seenHTML(x){
   if(!isMgmt()||itemCol(x)!=='notes')return '';
   const s=x.seen||{},nm=u=>(s[u]&&s[u].name)||(x.toNames||[])[(x.to||[]).indexOf(u)]||(users[u]&&users[u].name)||'—';
   /* it reached: whoever the writer chose, the branch's manager and officer for a staff note, and management unless it is still with the branch */
-  const got=Object.entries(users).filter(([,u])=>['owner','ceo','opsmgr'].includes(u.role)||(x.br===true&&['brmgr','brhead'].includes(u.role)&&userBranches(u).includes(deptOf(itemDept(x)).b))).map(([id])=>id);
+  const got=Object.entries(users).filter(([,u])=>userBranches(u).includes(deptOf(itemDept(x)).b)&&(['owner','ceo','opsmgr'].includes(u.role)||(x.br===true&&['brmgr','brhead'].includes(u.role)))).map(([id])=>id);
   const l=uniq([...(x.to||[]),...Object.keys(s),...got]).filter(u=>u!==x.uid).sort((a,b)=>((s[a]||{}).at||9e15)-((s[b]||{}).at||9e15));if(!l.length)return '';
   return `<ul class="sec seenl" data-raw>${l.map(u=>{const v=s[u];return `<li>${ticks(v)}<b>${esc(nm(u))}</b>${v?`<span class="muted">${esc(fmtDay(v.at))}</span>`:''}</li>`}).join('')}</ul>`;
 }
@@ -1140,14 +1195,14 @@ const staffNote=()=>isMgmt()||['accountant','hr','procurement'].includes(role)?{
 const COOK=['orders','guest','loss'];
 function chefsFor(k,dept){
   const d=deptOf(dept);if(!staffNote().br||!COOK.includes(kgOf(k))||!['service','cafe'].includes(d.cat))return [];
-  return peopleOf(d.b).filter(p=>(p.role==='headchef'||(p.role==='execchef'&&((p.bs||[]).length||brandIs(d.b)!=='QAF')))&&(!fbUser||p.id!==fbUser.uid));
+  return peopleOf(d.b).filter(p=>(p.role==='headchef'||p.role==='execchef')&&(!fbUser||p.id!==fbUser.uid));
 }
-/* stock and supply: procurement is shown each one and told of it, from every branch */
-const buyersFor=k=>!staffNote().br||kgOf(k)!=='loss'?[]:((isMgmt()?dirLists(users):DIR).office||[]).filter(p=>p.role==='procurement');
+/* stock and supply: procurement is shown each one and told of it, from the branches chosen for them */
+const buyersFor=(k,dept)=>!staffNote().br||kgOf(k)!=='loss'?[]:((isMgmt()?dirLists(users):DIR).office||[]).filter(p=>p.role==='procurement'&&(p.bs||[]).includes(deptOf(dept).b));
 /* the rules let a note be shown to three people: whoever the writer chose comes first, then procurement, then the chefs */
 function withReaders(s,k,dept){
   let to=[...(s.to||[])],toNames=[...(s.toNames||[])],push=!!s.toPush;const toC=[],add=(p,c)=>{if(to.includes(p.id)||to.length>=3)return;to.push(p.id);toNames.push(p.name);if(c)toC.push(p.id);else push=true};
-  buyersFor(k).forEach(p=>add(p,false));chefsFor(k,dept).forEach(p=>add(p,true));
+  buyersFor(k,dept).forEach(p=>add(p,false));chefsFor(k,dept).forEach(p=>add(p,true));
   return to.length?{...s,to,toNames,...(push?{toPush:true}:{}),...(toC.length?{toC}:{})}:s;
 }
 const isLead=x=>itemCol(x)==='notes'&&leadBranch().includes(itemDept(x))&&(x.br===true||x.kind==='equipment');
@@ -1155,18 +1210,18 @@ let crTab='open';
 /* what the others of my branch wrote */
 const crewNotes=()=>rows('notes').filter(x=>x.br===true&&leadBranch().includes(itemDept(x))&&(!fbUser||x.uid!==fbUser.uid));
 function renderCrew(){
-  const all=crewNotes(),op=x=>x.status!=='done';
+  const all=crewNotes().filter(x=>inL('crew',x.dept)),op=x=>x.status!=='done';
   $('crInfo').textContent=L('ملاحظات فرعك من كل الموظفين. الإدارة تشوفها أيضاً.','Every note from your branch\'s staff. Management sees them too.');
   $('crTabs').innerHTML=[['open',L('بانتظار المراجعة','To review'),all.filter(op).length],['done',L('تمت مراجعتها','Reviewed'),all.filter(x=>!op(x)).length]].map(t=>`<button type="button" class="ntab" data-crt="${t[0]}" aria-pressed="${t[0]===crTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
   const l=all.filter(x=>op(x)===(crTab==='open')).sort(sortInc),ur=crTab==='open'?l.filter(urgOpen):[],rest=l.filter(x=>!ur.includes(x));
-  keepTyping('crList',urgBox('crew',ur)+(rest.length||!ur.length?waiting(ready('notes'),rest.map(noteMini).join(''),'لا توجد ملاحظات هنا ✓ · No notes here'):''));
+  keepTyping('crList',urgBox('crew',ur)+(rest.length||!ur.length?waiting(ready('notes'),dayList('crew:'+crTab,rest,noteMini,{older:true}),'لا توجد ملاحظات هنا ✓ · No notes here'):''));
 }
 $('crTabs').addEventListener('click',e=>{const b=e.target.closest('[data-crt]');if(b){crTab=b.dataset.crt;renderCrew()}});
 
 /* ---------- accounts: the CEO and the operations manager can stop one at once; only the main user deletes ---------- */
-const canStop=u=>['ceo','opsmgr'].includes(role)&&!viewAs&&!['owner','ceo','opsmgr','pending'].includes(u.role);
+const canStop=u=>['ceo','opsmgr'].includes(role)&&!viewAs&&sharesMe(u.role==='off'?{...u,role:u.offRole||'off'}:u)&&!['owner','ceo','opsmgr','pending'].includes(u.role);
 function renderPeople(){
-  const l=Object.entries(users).filter(([,u])=>canStop(u)).sort((a,b)=>(a[1].role==='off'?1:0)-(b[1].role==='off'?1:0)||String(a[1].name||'').localeCompare(String(b[1].name||'')));
+  const l=Object.entries(users).filter(([,u])=>canStop(u)&&(!LB.people||userBranches(u.role==='off'?{...u,role:u.offRole||'off'}:u).includes(LB.people))).sort((a,b)=>(a[1].role==='off'?1:0)-(b[1].role==='off'?1:0)||String(a[1].name||'').localeCompare(String(b[1].name||'')));
   keepTyping('ppList',waiting(Object.keys(users).length>0,l.map(([id,u])=>{const off=u.role==='off',back=off&&!!u.offRole;
     return `<div class="person" data-raw data-ppl="${esc(id)}"><div><b>${esc(u.name||u.email||'')}</b>${off?` <span class="tag r">${esc(L('موقوف','Stopped'))}</span>`:''}<div class="muted">${esc(off?(u.offRole?L('كان: ','Was: ')+lab(ROLES,u.offRole)+(u.offBy?' · '+L('أوقفه ','Stopped by ')+u.offBy:''):L('أوقفه المستخدم الرئيسي','Stopped by the main user')):roleText(u))}</div></div>
       ${!off||back?`<div><button class="btn ghost small" type="button" data-stop="${off?'on':'off'}">${esc(off?L('إعادة تشغيل الحساب','Turn the account back on'):L('إيقاف الحساب','Stop the account'))}</button> <span class="msg" data-pmsg role="status"></span></div>`:''}</div>`}).join(''),'لا يوجد أحد · Nobody'));
@@ -1186,7 +1241,9 @@ let TASKS={},tkReady={},tkTab='open';
 const wSel=new Set();
 const TASK_DOWN={brmgr:['brhead','brsup','headchef','cashier','captain',...CREW_ROLES],brhead:['brsup','headchef','cashier','captain',...CREW_ROLES]};
 const taskSender=()=>isMgmt()||!!TASK_DOWN[role];
-const allTasks=()=>{const m=new Map();Object.values(TASKS).forEach(l=>l.forEach(x=>m.set(x.id,x)));return [...m.values()].sort(sortInc)};
+const allTasks=()=>{const m=new Map();Object.values(TASKS).forEach(l=>l.forEach(x=>m.set(x.id,x)));return [...m.values()].filter(x=>!isMgmt()||x.by===(fbUser&&fbUser.uid)||(users[x.to]?sharesMe(users[x.to]):myBranches().includes(x.b))).sort(sortInc)};
+/* works in at least one of my branches */
+const sharesMe=u=>{const m=myBranches();return userBranches(u).some(b=>m.includes(b))};
 const taskLate=x=>x.st==='open'&&!!x.due&&x.due<bizDate();
 const sortTask=(a,b)=>(b.urg?1:0)-(a.urg?1:0)||String(a.due).localeCompare(String(b.due))||sortInc(a,b);
 const myTasks=()=>fbUser?allTasks().filter(x=>x.to===fbUser.uid&&x.st==='open').sort(sortTask):[];
@@ -1197,28 +1254,29 @@ function subTasks(){
   on('to',c.where('to','==',me1).where('st','==','open'));on('toD',c.where('to','==',me1).where('date','in',days));
   if(taskSender()){on('by',c.where('by','==',me1).where('st','==','open'));on('byD',c.where('by','==',me1).where('date','in',days))}
 }
-/* one place at a time in every list of people for management: the person's branches, or the office */
-const placesOf=u=>{const l=userBranches(u);return l.length?l:['maint','execchef'].includes(u.role)&&!(u.branches||[]).length?[...BRANCHES.filter(b=>!b.off).map(b=>b.id),'office']:['office']};
-const placeOpts=(all,places)=>[...BRANCHES.map(b=>[b.id,brL(b.id)]),['office',L('المكتب','Office')]].filter(b=>all.some(p=>places(p).includes(b[0]))).map(b=>`<option value="${esc(b[0])}">${esc(b[1])}</option>`).join('')+`<option value="">${esc(L('كل الأماكن','All places'))}</option>`;
+/* one place at a time in every list of people for management: the person's branches, or the office for those who work from it,
+   so "choose all" in a branch takes its own staff and not the accountant */
+const placesOf=u=>{const l=userBranches(u);return isOfficeU(u)||!l.length?['office']:u.role==='whead'?l.slice(0,1):['maint','execchef'].includes(u.role)?[...l,'office']:l};
+const placeOpts=(all,places)=>[...BRANCHES.map(b=>[b.id,brL(b.id)]),['office',L('المكتب','Office')]].filter(b=>(b[0]==='office'||myBranches().includes(b[0]))&&all.some(p=>places(p).includes(b[0]))).map(b=>`<option value="${esc(b[0])}">${esc(b[1])}</option>`).join('')+`<option value="">${esc(L('كل الأماكن','All places'))}</option>`;
 function fillPlace(id,h){const s=$(id);if(s.dataset.h===h)return;const v=s.value;s.innerHTML=h;s.dataset.h=h;if(!s.dataset.u||![...s.options].some(o=>o.value===v))s.selectedIndex=0;else s.value=v}
 ['w_br','m_br'].forEach(i=>$(i).addEventListener('change',e=>{e.target.dataset.u='1'}));
 /* who this person may give a task to */
 function taskPeople(){
-  if(isMgmt())return Object.entries(users).filter(([,u])=>ACTIVE_ROLES.includes(u.role)&&!['owner','ceo','opsmgr'].includes(u.role)).map(([id,u])=>({id,name:u.name||u.email||'',role:u.role,b:u.branch||(u.dept?deptOf(u.dept).b:'')||'office',in:placesOf(u)}));
+  if(isMgmt())return Object.entries(users).filter(([,u])=>ACTIVE_ROLES.includes(u.role)&&!['owner','ceo','opsmgr'].includes(u.role)&&sharesMe(u)).map(([id,u])=>({id,name:u.name||u.email||'',role:u.role,b:u.branch||(u.dept?deptOf(u.dept).b:'')||'office',in:placesOf(u)}));
   const down=TASK_DOWN[role]||[],got=new Set();return myBranches().flatMap(b=>(DIR[b]||[]).filter(p=>down.includes(p.role)&&p.id!==(fbUser&&fbUser.uid)&&!got.has(p.id)&&got.add(p.id)).map(p=>Object.assign({b},p)));
 }
 const dueTag=x=>x.st==='done'?`<span class="tag k">✓ ${esc(L('تمت','Done'))}</span>`:x.st==='void'?`<span class="tag x">${esc(L('ملغاة','Cancelled'))}</span>`:taskLate(x)?`<span class="tag r">${esc(L('متأخرة','Late'))}</span>`:x.due===bizDate()?`<span class="tag a">${esc(L('اليوم','Today'))}</span>`:'';
 const urgTag=x=>x.urg?`<span class="tag r">${esc(L('عاجل','Urgent'))}</span>`:'';
 function taskMineCard(x){
   return `<article class="tkc" data-raw data-id="${esc(x.id)}"><div class="chips">${urgTag(x)}${dueTag(x)}</div><h3>${esc(x.title)}</h3>
-    <div class="muted">${esc(L('من ','From '))}${esc(x.byName||'')} · ${esc(L('آخر موعد ','Finish by '))}${esc(x.due)}</div>
+    <div class="muted">${brT(x.b)} ${esc(L('من ','From '))}<b>${esc(x.byName||'')}</b> · <b class="dt" dir="ltr">${esc(x.date||'')}</b> · ${esc(L('آخر موعد ','Finish by '))}<b class="dt" dir="ltr">${esc(x.due)}</b></div>
     ${x.back?`<p class="txt"><b>${esc(L('رجعت لك: ','Sent back to you: '))}</b>${esc(x.back)}</p>`:''}
     ${viewAs?'':`<input type="text" id="tn_${esc(x.id)}" data-keep="tn" maxlength="500" placeholder="${esc(L('ملاحظة (اختياري)','Note (optional)'))}" aria-label="${esc(L('ملاحظة','Note'))}"><button class="btn" type="button" data-tkdone>${esc(L('تمت ✓','Done ✓'))}</button>`}</article>`;
 }
 function taskSentCard(l){
   const x=l[0],mine=fbUser&&x.by===fbUser.uid&&!viewAs,act=l.filter(t=>t.st!=='void'),done=act.filter(t=>t.st==='done').length,open=act.some(t=>t.st==='open');
   return `<article class="tkc" data-raw data-id="${esc(x.g||x.id)}"><div class="chips">${open?urgTag(x):''}${act.length?`<span class="tag ${done===act.length?'k':''}">${esc(L(`تمت ${done} من ${act.length}`,`${done} of ${act.length} done`))}</span>`:dueTag(x)}</div><h3>${esc(x.title)}</h3>
-    <div class="muted">${esc(L('من ','From '))}${esc(x.byName||'')} · ${esc(x.date)} · ${esc(L('آخر موعد ','Finish by '))}${esc(x.due)}</div>
+    <div class="muted">${esc(L('من ','From '))}${esc(x.byName||'')} · <span class="dt" dir="ltr">${esc(x.date)}</span> · ${esc(L('آخر موعد ','Finish by '))}<span class="dt" dir="ltr">${esc(x.due)}</span></div>
     ${l.map(t=>`<div class="tkp" data-tk="${esc(t.id)}"><span><b>${esc(t.toName)}</b> <span class="muted">${esc(roleText({role:t.toRole,branch:t.b==='office'?'':t.b}))}</span>${t.st==='done'?`<br><span class="muted">${esc(fmtDay(t.doneAt))}${t.note?' · ':''}</span>${esc(t.note||'')}`:''}</span><span>${dueTag(t)||`<span class="tag">${esc(L('لم تتم بعد','Not done yet'))}</span>`}${mine&&t.st==='done'?` <button class="linkbtn" type="button" data-tkback>${esc(L('رجّعها','Send back'))}</button>`:''}</span></div>`).join('')}
     ${mine&&open?`<div><button class="linkbtn" type="button" data-tkvoid>${esc(L('إلغاء المهمة','Cancel the task'))}</button></div>`:''}</article>`;
 }
@@ -1243,7 +1301,7 @@ function renderTasks(){
     keepTyping('tkMine',`<h3 class="h" data-raw>${esc(L('مطلوب منك','For you'))}</h3>`+waiting(tkReady.to,mine.map(taskMineCard).join(''),'لا توجد مهام عليك ✓ · No tasks for you')
       +(dn.length?`<details class="more" data-raw><summary>${esc(L(`أنجزتها: ${dn.length}`,`Done: ${dn.length}`))}</summary>${dn.map(x=>`<div class="tkp"><span>${esc(x.title)}</span><span class="muted">${esc(fmtDay(x.doneAt))}</span></div>`).join('')}</details>`:''))}
   $('tkSentBox').hidden=!taskSender();if(!taskSender())return;
-  const G=new Map();allTasks().filter(x=>mg||x.by===fbUser.uid).forEach(x=>{const k=x.g||x.id;if(!G.has(k))G.set(k,[]);G.get(k).push(x)});
+  const G=new Map();allTasks().filter(x=>(mg||x.by===fbUser.uid)&&(!LB.tasks||x.b===LB.tasks)).forEach(x=>{const k=x.g||x.id;if(!G.has(k))G.set(k,[]);G.get(k).push(x)});
   const L1=[...G.values()],op=l=>l.some(x=>x.st==='open'),lt=l=>l.some(taskLate);
   $('tkSentH').textContent=mg?L('كل المهام','All tasks'):L('مهام أرسلتها','Tasks you sent');
   const T=[['open',L('مفتوحة','Open'),op],['late',L('متأخرة','Late'),lt],['done',L('انتهت','Finished'),l=>!op(l)]];
@@ -1260,7 +1318,9 @@ $('fw').addEventListener('submit',async e=>{
   if(!title){say('wMsg','اكتب المطلوب · Write what needs to be done',1);$('w_title').focus();return}
   if(!due||due<bizDate()){say('wMsg','اختر اليوم أو يوماً بعده · Choose today or a later day',1);return}
   if(!ppl.length){say('wMsg','اختر شخصاً واحداً على الأقل · Choose at least one person',1);return}
-  const btn=$('wBtn'),g=fs.collection('tasks').doc().id,at=Date.now();btn.disabled=true;say('wMsg','جاري الإرسال… · Sending…');
+  const btn=$('wBtn'),g=fs.collection('tasks').doc().id,at=Date.now(),again=ppl.filter(p=>allTasks().some(x=>x.st==='open'&&x.by===fbUser.uid&&x.to===p.id&&same(x.title,title)));
+  if(again.length&&!sureTwice(btn))return say('wMsg',L('نفس المهمة مفتوحة عند: ','The same task is still open for: ')+again.map(p=>p.name).slice(0,5).join(L('، ',', '))+L('. اضغط مرة ثانية لإرسالها',' . Tap again to send it'),1);
+  btn.disabled=true;say('wMsg','جاري الإرسال… · Sending…');
   const res=await Promise.all(ppl.map(p=>save(fs.collection('tasks').doc(),{g,title,due,urg:$('w_urg').checked,date:bizDate(),at,by:fbUser.uid,byName:myName(),byRole:role,to:p.id,toName:p.name,toRole:p.role,b:p.b,st:'open'}).catch(()=>'bad')));
   const bad=ppl.filter((p,i)=>res[i]==='bad');btn.disabled=false;
   wSel.clear();bad.forEach(p=>wSel.add(p.id));
@@ -1284,22 +1344,22 @@ document.addEventListener('click',async e=>{
 });
 
 /* ---------- maintenance requests: reported → being repaired → repaired → the sender confirms ---------- */
-const STAGES=[['new','جديدة','New'],['doing','قيد الإصلاح','Being repaired'],['parts','بانتظار قطعة','Waiting for a part'],['fixed','تم الإصلاح، بانتظار تأكيد المرسل','Repaired, waiting for the sender to confirm'],['done','انحلت','Solved']];
+const STAGES=[['new','جديدة','New'],['doing','قيد الإصلاح','Being repaired'],['fixed','تم الإصلاح، بانتظار تأكيد المرسل','Repaired, waiting for the sender to confirm'],['done','انحلت','Solved']];
 const isMt=x=>x.t==='inc'&&x.kind==='equipment';
-const stageOf=x=>x.status==='done'?'done':x.mst||'new';
+/* 'parts' was a stage of its own once: it is part of the repair */
+const stN=s=>s==='parts'?'doing':s,stageOf=x=>x.status==='done'?'done':stN(x.mst)||'new';
 const canMaint=x=>isMt(x)&&x.status!=='done'&&(isMgmt()||(isMaintP()&&maintDepts().includes(itemDept(x))));
-const stageTag=x=>{const s=stageOf(x);return `<span class="tag ${s==='done'||s==='fixed'?'ok':s==='new'?'n':'a'}">${esc(lab(STAGES,s))}${s==='parts'&&x.mdue?` · <span dir="ltr">${esc(x.mdue)}</span>`:''}</span>`};
+const stageTag=x=>{const s=stageOf(x);return `<span class="tag ${s==='done'||s==='fixed'?'ok':s==='new'?'n':'a'}">${esc(lab(STAGES,s))}</span>`};
 function maintHTML(x){
   if(!isMt(x))return '';
-  const log=x.mlog||[],late=stageOf(x)==='parts'&&x.mdue&&x.mdue<bizDate();
-  let h=`<div class="sec" data-raw><h3>${esc(L('متابعة الصيانة','Maintenance follow-up'))}</h3><div class="top">${stageTag(x)}${late?`<span class="tag r">${esc(L('تأخرت القطعة','The part is late'))}</span>`:''}</div>
+  const log=x.mlog||[];
+  let h=`<div class="sec" data-raw><h3>${esc(L('متابعة الصيانة','Maintenance follow-up'))}</h3><div class="top">${stageTag(x)}</div>
     ${x.dev&&devPage()?`<button class="irow" type="button" data-devopen="${esc(x.dev)}"><b class="t">🔧 ${esc(x.devName||L('جهاز','Device'))}</b><span class="v" dir="ltr">${esc(x.dev)}</span><small>${esc(L('افتح بطاقة الجهاز','Open the device card'))}</small></button>`:''}
     ${x.mcost!=null||x.mbill?`<p class="txt">${esc(L('التكلفة','Cost'))}: <b>${x.mcost!=null?riyal(x.mcost):'—'}</b>${x.mbill?` · ${esc(L('فاتورة رقم','Bill no.'))} <b>${esc(x.mbill)}</b>`:''}</p>`:''}
-    ${log.length?`<div class="talk">${log.map(m=>`<div class="tk"><span class="tkh">${esc(lab(STAGES,m.st))} · ${esc(m.byName||'')} · ${esc(fmtDay(m.at))}</span>${m.text?`<span class="tkb">${esc(m.text)}</span>`:''}${m.part?`<span class="tkb">${esc(L('رقم القطعة','Part number'))}: <bdi>${esc(m.part)}</bdi></span>`:''}${filesHTML(m.files,`depts/${itemDept(x)}/tfiles`)}</div>`).join('')}</div>`:`<p class="muted">${esc(L('لم يبدأ أحد بعد','Nobody has started yet'))}</p>`}</div>`;
+    ${log.length?`<div class="talk">${log.map(m=>`<div class="tk"><span class="tkh">${esc(lab(STAGES,stN(m.st)))} · ${esc(m.byName||'')} · ${esc(fmtDay(m.at))}</span>${m.text?`<span class="tkb">${esc(m.text)}</span>`:''}${m.part?`<span class="tkb">${esc(L('رقم القطعة','Part number'))}: <bdi>${esc(m.part)}</bdi></span>`:''}${filesHTML(m.files,`depts/${itemDept(x)}/tfiles`)}</div>`).join('')}</div>`:`<p class="muted">${esc(L('لم يبدأ أحد بعد','Nobody has started yet'))}</p>`}</div>`;
   if(canMaint(x)){
     const cur=stageOf(x);
-    h+=`<div class="sec" data-raw><h3>${esc(L('حدّث الصيانة','Update the repair'))}</h3><div class="mtst" role="radiogroup" aria-label="${esc(L('المرحلة','Stage'))}">${STAGES.slice(1,4).map(s=>`<label class="check"><input type="radio" name="mt_st" id="mt_${s[0]}" value="${s[0]}"${s[0]===cur?' checked':''}><span>${esc(L(s[0]==='fixed'?'تم الإصلاح':s[1],s[0]==='fixed'?'Repaired':s[2]))}</span></label>`).join('')}</div>
-      <div id="mt_dueBox"${cur==='parts'?'':' hidden'}><label for="mt_due">${esc(L('متى تصل القطعة؟','When does the part arrive?'))}</label><input id="mt_due" type="date" min="${bizDate()}" value="${esc(x.mdue||'')}"><p class="hint">${esc(L('يتوقف التذكير اليومي حتى هذا اليوم.','The daily reminder pauses until this day.'))}</p></div>
+    h+=`<div class="sec" data-raw><h3>${esc(L('حدّث الصيانة','Update the repair'))}</h3><div class="mtst" role="radiogroup" aria-label="${esc(L('المرحلة','Stage'))}">${STAGES.slice(1,3).map(s=>`<label class="check"><input type="radio" name="mt_st" id="mt_${s[0]}" value="${s[0]}"${s[0]===cur?' checked':''}><span>${esc(L(s[0]==='fixed'?'تم الإصلاح':s[1],s[0]==='fixed'?'Repaired':s[2]))}</span></label>`).join('')}</div>
       <label for="mt_text">${esc(L('ماذا عملت؟','What was done?'))}</label><textarea id="mt_text" rows="2"></textarea>${dictRow('mt_text')}
       <div style="margin-top:10px"><label for="mt_dev">${esc(L('رقم الجهاز (اختياري)','Device number (optional)'))}</label>${devInput('mt_dev',x.dev)}</div>
       <div class="grid sm" style="margin-top:10px"><div><label for="mt_part">${esc(L('رقم القطعة (اختياري)','Part number (optional)'))}</label><input id="mt_part" autocomplete="off" dir="ltr" maxlength="60"></div><div><label for="mt_cost">${esc(L('مجموع التكلفة (ريال، اختياري)','Total cost (SAR, optional)'))}</label><input id="mt_cost" type="number" inputmode="decimal" min="0" step="0.01" value="${x.mcost??''}"></div><div><label for="mt_bill">${esc(L('رقم الفاتورة (اختياري)','Bill number (optional)'))}</label><input id="mt_bill" autocomplete="off" value="${esc(x.mbill||'')}"></div></div>
@@ -1308,20 +1368,26 @@ function maintHTML(x){
   }
   return h;
 }
-document.addEventListener('change',e=>{if(e.target.name==='mt_st')$('mt_dueBox').hidden=e.target.value!=='parts'});
-let mtTab='open';
-/* management: every request however old, read when the page is first opened */
-function subMaint(){if(mtOn||!isMgmt()||!fs)return;mtOn=true;ALL_DEPTS.forEach(d=>dataSubs.push(fs.collection(`depts/${d}/notes`).where('kind','==','equipment').limit(400).onSnapshot(META,s=>{LIVE.notes['mt:'+d]=s.docs.map(docOf('notes',d));renderSoon()},fail)))}
-function renderMaint(){
-  subMaint();
-  const all=rows('notes').filter(isMt),n=s=>all.filter(x=>stageOf(x)===s).length,m=bizDate().slice(0,7),cost=sum(all.filter(x=>x.mcost!=null&&ksaDay(x.mAt||x.at).slice(0,7)===m),x=>x.mcost);
-  const T=[['open',L('كل المفتوحة','All open'),all.filter(x=>x.status!=='done').length],...STAGES.map(s=>[s[0],s[0]==='fixed'?L('بانتظار التأكيد','To confirm'):L(s[1],s[2]),n(s[0])])];
-  $('mtTabs').innerHTML=T.map(t=>`<button type="button" class="ntab" data-mtt="${t[0]}" aria-pressed="${t[0]===mtTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
-  $('mtCost').innerHTML=`${esc(L('تكلفة الصيانة هذا الشهر','Maintenance cost this month'))}: <b>${riyal(cost)}</b>`;
-  const rank={high:0,med:1,low:2},l=all.filter(x=>mtTab==='open'?x.status!=='done':stageOf(x)===mtTab).sort((a,b)=>(mtTab==='open'?(rank[a.urg]??1)-(rank[b.urg]??1):0)||sortInc(a,b));
-  keepTyping('mtList',waiting(ready('notes'),l.map(x=>{const days=Math.floor((Date.now()-x.at)/864e5);return itemRow(x,stageTag(x)+(x.status!=='done'&&days>0?` <span class="tag">${esc(L(`منذ ${days} يوم`,days===1?'1 day':`${days} days`))}</span>`:'')+(x.urg==='high'?` <span class="tag r">${esc(lab(URG,'high'))}</span>`:''))}).join(''),'لا توجد طلبات هنا ✓ · No requests here'));
+let mtTab='open',mtAuto=true,mtKeep=false;
+/* notes and repairs open on the new ones */
+function openOnNew(v,back){
+  if(v==='notes'){if(nKeep)nAuto=false;else if(!back||nFilter==='new')nAuto=true;nKeep=false}
+  if(v==='maint'){if(mtKeep)mtAuto=false;else if(!back||mtTab==='new')mtAuto=true;mtKeep=false}
 }
-$('mtTabs').addEventListener('click',e=>{const b=e.target.closest('[data-mtt]');if(b){mtTab=b.dataset.mtt;renderMaint()}});
+/* management: every request however old, read when the page is first opened */
+function subMaint(){if(mtOn||!isMgmt()||!fs)return;mtOn=true;myAll().forEach(d=>dataSubs.push(fs.collection(`depts/${d}/notes`).where('kind','==','equipment').limit(400).onSnapshot(META,s=>{LIVE.notes['mt:'+d]=s.docs.map(docOf('notes',d));renderSoon()},fail)))}
+function renderMaint(){
+  subMaint();perLine('mtPer',MTP,{all:1});if(MTP.p!=='a')needFrom(MTP.from);
+  const all=rows('notes').filter(x=>isMt(x)&&inL('maint',x.dept)&&inP(MTP,x.date)),n=s=>all.filter(x=>stageOf(x)===s).length,cost=sum(all,x=>x.mcost);
+  if(mtAuto){mtTab=n('new')?'new':'open';if(ready('notes'))mtAuto=false}
+  const T=STAGES.map(s=>[s[0],s[0]==='fixed'?L('بانتظار التأكيد','To confirm'):L(s[1],s[2]),n(s[0])]);T.splice(1,0,['open',L('كل المفتوحة','All open'),all.filter(x=>x.status!=='done').length]);
+  $('mtTabs').innerHTML=T.map(t=>`<button type="button" class="ntab" data-mtt="${t[0]}" aria-pressed="${t[0]===mtTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
+  $('mtCost').innerHTML=`${esc(L('تكلفة هذه الطلبات','Cost of these requests'))}: <b>${riyal(cost)}</b>`;
+  const rank={high:0,med:1,low:2},l=all.filter(x=>mtTab==='open'?x.status!=='done':stageOf(x)===mtTab).sort((a,b)=>(mtTab==='open'?(rank[a.urg]??1)-(rank[b.urg]??1):0)||sortInc(a,b));
+  const MR=x=>{const days=Math.floor((Date.now()-x.at)/864e5);return itemRow(x,(stageOf(x)!=='new'?stageTag(x):freshX(x)?'':`<span class="tag">${esc(L('لم يبدأ الإصلاح','Repair not started'))}</span>`)+(x.status!=='done'&&days>0?` <span class="tag">${esc(L(`منذ ${days} يوم`,days===1?'1 day':`${days} days`))}</span>`:'')+(x.urg==='high'?` <span class="tag r">${esc(lab(URG,'high'))}</span>`:''))},ur=mtTab==='open'?l.filter(x=>x.urg==='high'):[];
+  keepTyping('mtList',waiting(ready('notes'),urgBox('maint',ur,MR)+dayList('mt:'+mtTab,l.filter(x=>!ur.includes(x)),MR),'لا توجد طلبات هنا ✓ · No requests here'));
+}
+$('mtTabs').addEventListener('click',e=>{const b=e.target.closest('[data-mtt]');if(b){mtAuto=false;mtTab=b.dataset.mtt;renderMaint()}});
 /* opens the note form on the maintenance choice, for one device when it is known */
 function newMaint(no){location.hash='#incident';
   setTimeout(()=>{const q=document.querySelector('input[name=i_kind][value=equipment]');if(q&&!editing){q.checked=true;kStep='';markTiles('i_kinds');showGroups();if(no){$('i_dev').value=no;devShow('i_dev')}$('i_detail').focus()}},80)}
@@ -1335,11 +1401,11 @@ const devPage=()=>isMgmt()||isMaintP()||leadBranch().length>0;
 /* only the main user and the maintenance officer add devices or change them */
 const canDev=d=>!viewAs&&(role==='owner'||(role==='maint'&&(!d||maintDepts().includes(d))));
 const allDevs=()=>{const m=new Map();Object.values(DEVL).forEach(l=>l.forEach(x=>m.set(x.no,x)));return [...m.values()]};
-const devDepts=()=>(role==='maint'?maintDepts():isMgmt()||isMaintP()?ALL_DEPTS:sendDepts()).filter(d=>!deptOf(d).off);
+const devDepts=()=>(role==='maint'?maintDepts():isMgmt()||isMaintP()?myAll():sendDepts()).filter(d=>!deptOf(d).off);
 function subDevs(){
   if(devOn||!fs||!fbUser||!devPage())return;devOn=true;
-  const all=isMgmt()||(isMaintP()&&!(role==='maint'&&myBranches().length)),c=fs.collection('devices');
-  (all?[['*',c]]:myBranches().map(b=>[b,c.where('b','==',b)])).forEach(([k,q])=>{DEVRDY[k]=false;dataSubs.push(q.onSnapshot(META,s=>{DEVL[k]=s.docs.map(d=>d.data());DEVL[k].forEach(x=>{DEVC[x.no]=x});if(!s.metadata.fromCache)DEVRDY[k]=true;renderSoon()},fail))});
+  const c=fs.collection('devices');
+  myBranches().map(b=>[b,c.where('b','==',b)]).forEach(([k,q])=>{DEVRDY[k]=false;dataSubs.push(q.onSnapshot(META,s=>{DEVL[k]=s.docs.map(d=>d.data());DEVL[k].forEach(x=>{DEVC[x.no]=x});if(!s.metadata.fromCache)DEVRDY[k]=true;renderSoon()},fail))});
 }
 const devsReady=()=>devOn&&Object.values(DEVRDY).every(Boolean);
 const latinD=t=>String(t||'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
@@ -1397,7 +1463,9 @@ function renderDevs(){
   if(sb.dataset.h!==bh){const v=sb.value;sb.dataset.h=bh;sb.innerHTML=bh;sb.value=bs.some(b=>b[0]===v)?v:''}$('dv_bBox').hidden=bs.length<2;
   $('dvNew').hidden=!canDev();devHead();
   const ds=devDepts(),dh=`<option value="">${esc(pickLang(CHOOSE))}</option>`+DEPT_O.filter(d=>ds.includes(d[0])).map(d=>`<option value="${esc(d[0])}">${esc(L(d[1],d[2]))}</option>`).join('');if($('dv_d').dataset.h!==dh){const v=$('dv_d').value;$('dv_d').dataset.h=dh;$('dv_d').innerHTML=dh;$('dv_d').value=ds.includes(v)?v:ds.length===1?ds[0]:''}
-  $('dvTabs').innerHTML=[['all',L('كل الأجهزة','All devices'),on.length],['open',L('عليها طلب مفتوح','Open request'),on.filter(x=>st(x.no).open).length],['hot',L('تتعطل كثيراً','Break down often'),on.filter(x=>devHot(st(x.no))).length],['off',L('خارج الخدمة','Out of service'),l0.length-on.length]]
+  /* the numbers are of the chosen branch, like the list under them */
+  const lb=$('dv_b').value,lt=l0.filter(x=>!lb||x.b===lb),onB=lt.filter(x=>x.off!==true);
+  $('dvTabs').innerHTML=[['all',L('كل الأجهزة','All devices'),onB.length],['open',L('عليها طلب مفتوح','Open request'),onB.filter(x=>st(x.no).open).length],['hot',L('تتعطل كثيراً','Break down often'),onB.filter(x=>devHot(st(x.no))).length],['off',L('خارج الخدمة','Out of service'),lt.length-onB.length]]
     .map(t=>`<button type="button" class="ntab" data-dvt="${t[0]}" aria-pressed="${t[0]===dvTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
   const l=devView(st).sort((a,b)=>dvTab==='hot'?st(b.no).n90-st(a.no).n90||a.no.localeCompare(b.no,'en',{numeric:true}):a.no.localeCompare(b.no,'en',{numeric:true}));
   $('dvPrint').hidden=viewAs||!(isMgmt()||canDev())||!l.length||dvTab==='off';$('dvPrint').textContent=L(`⬇ ملصقات QR (${l.length})`,`⬇ QR stickers (${l.length})`);
@@ -1435,7 +1503,10 @@ $('fdv').addEventListener('submit',async e=>{
   const name=val('dv_name').slice(0,80),d=$('dv_d').value,maker=val('dv_maker').slice(0,80),serial=val('dv_serial').slice(0,60);
   if(!name){say('dvMsg','اكتب اسم الجهاز · Write the device\'s name',1);$('dv_name').focus();return}
   if(!canDev(d)||!d){say('dvMsg','اختر المكان · Choose the place',1);return}
-  const btn=$('dvSave'),b=deptOf(d).b,now=Date.now();btn.disabled=true;say('dvMsg','جاري الحفظ… · Saving…');
+  const btn=$('dvSave'),b=deptOf(d).b,now=Date.now(),tw=allDevs().find(x=>x.no!==dvEdit&&serial&&same(x.serial,serial));
+  if(tw){say('dvMsg',L(`الرقم التسلسلي مسجل للجهاز ${tw.no}: ${tw.name}`,`This serial number belongs to device ${tw.no}: ${tw.name}`),1);$('dv_serial').focus();return}
+  if(!dvEdit&&allDevs().some(x=>x.d===d&&!x.off&&same(x.name,name))&&!sureTwice(btn)){say('dvMsg',L('يوجد جهاز بنفس الاسم في هذا المكان. اضغط مرة ثانية إذا كان جهازاً آخر','A device with this name is already in this place. Tap again if it is another one'),1);return}
+  btn.disabled=true;say('dvMsg','جاري الحفظ… · Saving…');
   try{
     if(dvEdit){const no=dvEdit;await fs.doc('devices/'+no).update({name,d,b,maker,serial,upAt:now,upBy:myName()});devForm(null);$('dvNew').open=false;say('dvMsg','');note(L('تم الحفظ ✓','Saved ✓'),1);return}
     let n=await devNext(),no='';
@@ -1652,7 +1723,7 @@ $('b_paid').innerHTML=opts(PAID,'',CHOOSE);
    One source for all of them: the open places of the branch (Branches page). A place added or closed there changes every list */
 const brPlaces=b=>DEPTS.filter(d=>d.b===b&&!d.off);
 /* the branches this person works with; management and the offices: all */
-const visBr=()=>isMgmt()?BRANCHES.map(b=>b.id):uniq([...COLS.flatMap(readDepts),...sendDepts(),...depSendDepts()].map(d=>deptOf(d).b).filter(Boolean)).filter(b=>BRANCHES.some(x=>x.id===b&&!x.off));
+const visBr=()=>isMgmt()?myBranches():uniq([...COLS.flatMap(readDepts),...sendDepts(),...depSendDepts()].map(d=>deptOf(d).b).filter(Boolean)).filter(b=>BRANCHES.some(x=>x.id===b&&!x.off));
 const brOpts=()=>{const v=visBr();return BR.filter(b=>v.includes(b[0]))};
 /* fills a filter and hides it when there is nothing to choose between */
 function drawPick(id,list,blank){const s=$(id),k=JSON.stringify([list,LANG]);if(s.dataset.h!==k){const v=s.value;s.dataset.h=k;s.innerHTML=opts(list,'',blank);langify(s);s.value=list.some(x=>x[0]===v)?v:''}s.closest('div').hidden=list.length<2}
@@ -1720,7 +1791,7 @@ $('frs').addEventListener('submit',async e=>{
   e.preventDefault();if(!fs||!fbUser||viewAs||!isMgmt())return;
   const ar=val('rs_ar').slice(0,80),en=val('rs_en').slice(0,80),c=[...document.querySelectorAll('#rs_c input:checked')].map(i=>i.value);
   if(!ar){say('rsMsg','اكتب اسم البند · Write the item\'s name',1);$('rs_ar').focus();return}
-  if(REPX.some(q=>q.id!==rsEdit&&norm(q.ar)===norm(ar))){say('rsMsg','هذا البند موجود · This item is already there',1);return}
+  if(REPX.some(q=>q.id!==rsEdit&&(same(q.ar,ar)||same(q.en,en)))){say('rsMsg','هذا البند موجود · This item is already there',1);return}
   if(!rsEdit&&REPX.length>=30){say('rsMsg','30 بنداً كحد أقصى · 30 items at most',1);return}
   const was=rsEdit,l=was?REPX.map(q=>q.id===was?{...q,ar,en,c}:q):[...REPX,{id:'q'+Date.now().toString(36),ar,en,k:$('rs_k').value,c}];
   $('rsBtn').disabled=true;try{await saveRepX(l);REPX=l;rsFill(null);say('rsMsg',was?'تم الحفظ ✓ · Saved ✓':'أُضيف ✓ يظهر الآن في تقرير نهاية اليوم · Added ✓ It now shows in the end-of-day report')}catch(err){say('rsMsg',errText(err),1)}finally{$('rsBtn').disabled=false}
@@ -1767,13 +1838,11 @@ const canLate=()=>role==='brmgr'||role==='owner';
 /* cash goes only to a registered person who may deposit it */
 let DEPL=[];
 const depPeople=us=>Object.entries(us).filter(([,u])=>u.dep===true&&ACTIVE_ROLES.includes(u.role)).sort((a,b)=>a[0]<b[0]?-1:1).map(([id,u])=>({id,name:u.name||'',role:u.role,b:u.branch||(u.dept?deptOf(u.dept).b:'')||'',...((u.branches||[]).length?{bs:u.branches}:{})}));
-/* cash goes to someone of the same branch, or to management and the office people the main user allowed.
-   The main warehouse serves every branch; a warehouse officer of one branch belongs to it */
-const OFFICE_CASH=['owner','ceo','opsmgr','accountant','hr','procurement'],officeCash=p=>OFFICE_CASH.includes(p.role)||(p.role==='whead'&&['','wh'].includes(p.b||''));
+/* cash goes only to someone the main user allowed, in a branch chosen for them: management and the office too */
 const inPlace=(p,b)=>(!!p.b&&p.b===b)||(p.bs||[]).includes(b);
-const receiversOf=b=>(isMgmt()?depPeople(users):DEPL).filter(p=>officeCash(p)||inPlace(p,b));
+const receiversOf=b=>(isMgmt()?depPeople(users):DEPL).filter(p=>inPlace(p,b));
 /* what each branch's record holds: its own people only, so no branch reads another's */
-const depFor=(b,dep)=>b==='office'?dep.filter(officeCash):dep.filter(p=>!officeCash(p)&&inPlace(p,b));
+const depFor=(b,dep)=>dep.filter(p=>inPlace(p,b));
 function drawDepTo(){
   const b=deptOf($('h_dept').value).b,l=receiversOf(b).filter(p=>!fbUser||p.id!==fbUser.uid).sort((x,y)=>(x.b===b?0:1)-(y.b===b?0:1)||String(x.name).localeCompare(String(y.name))),el=$('h_to'),v=el.value;
   const h=`<option value="">${esc(CHOOSE)}</option>`+l.map(p=>`<option value="${esc(p.id)}">${esc([p.name,ROLE_L[p.role]?L(...ROLE_L[p.role]):'',p.b?brL(p.b):''].filter(Boolean).join(' — '))}</option>`).join('');
@@ -1832,8 +1901,9 @@ $('fc').addEventListener('submit',async e=>{
   if(!cashSendDepts().includes(dept)){say('cMsg','اختر الفرع · Choose the branch',1);return}
   if(!$('c_shift').value){say('cMsg','اختر الوردية · Choose the shift',1);cFocus('c_shift');return}
   if(!T.any){say('cMsg','أدخل مبالغ المبيعات · Enter the sales amounts',1);cFocus('c_cash');return}
-  if(T.foodics==null){say('cMsg','أدخل صافي المبيعات في فودكس · Enter the net sales per Foodics',1);cFocus('c_foodics');return}
+  if(T.foodics==null){say('cMsg','أدخل مبيعات فودكس · Enter the Foodics sales',1);cFocus('c_foodics');return}
   if(T.diff&&Math.abs(T.diff)>=0.01&&!val('c_mnote')){say('cMsg','اكتب سبب الفرق · Explain the difference',1);cFocus('c_mnote');return}
+  if(!cPick.items.length){say('cMsg','أرفق صورة التقفيل أو ملفه، بدونها لا يُرسل · Attach a photo or file of the closing; it can\'t be sent without one',1);$('c_att').scrollIntoView({block:'center'});return}
   if(!dateOk('c_date','cMsg')){cFocus('c_date');return}
   const who=role==='cashier'?{id:fbUser.uid,name:myName()}:branchPeople(deptOf(dept).b).find(p=>p.id===$('c_who').value);
   if(!who){say('cMsg','اختر اسم الكاشير · Choose the cashier',1);cFocus('c_who');return}
@@ -1844,6 +1914,7 @@ $('fc').addEventListener('submit',async e=>{
   btn.disabled=true;say('cMsg','جاري الإرسال… · Sending…');
   try{
     const fr=await saveFiles(`depts/${dept}/mfiles`,cPick.items);
+    if(!fr.files.length){say('cMsg',fr.big?'ملف PDF كبير جداً، صوّره بدلاً من ذلك · The PDF is too large; take a photo of it instead':'لم نتمكن من حفظ المرفق، حاول مرة ثانية · The attachment couldn\'t be saved, try again',1);return}
     const ops={};for(const k in C_OPS){const el=$(C_OPS[k]),v=OPS_NUM.has(k)?num(el.value):el.value.trim();if(v!==null&&v!=='')ops[k]=v}
     const doc=Object.assign({t:'cash',date:day,at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,cashier:who.name,cashierUid:who.id,h3:false,h15:false,...(late?{late:true}:{}),shift:$('c_shift').value},T.v,
       {card:T.B,apps:T.C,total:T.actual,foodics:T.foodics,diff:T.diff,note:val('c_mnote'),orders:num($('c_orders').value),ops,opnotes:val('c_opnotes'),notes:val('c_notes'),files:fr.files,void:false});
@@ -1908,7 +1979,9 @@ $('fp').addEventListener('submit',async e=>{
   if(!t){say('pMsg','اختر نوع الجزاء أو القرار · Choose the penalty or decision',1);$('p_type').focus();return}
   if(!val('p_what')){say('pMsg','اكتب ماذا حدث · Write what happened',1);$('p_what').focus();return}
   if(t==='deduct'&&!(num($('p_amount').value)>0)){say('pMsg','أدخل مبلغ الخصم · Enter the deduction amount',1);$('p_amount').focus();return}
-  const btn=$('pBtn');btn.disabled=true;say('pMsg','جاري الإرسال… · Sending…');
+  const btn=$('pBtn');
+  if(allStaff().some(x=>!x.void&&x.dept===dept&&x.type===t&&same(x.emp,val('p_emp'))&&x.date===($('p_date').value||bizDate()))&&!sureTwice(btn)){say('pMsg','نفس الجزاء لنفس الموظف في نفس اليوم موجود. اضغط مرة ثانية إذا كان جزاءً آخر · The same penalty for this employee on this day is already there. Tap again if this is another one.',1);return}
+  btn.disabled=true;say('pMsg','جاري الإرسال… · Sending…');
   try{
     const fr=await saveFiles(`depts/${dept}/pfiles`,pPick.items);
     const now=Date.now(),doc={files:fr.files,t:isHR()?'hr':'pen',date:$('p_date').value||bizDate(),at:now,dept,uid:fbUser.uid,byName:myName(),byRole:role,
@@ -1951,7 +2024,7 @@ $('fd').addEventListener('submit',async e=>{
 /* one line per drink: easy to read on a phone */
 function drinkRow(x,del){
   return `<div class="rl" data-col="drinks" data-dept="${esc(x.dept)}" data-id="${esc(x.id)}"><div class="rlh"><span data-raw><b>${esc(x.emp)}</b>${x.extra?` <span class="tag r">⚠ ${esc(x.k==='meal'?L('وجبة ثانية','2nd meal'):L('مشروب ثانٍ','2nd drink'))}</span>`:''}</span><b class="amt">${num(x.price)==null?'—':esc(sar(num(x.price)))}</b></div>
-    <div class="rlb">${x.k==='meal'?'🍽 '+esc(L('وجبة','Meal')):'☕ '+esc(L('مشروب','Drink'))}: <span data-raw>${esc(x.drink)}</span> <span class="muted">· ${esc(x.date)} ${esc(fmtTime(x.at))} · ${esc(L('سجّله','by'))} <span data-raw>${esc(x.byName||'')}</span></span>${del&&fbUser&&x.uid===fbUser.uid?' <button class="x" type="button" data-deldrink>حذف · Delete</button>':''}</div></div>`;
+    <div class="rlb">${x.k==='meal'?'🍽 '+esc(L('وجبة','Meal')):'☕ '+esc(L('مشروب','Drink'))}: <span data-raw>${esc(x.drink)}</span> <span class="muted">· ${brT(deptOf(x.dept).b)} <b class="dt" dir="ltr">${esc(x.date)} ${esc(fmtTime(x.at))}</b> · ${esc(L('سجّله','by'))} <span data-raw>${esc(x.byName||'')}</span></span>${del&&fbUser&&x.uid===fbUser.uid?' <button class="x" type="button" data-deldrink>حذف · Delete</button>':''}</div></div>`;
 }
 const drinkList=(list,del)=>`<div class="rlist">${list.map(x=>drinkRow(x,del)).join('')}</div>`;
 /* waiters, baristas, cashiers and the others log only their own, for today */
@@ -1987,14 +2060,14 @@ function xAuto(){
   const cash=allCash().filter(c=>!c.void&&c.date===d&&deptOf(c.dept).b===b),bills=allBuys().filter(x=>!x.void&&x.date===d&&deptOf(x.dept).b===b);
   const tot=sum(cash,c=>c.total),fo=sum(cash,c=>cashSales(c)),ord=sum(cash,c=>c.orders),bt=sum(bills,x=>x.amount);
   if(isStock(b)){$('x_auto').textContent=L(`الفواتير المرسلة: ${bills.length} بمجموع ${sar(bt)} ريال.`,`Bills sent: ${bills.length}, total ${sar(bt)} SAR.`);return}
-  $('x_auto').textContent=L(`من تقارير الكاشير (${cash.length}): الفعلي ${sar(tot)}، فودكس ${sar(fo)}، الطلبات ${ord}. الفواتير المرسلة: ${bills.length} بمجموع ${sar(bt)} ريال.`,
-    `From the cashier reports (${cash.length}): actual ${sar(tot)}, Foodics ${sar(fo)}, ${ord} orders. Bills sent: ${bills.length}, total ${sar(bt)} SAR.`);
+  $('x_auto').textContent=L(`من التقفيلات (${cash.length}): الفعلي ${sar(tot)}، فودكس ${sar(fo)}، الطلبات ${ord}. الفواتير المرسلة: ${bills.length} بمجموع ${sar(bt)} ريال.`,
+    `From the closings (${cash.length}): actual ${sar(tot)}, Foodics ${sar(fo)}, ${ord} orders. Bills sent: ${bills.length}, total ${sar(bt)} SAR.`);
   calcX();
 }
-function renderAccForm(){xBoxes()}
+function renderAccForm(){xBranches();xBoxes()}
 $('x_type').addEventListener('change',xBranches);
 /* the daily check of a sales branch is the final review; here it is for the warehouse and the main kitchen */
-function xBranches(){const day=$('x_type').value==='day',l=BR.filter(b=>!day||isStock(b[0])),el=$('x_branch'),cur=el.value,k=day?'1':'0';if(el.dataset.day===k)return;el.dataset.day=k;el.innerHTML=opts(l,l.some(b=>b[0]===cur)?cur:l[0][0]);if(day)xBoxes()}
+function xBranches(){const day=$('x_type').value==='day',l=BR.filter(b=>(!day||isStock(b[0]))&&myBranches().includes(b[0])),el=$('x_branch'),cur=el.value,k=(day?'1':'0')+LANG+l.map(b=>b[0]).join();if(el.dataset.day===k)return;el.dataset.day=k;el.innerHTML=opts(l,l.some(b=>b[0]===cur)?cur:(l[0]||[''])[0]);langify(el);if(day)xBoxes()}
 xBranches();
 ['x_type','x_branch','x_date'].forEach(i=>$(i).addEventListener('change',xBoxes));
 $('fa2').addEventListener('input',e=>{if(/^x_(foodics|cash|card|apps)$/.test(e.target.id))calcX()});
@@ -2058,7 +2131,7 @@ const opsLine=o=>{if(!o)return '';const p=[];
 /* a shortage is red, extra money is amber: said in words, not only by colour */
 const diffTag=v=>num(v)?`<span class="tag ${v<0?'r':'a'}">${esc(v<0?L('عجز','Short'):L('زيادة','Over'))} <span dir="ltr">${esc(sgn(v))}</span></span>`:'';
 function cashCard(c,mode){
-  const d=c._dept||c.dept,base=`depts/${d}/mfiles`,tags=['<span class="tag">تقرير الكاشير · Cashier report</span>'];
+  const d=c._dept||c.dept,base=`depts/${d}/mfiles`,tags=['<span class="tag">تقفيل اليوم · Day closing</span>'];
   if(c.shift)tags.push(`<span class="tag">${esc(lab(SHIFTS,c.shift))}</span>`);
   if(num(c.diff))tags.push(`${diffTag(c.diff)}`);
   if(c.chk)tags.unshift(chkTag(c));
@@ -2070,7 +2143,7 @@ function cashCard(c,mode){
   const o=c.ops||{},oText=OPS.filter(x=>!OPS_NUM.has(x[0])&&o[x[0]]).map(x=>[x[1]+' · '+x[2],o[x[0]]]);
   return `<article class="iss money${c.void?' done void':num(c.diff)<0?' short':''}" data-col="money" data-dept="${esc(d)}" data-id="${esc(c.id||'')}">
     <div class="top">${tags.join('')}${net!=null?`<b class="amt">${riyal(net)}</b>`:''}</div>
-    <div class="meta">${esc(deptS(d))} · ${esc(c.date)} ${esc(fmtTime(c.at))} · ${esc(c.cashier||c.byName||'')}</div>
+    <div class="meta wh">${brT(deptOf(d).b)} ${placeL(d)?`<span>${esc(placeL(d))}</span>`:''}<b class="dt" dir="ltr">${esc(c.date)}</b> ${esc(fmtTime(c.at))} · ${esc(c.cashier||c.byName||'')}</div>
     ${line?`<div class="mline" data-raw>${line}</div>`:''}
     ${opsLine(o)?`<div class="mline" data-raw>${esc(opsLine(o))}</div>`:''}
     ${c.note?`<div class="kv1"><span class="lbl">سبب الفرق · Reason for the difference</span><p class="txt">${esc(c.note)}</p></div>`:''}
@@ -2078,7 +2151,7 @@ function cashCard(c,mode){
     ${c.notes?`<p class="txt">${esc(c.notes)}</p>`:''}
     ${filesHTML(c.files,base)}
     <details class="more"><summary>كل المبالغ والعمليات · All amounts and operations</summary><div class="kv">${det.map(r=>`<div><span>${esc(r[0])}</span>${esc(sar(num(r[1])))}</div>`).join('')}${oText.map(r=>`<div><span>${esc(r[0])}</span>${esc(r[1])}</div>`).join('')}</div></details>
-    <div class="xopen">${closingBtn(c)}</div>${moneyActions(c)}${xfoot(c,mode)}</article>`;
+    <div class="xopen"></div>${moneyActions(c)}${xfoot(c,mode)}</article>`;
 }
 function buyCard(b,mode){
   const d=b._dept||b.dept,col=b._c||'buys',base=`depts/${d}/${col==='money'?'mfiles':'bfiles'}`,tags=['<span class="tag">مشتريات · Purchase</span>'];
@@ -2089,7 +2162,7 @@ function buyCard(b,mode){
   const items=(b.items||[]).length?`<ul class="items">${b.items.map(i=>`<li data-raw>${esc(i.n)}${i.q?' × '+esc(i.q):''}${i.a!=null?' — '+esc(sar(i.a)):''}</li>`).join('')}</ul>`:b.what?`<p class="txt"><b>${esc(b.what)}</b></p>`:'';
   return `<article class="iss money buy${b.void?' done void':''}" data-col="${esc(col)}" data-dept="${esc(d)}" data-id="${esc(b.id||'')}">
     <div class="top">${tags.join('')}<b class="amt">${riyal(b.amount)}</b></div>
-    <div class="meta">${esc(deptS(d))} · ${esc(b.date)} ${esc(fmtTime(b.at))} · ${esc(b.byName||'')}${b.shop?' · '+esc(b.shop):''}</div>
+    <div class="meta wh">${brT(deptOf(d).b)} ${placeL(d)?`<span>${esc(placeL(d))}</span>`:''}<b class="dt" dir="ltr">${esc(b.date)}</b> ${esc(fmtTime(b.at))} · ${esc(b.byName||'')}${b.shop?' · '+esc(b.shop):''}</div>
     ${items}${b.note?`<p class="txt">${esc(b.note)}</p>`:''}
     ${filesHTML(b.files,base)}${moneyActions(b)}${xfoot(b,mode)}</article>`;
 }
@@ -2108,17 +2181,17 @@ function penCard(p,mode){
 
   return `<article class="iss pen" data-col="staff" data-dept="${esc(d)}" data-id="${esc(p.id||'')}">
     <div class="top">${tags.join('')}</div>
-    <div class="meta">${esc(deptS(d))} · ${esc(p.date)} · ${esc(p.byName||'')}</div>
+    <div class="meta wh">${brT(deptOf(d).b)} ${placeL(d)?`<span>${esc(placeL(d))}</span>`:''}<b class="dt" dir="ltr">${esc(p.date)}</b> · ${esc(p.byName||'')}</div>
     <h4 class="emp" data-raw>${esc(p.emp||'')}</h4>
     ${p.what?`<p class="txt">${esc(p.what)}</p>`:''}${filesHTML(p.files,`depts/${d}/pfiles`)}${act}${xfoot(p,mode)}</article>`;
 }
 function finCard(f){
   if(f.t==='final'){
     const K=(k,a,e)=>{const s=(f.sent||{})[k],v=(f.v||{})[k];return v==null&&s==null?'':`<tr${(s||0)!==(v||0)?' class="fixed1"':''}><td>${esc(L(a,e))}</td><td class="n">${esc(k==='orders'?String(s??'—'):sar(s))}</td><td class="n"><b>${esc(k==='orders'?String(v??'—'):sar(v))}</b></td></tr>`};
-    return `<article class="iss fin" data-raw><div class="deth"><h4 class="emp">${esc(brL(f.branch))} · ${esc(f.date)}</h4><b class="amt">${riyal(cashSales(f))}</b></div>
+    return `<article class="iss fin" data-raw><div class="deth"><h4 class="emp">${brT(f.branch)} <span dir="ltr">${esc(f.date)}</span></h4><b class="amt">${riyal(cashSales(f))}</b></div>
       <div class="top"><span class="tag ok">✓ ${esc(L('النسخة النهائية','Final copy'))}</span>${f.status==='diff'?`<span class="tag a">${esc(L('فيها تعديل','Corrected'))}</span>`:''}${finalOk(f)?'':`<span class="tag r">${esc(L('وصل تقفيل بعد الاعتماد، تحتاج مراجعة','A closing arrived later; review again'))}</span>`}${num(f.diff)?`<span class="tag ${f.diff<0?'r':'a'}">${esc(L('الفرق','Difference'))} <span dir="ltr">${esc(sgn(f.diff))}</span></span>`:''}</div>
       <div class="meta">${esc(L('اعتمدها','Approved by'))} ${esc(f.lastBy||f.byName||'')} · ${esc(fmtDay(f.at))}</div>
-      <p class="txt">${esc(L('الشبكة المستلمة في البنك: ','Card money received in the bank: '))}<b>${f.bank==null?esc(L('لم تُراجع بعد','not checked yet')):riyal(f.bank)+(f.bank-(num(f.card)||0)?` <span dir="ltr" class="neg">(${esc(sgn(Math.round((f.bank-f.card)*100)/100))})</span>`:' ✓')}</b></p>${f.note?`<p class="txt">${esc(f.note)}</p>`:''}
+      ${f.bank==null?'':`<p class="txt">${esc(L('الشبكة المستلمة في البنك: ','Card money received in the bank: '))}<b>${riyal(f.bank)}</b></p>`}${f.note?`<p class="txt">${esc(f.note)}</p>`:''}
       <details class="more"><summary>${esc(L('المرسل والنهائي','Sent and final'))}</summary><div class="tablewrap"><table class="tbl sm"><thead><tr>${TH('البند','Item')}${TH('المرسل','Sent')}${TH('النهائي','Final')}</tr></thead><tbody>${REV.map(k=>K(...k)).join('')}</tbody></table></div>${(f.hist||[]).length?`<p class="hint" style="padding:0 12px 12px">${esc(L('نسخ سابقة: ','Earlier versions: '))}${f.hist.map(h=>esc(fmtDay(h.at)+' ('+sar(h.total)+')')).join('، ')}</p>`:''}</details></article>`}
   const tags=[`<span class="tag">${esc(lab(XTYPES,f.t))}</span>`,`<span class="tag ${f.status==='ok'?'ok':f.status==='diff'?'r':'a'}">${esc(lab(XSTATUS,f.status))}</span>`];
   const K=(ar,en,v,money)=>v==null?null:[ar+' · '+en,money?sar(v):String(v)];
@@ -2159,7 +2232,7 @@ function renderMine(){
   const dd=uniq([...readNoteDepts(),...cashDepts(),...buyDepts(),...staffDepts(),...readDepts('stock'),...readDepts('deps')]).filter(d=>!deptOf(d).off),box=$('mineDeptBox'),uid=fbUser&&fbUser.uid;
   box.hidden=dd.length<2;
   if($('mineDept').dataset.list!==dd.join()){$('mineDept').innerHTML=opts(DEPT_O.filter(x=>dd.includes(x[0])),'',L('كل الأقسام','All departments'));$('mineDept').dataset.list=dd.join()}
-  const dep=$('mineDept').value,inD=x=>!dep||x.dept===dep;
+  const dep=$('mineDept').value,inD=x=>(!dep||x.dept===dep)&&(!LB.mine||(x.branch||deptOf(x.dept).b)===LB.mine);
   const has={notes:noteDepts().length>0,reports:cashSendDepts().length>0||repAll().length>0,buys:buySendDepts().length>0,pen:penSendDepts().length>0,stock:stockSendDepts().length>0,deps:depSendDepts().length>0,drinks:drinkSendDepts().length>0};
   const cats=MINE_CATS.filter(c=>c[0]==='all'||has[c[0]]);
   $('mineCats').innerHTML=cats.map(c=>`<button type="button" class="chip" data-mc="${c[0]}" aria-pressed="${c[0]===mineCat}">${c[1]} · ${c[2]}</button>`).join('');
@@ -2167,10 +2240,10 @@ function renderMine(){
   $('mineHint').textContent='يراها أنت والمدير التنفيذي ومدير التشغيل، ومن أعطته الإدارة صلاحية. التقفيل والفواتير يراها المحاسب، والجزاءات الموارد البشرية، وطلبات الصيانة مسؤول الصيانة · You, the CEO and the operations manager see these, and anyone management gave permission. Maintenance sees the maintenance requests. The accountant sees closings and bills, HR the penalties.';
   const own=x=>x.uid===uid||x.cashierUid===uid;
   const pick={notes:()=>allItems().filter(x=>own(x)&&(x.t==='inc'||x.t==='quick')),reports:()=>[...allItems().filter(x=>own(x)&&x.t==='rep'),...allCash().filter(own)],buys:()=>allBuys().filter(own),pen:()=>allStaff().filter(own),stock:()=>allStock().filter(own),deps:()=>allDeps().filter(own),drinks:()=>[]};
-  if(mineCat==='drinks'){const l=rows('drinks').filter(inD);$('mList').innerHTML=l.length?`${drinkList(l,0)}`:waiting(ready('drinks'),'','لا يوجد شيء هنا · Nothing here');return}
-  const list=(mineCat==='all'?['notes','reports','buys','pen','stock','deps'].filter(k=>has[k]).flatMap(k=>pick[k]()):pick[mineCat]()).filter(inD).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,150);
+  if(mineCat==='drinks'){const l=rows('drinks').filter(inD);$('mList').innerHTML=l.length?dayList('mdr',l,x=>drinkRow(x,0)):waiting(ready('drinks'),'','لا يوجد شيء هنا · Nothing here');return}
+  const list=(mineCat==='all'?['notes','reports','buys','pen','stock','deps'].filter(k=>has[k]).flatMap(k=>pick[k]()):pick[mineCat]()).filter(inD).sort(sortInc);
   const gone=['all','reports'].includes(mineCat)&&!viewAs?OLDSENT.filter(inD):[];
-  keepTyping('mList',waiting(ready('notes'),list.map(x=>itemRow(x)).join(''),gone.length?'':'لا يوجد شيء هنا · Nothing here')
+  keepTyping('mList',waiting(ready('notes'),dayList('mine:'+mineCat,list,x=>itemRow(x),{older:list.length>0}),gone.length?'':'لا يوجد شيء هنا · Nothing here')
     +(gone.length?`<details class="more"><summary>${esc(L(`تقفيلات سابقة: ${gone.length}`,`Earlier closings: ${gone.length}`))}</summary><p class="hint">${esc(L('مضى عليها 3 أيام، فلم تعد أرقامها تظهر لك. هي محفوظة عند الإدارة والمحاسب.','More than 3 days old, so you no longer see the figures. Management and the accountant keep them.'))}</p>${gone.slice(0,60).map(x=>`<div class="irow" data-raw><b class="t">✓ ${esc(L('تقفيل','Closing'))} · ${esc(x.date)}</b><span class="v"></span><small>${esc(deptS(x.dept))} · ${esc(lab(SHIFTS,x.shift))}</small></div>`).join('')}</details>`:''));
 }
 $('mineCats').addEventListener('click',e=>{const c=e.target.closest('[data-mc]');if(!c)return;mineCat=c.dataset.mc;renderMine();hydratePhotos();hydrateFiles()});
@@ -2178,9 +2251,9 @@ $('mineDept').addEventListener('change',()=>{renderMine();hydratePhotos();hydrat
 
 /* ---------- the daily report: one branch at a time, laid out like the paper form ---------- */
 let tBranch='';
-const branchScope=()=>isMgmt()?BRANCHES.filter(b=>!b.off).map(b=>b.id):uniq([...noteSee(),...moneySee()].map(d=>deptOf(d).b));
+const branchScope=()=>isMgmt()?BRANCHES.filter(b=>!b.off&&myBranches().includes(b.id)).map(b=>b.id):uniq([...noteSee(),...moneySee()].map(d=>deptOf(d).b));
 /* a chef's daily report has the kitchen, not the sales */
-const seesSales=b=>isMgmt()||moneySee().some(d=>deptOf(d).b===b),seesNoteD=d=>isMgmt()||noteSee().includes(d);
+const seesSales=b=>isMgmt()?myBranches().includes(b):moneySee().some(d=>deptOf(d).b===b),seesNoteD=d=>isMgmt()?myBranches().includes(deptOf(d).b):noteSee().includes(d);
 function branchData(b,d){
   const inB=x=>deptOf(x.dept).b===b&&x.date===d,notes=allItems().filter(inB);
   return {notes,inc:notes.filter(x=>x.t==='inc'),quick:notes.filter(x=>x.t==='quick'),reps:latestReps(notes.filter(x=>x.t==='rep')),
@@ -2188,7 +2261,7 @@ function branchData(b,d){
 }
 const ROWS_SALES=[['cash','الكاش (أ)','Cash (A)'],['mada','مدى','Mada'],['visa','فيزا','Visa'],['mc','ماستركارد','Mastercard'],['card','مجموع الشبكة (ب)','Total card (B)','tot'],
   ['kapp','تطبيق كنزو','Kenzo App'],['hunger','هنقرستيشن','HungerStation'],['jahez','جاهز','Jahez'],['toyou','تويو','ToYou'],['keeta','كيتا','Keeta'],['chefz','ذا شفز','The Chefz'],['apps','مجموع التطبيقات (ج)','Total apps (C)','tot'],
-  ['total','صافي المبيعات الفعلي (أ+ب+ج)','Actual net sales (A+B+C)','grand'],['foodics','صافي المبيعات في فودكس','Net sales per Foodics','grand'],['diff','الفرق (+ / −)','Variance (+ / −)','grand'],['orders','عدد الطلبات (فودكس)','Orders (Foodics)','']];
+  ['total','المبيعات الفعلية (أ+ب+ج)','Actual sales (A+B+C)','grand'],['foodics','مبيعات فودكس','Foodics sales','grand'],['diff','الفرق (+ / −)','Difference (+ / −)','grand'],['orders','عدد الطلبات (فودكس)','Orders (Foodics)','']];
 /* the 13 lines of the paper form's operations section, in its order */
 const ROWS_OPS=[['l86','قائمة 86 (غير متوفر)','86 list (unavailable)'],['cancel','طلبات ملغاة','Cancelled orders'],['ret','طلبات مرتجعة','Returned orders'],['lost','المفقودات','Lost and found'],
   ['maint','الصيانة','Maintenance issues'],['wait','قائمة الانتظار (عدد)','Waiting list (no.)'],['waitmin','متوسط الانتظار (دقيقة)','Avg. waiting time (min)'],['peak','ساعة الذروة','Peak hour'],
@@ -2213,15 +2286,15 @@ function opsTable(ops){
 /* the warehouse and the main kitchen: only purchases, returns, waste, expiry and what waits to be checked */
 function stockReport(b,d){
   const reps=latestReps(allItems().filter(x=>x.t==='rep'&&x.date===d&&deptOf(x.dept).b===b));
-  return `<div class="dr"><h2>${esc(brL(b))}</h2><div class="sub2">${esc(L('التقرير اليومي','Daily report'))} · ${esc(d)}</div>${stockHTML(b,d,d,false)}${reps.length?`<h3>${esc(L('تقرير نهاية اليوم','End-of-day report'))}</h3>${reps.map(r=>itemRow(r)).join('')}`:''}</div>`;
+  return `<div class="dr"><h2>${brT(b)}</h2><div class="sub2">${esc(L('التقرير اليومي','Daily report'))} · <b>${esc(dayName(d))}</b> <span dir="ltr">${esc(d)}</span></div>${stockHTML(b,d,d,false)}${reps.length?`<h3>${esc(L('تقرير نهاية اليوم','End-of-day report'))}</h3>${reps.map(r=>itemRow(r)).join('')}`:''}</div>`;
 }
 function branchReport(b,d){
   if(isStock(b))return stockReport(b,d);
   const x=branchData(b,d),br=BRANCHES.find(v=>v.id===b)||{},sales=seesSales(b)?deptsOfBranch(b).filter(id=>deptOf(id).sales):[],others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&seesNoteD(id)&&((!deptOf(id).off&&deptOf(id).cat!=='housing')||x.reps.some(v=>v.dept===id)));
-  let h=`<div class="dr"><h2>${esc(br.brand||'')} · ${esc(L('التقرير اليومي','Daily report'))}</h2><div class="sub2">${esc(brL(b))} · ${esc(d)}</div>`;
+  let h=`<div class="dr"><h2>${esc(br.brand||'')} · ${esc(L('التقرير اليومي','Daily report'))}</h2><div class="sub2">${brT(b)} <b>${esc(dayName(d))}</b> <span dir="ltr">${esc(d)}</span></div>`;
   if(sales.length){
     const co=cashOps(x.cash)[0],legacy=x.reps.find(r=>deptOf(r.dept).sales);
-    h+=`<h3>1. ${esc(L('ملخص المبيعات','Sales summary'))}</h3>`+(x.cash.length?salesTable(x.cash):`<p class="muted">${esc(L('لم يُرسل تقرير كاشير بعد','No cashier report yet'))}</p>`);
+    h+=`<h3>1. ${esc(L('ملخص المبيعات','Sales summary'))}</h3>`+(x.cash.length?salesTable(x.cash):`<p class="muted">${esc(L('لم يُرسل التقفيل بعد','No closing yet'))}</p>`);
     h+=`<h3>2. ${esc(L('العمليات والخدمة','Operations and service'))}</h3>`+opsTable(co?co.ops:legacy&&legacy.ops||{});
     const notes=x.cash.flatMap(c=>[c.note&&[c,L('سبب الفرق','Reason for the difference'),c.note],c.opnotes&&[c,L('ملاحظات','Notes'),c.opnotes]].filter(Boolean));
     h+=`<h3>3. ${esc(L('ملاحظات التشغيل','Operational notes'))}</h3>`+(notes.length?notes.map(([c,t,v])=>`<p class="txt"><b data-raw>${esc(c.cashier||c.byName||'')} (${esc(lab(SHIFTS,c.shift))}) — ${esc(t)}:</b> ${esc(v)}</p>`).join(''):'<p class="muted">—</p>');
@@ -2257,128 +2330,101 @@ function branchReport(b,d){
 function branchCards(bs,d){
   return `<div class="bcards">${bs.map(b=>{
     const x=branchData(b,d),sd=x.cash.length,fo=sum(x.cash,c=>cashSales(c)),ord=sum(x.cash,c=>c.orders);
-    const others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&deptOf(id).cat!=='housing'&&seesNoteD(id)&&(!deptOf(id).off||x.reps.some(r=>r.dept===id))),sent=others.filter(id=>x.reps.some(r=>r.dept===id)).length,hasSales=seesSales(b)&&deptsOfBranch(b).some(id=>deptOf(id).sales);
+    const others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&seesNoteD(id)&&(x.reps.some(r=>r.dept===id)||(!deptOf(id).off&&wantsRep(id)))&&deptOf(id).cat!=='housing'),sent=others.filter(id=>x.reps.some(r=>r.dept===id)).length,hasSales=seesSales(b)&&deptsOfBranch(b).some(id=>deptOf(id).sales);
     const open=x.inc.concat(x.quick).filter(i=>i.status!=='done').length;
     if(isStock(b)){const s=stockData(b,d,d),R2=(a,v)=>`<div class="row2"><span>${esc(a)}</span><b>${v}</b></div>`;
-      return `<button type="button" class="bcard" data-br="${esc(b)}"><h3>${esc(brL(b))}</h3>${R2(L('المشتريات','Purchases'),esc(s.buys.length?`${s.buys.length} · ${amt(s.buys)}`:'—'))}${R2(L('الإرجاع','Returns'),esc(s.ret.length?amt(s.ret):'—'))}${R2(L('الهدر','Waste'),esc(s.waste.length?amt(s.waste):'—'))}${R2(L('انتهاء الصلاحية','Expired'),esc(s.exp.length?amt(s.exp):'—'))}${R2(L('بانتظار المراجعة','To check'),s.pend.length)}</button>`}
+      return `<button type="button" class="bcard" data-br="${esc(b)}" style="--bc:${bCol(b)}"><h3>${brT(b)}</h3>${R2(L('المشتريات','Purchases'),esc(s.buys.length?`${s.buys.length} · ${amt(s.buys)}`:'—'))}${R2(L('الإرجاع','Returns'),esc(s.ret.length?amt(s.ret):'—'))}${R2(L('الهدر','Waste'),esc(s.waste.length?amt(s.waste):'—'))}${R2(L('انتهاء الصلاحية','Expired'),esc(s.exp.length?amt(s.exp):'—'))}${R2(L('بانتظار المراجعة','To review'),s.pend.length)}</button>`}
     const R=(a,v)=>`<div class="row2"><span>${esc(a)}</span><b>${v}</b></div>`;
-    return `<button type="button" class="bcard" data-br="${esc(b)}"><h3>${esc(brL(b))}</h3>
-      ${hasSales?R(L('المبيعات (فودكس)','Sales (Foodics)'),sd?esc(sar(fo)):'—')+R(L('الطلبات','Orders'),sd?esc(String(ord)):'—')+R(L('عجز أو زيادة','Short or extra'),sd?osHTML(sum(x.cash,shortOf),sum(x.cash,overOf)):'—')
-        +R(L('تقارير الكاشير','Cashier reports'),esc(sd?String(sd):L('لا يوجد بعد','none yet'))):''}
+    return `<button type="button" class="bcard" data-br="${esc(b)}" style="--bc:${bCol(b)}"><h3>${brT(b)}</h3>
+      ${hasSales?R(L('مبيعات فودكس','Foodics sales'),sd?esc(sar(fo)):'—')+R(L('الطلبات','Orders'),sd?esc(String(ord)):'—')+R(L('عجز أو زيادة','Short or extra'),sd?osHTML(sum(x.cash,shortOf),sum(x.cash,overOf)):'—')
+        +R(L('تقفيل اليوم','Day closings'),esc(sd?String(sd):L('لا يوجد بعد','none yet'))):''}
       ${others.length?R(L('تقارير نهاية اليوم','End-of-day reports'),esc(`${sent} / ${others.length}`)):''}
-      ${R(L('مشاكل مفتوحة','Open problems'),esc(String(open)))}
+      ${R(L('ملاحظات بانتظار المراجعة','Notes to review'),esc(String(open)))}
       ${!seesSales(b)?'':R(L('المشتريات','Purchases'),esc(x.buys.length?`${x.buys.length} · ${sar(sum(x.buys,v=>v.amount))}`:'—'))}
     </button>`}).join('')}</div>`;
 }
-let tMode='day',sumOpen=false;
+let sumOpen=false;
 /* the morning summary of that day: what it adds is the advice, the figures are on the cards already */
-const daySum=d=>{const s=isMgmt()&&sums.find(x=>(x.date||x.id)===d);return s?`<details class="more" id="dSum"${sumOpen?' open':''}><summary>${esc(L('ملخص الإدارة والتوصيات','Management summary and advice'))}</summary><div class="rep1">${sumBody(s)}</div></details>`:''};
+/* one summary is written for all the branches together, so only someone with all of them reads it */
+const daySum=d=>{const s=isMgmt()&&allMine()&&sums.find(x=>(x.date||x.id)===d);return s?`<details class="more" id="dSum"${sumOpen?' open':''}><summary>${esc(L('ملخص الإدارة والتوصيات','Management summary and advice'))}</summary><div class="rep1">${sumBody(s)}</div></details>`:''};
 /* the day someone picked; empty: today, or yesterday until the first report of today arrives */
-let tPick='';
+let tPick='',tAsk=false;
 const anyReport=(bs,d)=>{const inB=x=>x.date===d&&bs.includes(deptOf(x.dept).b);return allCash().some(c=>!c.void&&inB(c))||allItems().some(x=>x.t==='rep'&&inB(x))||(bs.length===1&&isStock(bs[0])&&(allBuys().some(x=>!x.void&&inB(x))||allStock().some(x=>!x.void&&inB(x))))};
 function renderToday(){
-  /* management has the weekly report in the tab beside this one */
-  $('v-today').classList.toggle('nomoney',!readsMoney()||isMgmt());if(!readsMoney()||isMgmt())tMode='day';
   const bs=branchScope();if(bs.length===1)tBranch=bs[0];if(tBranch&&!bs.includes(tBranch))tBranch='';
   const now=bizDate(),scope=tBranch?[tBranch]:bs;let d=tPick||now;
-  const old=tMode==='day'&&!tPick&&ready('notes')&&ready('money')&&ready('buys')&&ready('stock')&&!anyReport(scope,now);
+  const old=!tPick&&ready('notes')&&ready('money')&&ready('buys')&&ready('stock')&&!anyReport(scope,now);
   if(old)d=addDays(now,-1);
   if($('tDate').value!==d)$('tDate').value=d;
   $('tOldDay').hidden=!old;
   if(old)$('tOldDay').innerHTML=`<b>${esc(L('تقارير أمس','Yesterday\'s reports'))} <span dir="ltr">${esc(d)}</span></b><span>${esc(L('لم يصل أي تقرير اليوم بعد. تتغير الصفحة وحدها عند وصول أول تقرير.','No report has arrived today yet. This page changes by itself when the first one does.'))}</span><button class="btn ghost small" type="button" data-tnow>${esc(L('افتح اليوم','Open today'))}</button>`;
-  $('tDateL').textContent=tMode==='week'?L('آخر يوم في الأسبوع','Last day of the week'):L('اليوم','Day');
-  document.querySelectorAll('#tMode [data-tm]').forEach(c=>c.setAttribute('aria-pressed',c.dataset.tm===tMode?'true':'false'));
-  if(tMode==='week'){const [f,t]=weekRange(d);needFrom(f);$('tOld').hidden=!(f<liveFrom()&&olderBusy());
-    $('tBranches').innerHTML=bs.length>1?[['','كل الفروع','All branches'],...bs.map(b=>[b,(BRANCHES.find(x=>x.id===b)||{}).ar,(BRANCHES.find(x=>x.id===b)||{}).en])].map(c=>`<button type="button" class="chip" data-br="${c[0]}" aria-pressed="${c[0]===tBranch}">${esc(L(c[1],c[2]))}</button>`).join(''):'';
-    $('tPrint').hidden=true;$('tPdf').hidden=false;
-    $('tBody').innerHTML=`<div class="dr"><h2>${esc(L('التقرير الأسبوعي','Weekly report'))}</h2><div class="sub2">${esc(tBranch?brL(tBranch):L('كل الفروع','All branches'))} · ${esc(f)} → ${esc(t)}</div>${weekHTML(tBranch,f,t,false)}</div>`;return}
-  $('tPdf').hidden=!tBranch;
+  /* one line: today, yesterday, or a date */
+  {const yd=addDays(now,-1),on=tAsk?'x':d===now?'0':d===yd?'1':'x',h=[['0',L('اليوم','Today')],['1',L('أمس','Yesterday')],['x',''+(on==='x'&&!tAsk?d:L('تاريخ','Date'))]].map(c=>`<button type="button" class="chip" data-td="${c[0]}" aria-pressed="${c[0]===on}">${esc(c[1])}</button>`).join('');
+    if($('tChips').dataset.h!==h){$('tChips').dataset.h=h;$('tChips').innerHTML=h}$('tDateB').hidden=on!=='x'}
   needFrom(d);$('tOld').hidden=!(d<liveFrom()&&olderBusy());
-  $('tBranches').innerHTML=bs.length>1?[['','كل الفروع','All branches'],...bs.map(b=>[b,(BRANCHES.find(x=>x.id===b)||{}).ar,(BRANCHES.find(x=>x.id===b)||{}).en])].map(c=>`<button type="button" class="chip" data-br="${c[0]}" aria-pressed="${c[0]===tBranch}">${esc(c[1])} · ${esc(c[2])}</button>`).join(''):'';
-  $('tPrint').hidden=!tBranch;
   if(tBranch){$('tBody').innerHTML=branchReport(tBranch,d);return}
   const urgent=allItems().filter(i=>i.t==='inc'&&i.status!=='done'&&isUrgent(i)).sort(sortInc);
   keepTyping('tBody',branchCards(bs,d)+daySum(d)+(urgent.length?`<h3 class="h">عاجلة ومفتوحة <span class="en">Urgent and open</span></h3>`+urgent.map(i=>itemRow(i)).join(''):''));
 }
-document.addEventListener('click',e=>{const c=e.target.closest('#v-today [data-br]');if(!c)return;tBranch=c.dataset.br;renderToday();scrollTo({top:0})});
-$('tDate').addEventListener('change',()=>{tPick=$('tDate').value;renderToday();hydratePhotos()});
+document.addEventListener('click',e=>{const c=e.target.closest('#tBody [data-br]');if(!c)return;tBranch=c.dataset.br;renderToday();drawLine('today');scrollTo({top:0})});
+$('tChips').addEventListener('click',e=>{const c=e.target.closest('[data-td]');if(!c)return;const k=c.dataset.td,n=bizDate();tAsk=k==='x';if(k!=='x')tPick=k==='1'?addDays(n,-1):n;renderToday();hydratePhotos();if(tAsk)$('tDate').focus()});
+$('tDate').addEventListener('change',()=>{tAsk=false;tPick=$('tDate').value;renderToday();hydratePhotos()});
 $('tOldDay').addEventListener('click',e=>{if(e.target.closest('[data-tnow]')){tPick=bizDate();renderToday();hydratePhotos()}});
-$('tPrint').onclick=()=>{try{window.print()}catch(err){note('الطباعة غير متاحة هنا · Printing isn\'t available here')}};
-$('tMode').addEventListener('click',e=>{const c=e.target.closest('[data-tm]');if(!c)return;tMode=c.dataset.tm;renderToday()});
-$('tPdf').onclick=()=>{const d=$('tDate').value||bizDate();
-  if(tMode==='week'){const [f,t]=weekRange(d);makePDF(weekHTML(tBranch,f,t,true),pdfName('weekly',tBranch||'all',f,t),$('tPdf'));return}
-  if(tBranch&&isStock(tBranch)){makePDF(stockHTML(tBranch,d,d,true),pdfName('daily',tBranch,d),$('tPdf'));return}
-  if(tBranch)makePDF(`<div class="dr">${branchReport(tBranch,d).replace(/<div class="dr">/,'')}`,pdfName('daily',tBranch,d),$('tPdf'))};
-$('bPdf').onclick=()=>{const l=allBuys().filter(buyFilter()).filter(x=>!x.void);if(!l.length){note(L('لا توجد فواتير في هذه الفترة','No bills in this period'));return}makePDF(suppliersHTML(l,$('bFrom').value,$('bTo').value),pdfName('suppliers',$('bFrom').value,$('bTo').value),$('bPdf'))};
-$('fClosePdf').onclick=()=>{
-  const bs=finBranches(),f=$('fFrom').value,t=$('fTo').value;
-  const l=allCash().filter(c=>!c.void&&c.date>=f&&c.date<=t&&bs.includes(deptOf(c.dept).b)&&(!fBranch||deptOf(c.dept).b===fBranch)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.at-b.at);
-  if(l.length)makePDF(l.map((c,i)=>(i?'<div class="pbreak"></div>':'')+closingHTML(c)).join(''),pdfName('closings',fBranch||'all',f,t),$('fClosePdf'))};
-
 /* ---------- finance: one branch at a time ---------- */
 function setRange(fromId,toId,n){const t=bizDate();
   if(n==='m0'){$(fromId).value=t.slice(0,8)+'01';$(toId).value=t;return}
   if(n==='m1'){const f=addDays(t.slice(0,8)+'01',-1);$(fromId).value=f.slice(0,8)+'01';$(toId).value=f;return}
   n=+n;$(toId).value=n===1?addDays(t,-1):t;$(fromId).value=n===0?t:n===1?addDays(t,-1):addDays(t,-(n-1))}
 function chipRange(box,fromId,toId,after){
-  $(box).addEventListener('click',e=>{const c=e.target.closest('.chip');if(!c)return;setRange(fromId,toId,c.dataset.p);$(box).querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed',x===c?'true':'false'));after()});
+  $(box).addEventListener('click',e=>{const c=e.target.closest('.chip[data-p]');if(!c)return;setRange(fromId,toId,c.dataset.p);$(box).querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed',x===c?'true':'false'));after()});
   [fromId,toId].forEach(i=>$(i).addEventListener('change',()=>{$(box).querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed','false'));after()}));
 }
-setRange('fFrom','fTo',7);setRange('pFrom','pTo',30);setRange('bFrom','bTo',7);setRange('dFrom','dTo',7);
-chipRange('fChips','fFrom','fTo',()=>renderFinance());chipRange('pChips','pFrom','pTo',()=>renderPenalties());chipRange('bChips','bFrom','bTo',()=>renderBuys());chipRange('dChips','dFrom','dTo',()=>renderDrinks());
+setRange('fFrom','fTo',7);setRange('pFrom','pTo',30);setRange('bFrom','bTo',7);setRange('dFrom','dTo',7);setRange('cFrom','cTo',30);
+chipRange('fChips','fFrom','fTo',()=>renderFinance());chipRange('pChips','pFrom','pTo',()=>renderPenalties());chipRange('bChips','bFrom','bTo',()=>renderBuys());chipRange('dChips','dFrom','dTo',()=>renderDrinks());chipRange('cChips','cFrom','cTo',()=>renderCB());
 let fBranch='';
+/* the branch chosen on each report page */
+const LB={},inL=(p,d)=>!LB[p]||deptOf(d).b===LB[p];
 /* every branch whose closings or bills this person reads (the main kitchen and the warehouse have bills only) */
-const finBranches=()=>(isMgmt()||isAcc()?BRANCHES.map(b=>b.id):uniq(moneySee().map(d=>deptOf(d).b))).filter(b=>!isStock(b));
-['fType'].forEach(i=>$(i).addEventListener('change',()=>renderFinance()));
-document.addEventListener('click',e=>{const c=e.target.closest('#fBranches [data-fb]');if(!c)return;fBranch=c.dataset.fb;renderFinance()});
+const finBranches=()=>(isMgmt()||isAcc()?BRANCHES.map(b=>b.id).filter(b=>myBranches().includes(b)):uniq(moneySee().map(d=>deptOf(d).b))).filter(b=>!isStock(b));
+document.addEventListener('click',e=>{const c=e.target.closest('#fBranches [data-fb]');if(!c)return;fBranch=c.dataset.fb;renderFinance();drawStarIn()});
+/* the branches on one line, "all" first: the same line at the top of every report page. A number is what still waits there */
+function drawSq(box,k,bs,v,n){
+  const h=bs.length>1?[['',L('الكل','All')],...bs.map(b=>[b,brL(b)])].map(([b,t])=>{const c=n?n(b):0;return `<button type="button" class="rpb${b?" dotb":""}" data-${k}="${esc(b)}" aria-pressed="${b===v}" style="--bc:${b?bCol(b):'#1f7a72'}"><b>${esc(t)}</b>${c?`<span class="cnt">${c}</span>`:''}</button>`}).join(''):'',el=$(box);
+  el.hidden=!h;if(el.dataset.h===h)return;const x=el.scrollLeft,f=el.contains(document.activeElement)?v:null,first=!el.dataset.h;el.dataset.h=h;el.innerHTML=h;el.scrollLeft=x;
+  const on=el.querySelector('[aria-pressed=true]');if(!on)return;if(f!==null)on.focus({preventScroll:true});
+  /* the chosen branch is always in view */
+  const a=el.getBoundingClientRect(),b=on.getBoundingClientRect();if(b.left<a.left+12)el.scrollLeft-=a.left+16-b.left;else if(b.right>a.right-12)el.scrollLeft+=b.right-a.right+16;
+}
+/* one date, or from one day to another: opens on today, and the second follows the first until it is changed */
+function pickDates(p,draw){
+  const F=$(p+'From'),T=$(p+'To'),B=$(p+'Dates'),b=document.querySelector(`[data-pd="${p}"]`);let same=true;
+  b.addEventListener('click',()=>{B.hidden=false;same=true;F.value=T.value=bizDate();$(p+'Chips').querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));draw();F.focus()});
+  $(p+'Chips').addEventListener('click',e=>{const c=e.target.closest('[data-p]');if(c)B.hidden=true});
+  F.addEventListener('change',()=>{if(same||T.value<F.value)T.value=F.value});T.addEventListener('change',()=>{same=false;if(T.value<F.value)F.value=T.value});
+  [F,T].forEach(i=>i.addEventListener('change',()=>{b.setAttribute('aria-pressed','true');draw()}));
+}
+pickDates('f',()=>renderFinance());pickDates('d',()=>renderDrinks());pickDates('b',()=>renderBuys());pickDates('p',()=>renderPenalties());pickDates('a',()=>renderAnalysis());pickDates('c',()=>renderCB());
 function renderFinance(){
+  /* short and extra side by side, in a row of their own */
+  FIRST.fFigs=['sales','pend','shortall','overall'];SHOW.fFigs=FIRST.fFigs.length;
   const bs=finBranches();if(bs.length===1)fBranch=bs[0];if(fBranch&&!bs.includes(fBranch))fBranch='';
-  const from=$('fFrom').value,to=$('fTo').value,ty=$('fType').value;needFrom(from);
+  const from=$('fFrom').value,to=$('fTo').value;needFrom(from);
   $('fWin').hidden=!olderBusy();$('fLim').hidden=isMgmt()||isAcc();
-  $('fBranches').innerHTML=bs.length>1?[['','كل الفروع','All branches'],...bs.map(b=>{const x=BRANCHES.find(v=>v.id===b);return [b,x.ar,x.en]})].map(c=>`<button type="button" class="chip" data-fb="${c[0]}" aria-pressed="${c[0]===fBranch}">${esc(c[1])} · ${esc(c[2])}</button>`).join(''):'';
+  drawSq('fBranches','fb',bs,fBranch);
   const inB=x=>x.date>=from&&x.date<=to&&(fBranch?deptOf(x.dept).b===fBranch:bs.includes(deptOf(x.dept).b));
   const cash=allCash().filter(x=>inB(x)&&!x.void);
   const S=k=>sum(cash,c=>c[k]),sales=sum(cash,cashSales),short=sum(cash,shortOf),over=sum(cash,overOf),osales=sum(cash.filter(c=>num(c.orders)),cashSales),ord=sum(cash,c=>c.orders);
-  const deps=allDeps().filter(x=>inB(x)&&!x.void),open=[...cash,...deps].filter(x=>!x.chk).length;
-  $('fFigs').innerHTML=fig(String(open),'بانتظار المراجعة · Waiting to be checked','',open?'warn':'good','pend')
-    +fig(sar(sales),'المبيعات في فودكس · Sales in Foodics',`التقفيلات: ${cash.length} · ${cash.length} closings`,'','sales')
+  const open=cash.filter(x=>!x.chk).length;
+  $('fFigs').innerHTML=fig(String(open),'بانتظار المراجعة · To review','',open?'warn':'good','pend')
+    +fig(sar(sales),'مبيعات فودكس · Foodics sales',`التقفيلات: ${cash.length} · ${cash.length} closings`,'','sales')
     +fig(sar(S('total')),'المبيعات الفعلية · Actual sales',`كاش ${sar(S('cash'))}، شبكة ${sar(S('card'))}، تطبيقات ${sar(S('apps'))} · Cash ${sar(S('cash'))}, card ${sar(S('card'))}, apps ${sar(S('apps'))}`,'','sales')
     +fig(sar(short),'عجز الكاش · Cash short',short?`مرات: ${cash.filter(c=>shortOf(c)<0).length} · Times: ${cash.filter(c=>shortOf(c)<0).length}`:'',short?'bad':'good','shortall')+fig(sar(over),'زيادة الكاش · Extra cash',over?`مرات: ${cash.filter(c=>overOf(c)>0).length} · Times: ${cash.filter(c=>overOf(c)>0).length}`:'',over?'warn':'good','overall')
-    +fig(String(ord),'الطلبات · Orders',ord?`متوسط الفاتورة ${sar(osales/ord)} · Average check ${sar(osales/ord)}`:'','','sales')
-    +(readDepts('deps').length?fig(sar(sum(deps,x=>x.amount)),'المودع في البنك · Deposited in the bank',`كاش التقفيلات ${sar(S('cash'))} · Cash in closings ${sar(S('cash'))}`,deps.some(x=>num(x.diff))?'warn':'','deps'):'')
-    +(readsFin()?(h=>fig(sar(sum(h,x=>x.recv==null?x.gave:x.recv)),'كاش لم يُودع بعد · Cash not deposited yet',h.length?`تسليمات: ${h.length}${h.some(handDiff)?'، فيها فرق':''} · ${h.length===1?'1 handover':h.length+' handovers'}${h.some(handDiff)?', with a difference':''}`:'',h.some(handDiff)?'bad':h.length?'warn':'good','hand'))(allHand().filter(x=>inB(x)&&x.st!=='dep')):'');
-  /* all branches: one row per branch; one branch: one row per day */
-  const keyOf=x=>fBranch?x.date:deptOf(x.dept).b,R=new Map();
-  const row=k=>{let r=R.get(k);if(!r){r={k,n:0,cash:0,card:0,apps:0,total:0,foodics:0,short:0,over:0,orders:0};R.set(k,r)}return r};
-  cash.forEach(c=>{const r=row(keyOf(c));r.n++;r.cash+=num(c.cash)||0;r.card+=num(c.card)||0;r.apps+=num(c.apps)||0;r.total+=num(c.total)||0;r.foodics+=cashSales(c)||0;r.short+=shortOf(c);r.over+=overOf(c);r.orders+=num(c.orders)||0});
-  const list=[...R.values()].sort((a,b)=>fBranch?(a.k<b.k?1:-1):bs.indexOf(a.k)-bs.indexOf(b.k));
-  const T=list.reduce((t,r)=>{['n','cash','card','apps','total','foodics','short','over','orders'].forEach(k=>t[k]+=r[k]);return t},{n:0,cash:0,card:0,apps:0,total:0,foodics:0,short:0,over:0,orders:0});
-  const cell=(r,k)=>r.n?sar(r[k]):'—';
-  const nums=r=>`<td class="n w">${r.n||'—'}</td><td class="n w">${cell(r,'cash')}</td><td class="n w">${cell(r,'card')}</td><td class="n w">${cell(r,'apps')}</td><td class="n w">${cell(r,'total')}</td><td class="n">${cell(r,'foodics')}</td><td class="n ${r.short?'neg':''}">${r.n?esc(r.short?sgn(r2(r.short)):'0'):'—'}</td><td class="n">${r.n?esc(r.over?sgn(r2(r.over)):'0'):'—'}</td><td class="n w">${r.n?r.orders:'—'}</td>`;
-  $('fTableH').textContent=fBranch?L('حسب اليوم','By day'):L('حسب الفرع','By branch');
-  $('fTable').innerHTML=list.length?`<table class="tbl"><thead><tr><th>${fBranch?'التاريخ · Date':'الفرع · Branch'}</th><th class="w">ورديات · Shifts</th><th class="w">كاش · Cash</th><th class="w">شبكة · Card</th><th class="w">تطبيقات · Apps</th><th class="w">الفعلي · Actual</th><th>فودكس · Foodics</th><th>عجز · Short</th><th>زيادة · Extra</th><th class="w">الطلبات · Orders</th></tr></thead>
-    <tbody>${list.map(r=>`<tr><td>${fBranch?`<span class="w">${esc(r.k)}</span><span class="p">${esc(r.k.slice(5))}</span>`:`<button type="button" class="linkbtn" data-fb="${esc(r.k)}">${esc(brL(r.k))}</button>`}</td>${nums(r)}</tr>`).join('')}</tbody>
-    <tfoot><tr><td>${esc(L('المجموع','Total'))}</td>${nums(T)}</tr></tfoot></table>`:'<p class="muted">لا توجد بيانات في هذه الفترة · No data in this period</p>';
-  $('fNewRep').hidden=!(isAcc()||role==='owner');
-  const sh=cash.filter(c=>num(c.diff)<0),byC={};sh.forEach(c=>{const k=whoOf(c);(byC[k]=byC[k]||{k,name:c.cashier||c.byName||'',br:deptOf(c.dept).b,n:0,t:0});byC[k].n++;byC[k].t+=num(c.diff)});
-  const shl=Object.values(byC).sort((a,b)=>b.n-a.n||a.t-b.t);
-  $('fShort').innerHTML=shl.length?`<table class="tbl sm"><thead><tr>${TH('الكاشير','Cashier')}${TH('الفرع','Branch')}${TH('مرات العجز','Shortages')}${TH('مجموع العجز','Total short')}</tr></thead><tbody>${shl.map(r=>`<tr${r.n>1?' class="warnrow"':''}><td data-raw>${esc(r.name)}</td><td>${esc(brL(r.br))}</td><td class="n"><button type="button" class="linkbtn" data-dr="short:${esc(r.k)}" data-drt="${esc(L('العجز','Shortages')+' — '+r.name)}">${r.n}${r.n>1?' ⚠':''}</button></td><td class="n neg" dir="ltr">${esc(sar(r.t))}</td></tr>`).join('')}</tbody></table>`:`<p class="muted">${esc(L('لا يوجد عجز في هذه الفترة','No shortages in this period'))}</p>`;
-  $('fClosePdf').hidden=!cash.length;
-  const reps=readsFin()?rows('fin').filter(f=>f.date>=from&&f.date<=to&&(!fBranch||f.branch===fBranch)):[];
-  $('fRep').innerHTML=readsFin()?waiting(ready('fin'),reps.map(finCard).join(''),'لا توجد تقارير في هذه الفترة · No reports in this period'):'';
-  $('fRepH').hidden=!readsFin();
-  keepTyping('fList',checkLists([...allCash(),...allDeps()].filter(inB).filter(x=>!ty||x.t===ty),!ready('money')));
+    +fig(String(ord),'الطلبات · Orders',ord?`متوسط الفاتورة ${sar(osales/ord)} · Average check ${sar(osales/ord)}`:'','','sales');
+  keepTyping('fList',checkLists(allCash().filter(inB),!ready('money')));
 }
-$('fCsv').onclick=()=>{
-  const from=$('fFrom').value,to=$('fTo').value,bs=finBranches(),inB=x=>x.date>=from&&x.date<=to&&(fBranch?deptOf(x.dept).b===fBranch:bs.includes(deptOf(x.dept).b));
-  const list=[...allCash(),...allDeps()].filter(inB).sort((a,b)=>a.at-b.at);
-  csvDownload(`kenzo-qaf-finance-${fBranch||'all'}-${from}-to-${to}.csv`,['Date','Time','Branch','Department','Type','By','Cashier','Shift','Cash (A)','Mada','Visa','Mastercard','Card (B)','Kenzo App','HungerStation','Jahez','ToYou','Keeta','The Chefz','Apps (C)','Actual (A+B+C)','Foodics','Difference','Reason','Orders','Bought for','Items','Shop','Amount (SAR)','Paid with','Notes','Manager notes','Checked','Checked by','Cancelled'],
-    list.map(x=>[x.date,fmtTime(x.at),BRANCHES.find(b=>b.id===deptOf(x.dept).b)?.en,dname(x.dept),x.t==='cash'?'Cashier report':x.t==='buy'?'Purchase':{dep:'Bank deposit',ret:'Return',waste:'Waste',exp:'Expired'}[x.t],x.byName,x.cashier,x.shift?lab(SHIFTS,x.shift):'',x.cash,x.mada,x.visa,x.mc,x.card,x.kapp,x.hunger,x.jahez,x.toyou,x.keeta,x.chefz,x.apps,x.total,x.foodics,x.diff,x.note,x.orders,
-      x.for?lab(BUY_FOR,x.for):'',x.what||x.item||x.bank,x.shop||x.from,x.amount,x.paid?lab(PAID,x.paid):'',x.t==='cash'?[x.opnotes,x.notes].filter(Boolean).join(' | '):x.note,x.t==='cash'?mgrNotes(x).map(m=>`${m.byName||''}: ${m.text||''}`).join(' | '):'',x.chk?'Yes':'',x.chkBy,x.void?'Yes':'']));
-};
 
 /* ---------- the final review: the accountant's copy fills itself from the closings; what was sent never changes ---------- */
-const REV=[...PAY.map(p=>[p[0],p[1],p[2]]),['foodics','المبيعات في فودكس','Sales in Foodics'],['orders','عدد الطلبات','Orders']];
+const REV=[...PAY.map(p=>[p[0],p[1],p[2]]),['foodics','مبيعات فودكس','Foodics sales'],['orders','عدد الطلبات','Orders']];
 const daySends=(b,d)=>allCash().filter(c=>!c.void&&c.date===d&&deptOf(c.dept).b===b).sort((x,y)=>(x.at||0)-(y.at||0));
 const finalOf=(b,d)=>rows('fin').find(f=>f.t==='final'&&f.branch===b&&f.date===d)||null;
 /* still right: the same closings are in as when it was approved */
@@ -2387,13 +2433,17 @@ const finalOk=f=>{const now=daySends(f.branch,f.date).map(c=>c.id).sort().join()
 function reviewDays(){const m=new Map();allCash().forEach(c=>{if(!c.void)m.set(deptOf(c.dept).b+'|'+c.date,1)});return [...m.keys()].map(k=>k.split('|')).filter(([b,d])=>{const f=finalOf(b,d);return d<bizDate(b)&&(!f||!finalOk(f))}).sort((x,y)=>x[1]<y[1]?1:x[1]>y[1]?-1:0)}
 const revSum=(l,k)=>l.some(c=>num(c[k])!=null)?Math.round(sum(l,c=>c[k])*100)/100:null;
 function revCalc(v){const s=ks=>Math.round(ks.reduce((t,k)=>t+(num(v[k])||0),0)*100)/100,card=s(['mada','visa','mc']),apps=s(['kapp','hunger','jahez','toyou','keeta','chefz']),total=Math.round(((num(v.cash)||0)+card+apps)*100)/100;return {card,apps,total,diff:num(v.foodics)==null?null:Math.round((total-v.foodics)*100)/100}}
-let rvB='',rvD='';
+let rvB='',rvD='',rvMore=1;
+/* first the branch, then its days with what the cashiers sent, narrowed by date, sender or shift; a day opens its final copy */
 function renderReview(){
-  needFrom(addDays(bizDate(),-30));
-  const Q=([b,d])=>`<button type="button" class="ntab" data-rv="${b}|${d}" aria-pressed="${b===rvB&&d===rvD}">${esc(brL(b))}<small dir="ltr">${esc(d)}</small></button>`;
-  const q=reviewDays();if(!rvB){if(q.length)[rvB,rvD]=q[0];else{rvB='taif';rvD=addDays(bizDate(),-1)}}
-  $('rvWait').innerHTML=`<h3 class="grp todo">${esc(L('أيام تنتظر المراجعة','Days waiting for review'))} <span class="cnt">${q.length}</span></h3>`+(q.length?`<div class="rvq">${q.slice(0,6).map(Q).join('')}</div>`+(q.length>6?`<details class="more"${$('rvWait').querySelector('details[open]')?' open':''}><summary>${esc(L(`أيام أقدم (${q.length-6})`,`Older days (${q.length-6})`))}</summary><div class="rvq" style="padding:0 12px">${q.slice(6).map(Q).join('')}</div></details>`:''):`<div class="empty">${esc(ready('money')&&ready('fin')?L('كل الأيام تمت مراجعتها ✓','Every day has been reviewed ✓'):L('جاري التحميل…','Loading…'))}</div>`);
-  if($('rvBranch').value!==rvB)$('rvBranch').value=rvB;if($('rvDate').value!==rvD)$('rvDate').value=rvD;$('rvDate').max=bizDate();
+  needFrom(addDays(bizDate(),-30));const fd=$('rvDate').value;if(fd)needFrom(fd);
+  const q=reviewDays(),bs=BR.filter(b=>salesDeptsOf(b[0]).length&&myBranches().includes(b[0])).map(b=>b[0]).filter(b=>!(BRANCHES.find(x=>x.id===b)||{}).off||q.some(x=>x[0]===b)),n=b=>q.filter(x=>x[0]===b).length,rdy=ready('money')&&ready('fin');
+  if(rvB&&!bs.includes(rvB))rvB='';
+  const h=rvD?`<button type="button" class="linkbtn" data-rvback>‹ ${esc(L('كل أيام','All days of'))} ${esc(brL(rvB))}</button>`:`<div class="brline" id="rvLine"></div>`+(rvB?'':`<h3 class="grp todo">${esc(L('أيام تنتظر المراجعة','Days waiting for review'))} <span class="cnt">${q.length}</span></h3>${!rdy?`<div class="empty">${esc(L('جاري التحميل…','Loading…'))}</div>`:q.filter(x=>bs.includes(x[0])).slice().sort((a,b)=>a[1]<b[1]?1:a[1]>b[1]?-1:0).slice(0,10*rvMore).map(([b,d])=>`<button type="button" class="irow" data-rv="${esc(b)}|${esc(d)}"><b class="t">${brT(b)}</b><span class="v">${riyal(sum(daySends(b,d),cashSales))}</span><small>${esc(dayName(d))} <span dir="ltr">${esc(d)}</span></small></button>`).join('')+(n=>n>10*rvMore?`<button type="button" class="btn ghost wide" data-rvmore>${esc(L(`المزيد (${n-10*rvMore} يوم)`,`More (${n-10*rvMore} days)`))}</button>`:'')(q.filter(x=>bs.includes(x[0])).length)||`<div class="empty">${esc(L('لا يوجد شيء بانتظار المراجعة ✓','Nothing is waiting for review ✓'))}</div>`}`);
+  if($('rvWait').dataset.h!==h){$('rvWait').dataset.h=h;$('rvWait').innerHTML=h}
+  if(!rvD)drawSq('rvLine','rvb',bs,rvB,b=>b?n(b):0);
+  $('rvFil').hidden=$('rvDays').hidden=!rvB||!!rvD;$('rvDate').max=bizDate();
+  if(!rvD){$('rvBody').innerHTML='';$('rvBody').dataset.k='';$('rvSend').hidden=true;say('rvMsg','');if(rvB)drawRvDays(q,rdy);return}
   const l=daySends(rvB,rvD),f=finalOf(rvB,rvD),key=JSON.stringify([rvB,rvD,l.map(c=>[c.id,c.at]),f&&f.at,LANG]);
   if($('rvBody').dataset.k===key)return;$('rvBody').dataset.k=key;say('rvMsg','');
   $('rvSend').hidden=!l.length;
@@ -2405,31 +2455,48 @@ function renderReview(){
     <h3 class="h" style="margin-top:14px">${esc(L('النسخة النهائية','The final copy'))}</h3><p class="hint">${esc(L('الأرقام معبأة من التقفيلات. عدّل الخطأ فقط، والمرسل لا يتغير.','Filled in from the closings. Correct only what is wrong; what was sent does not change.'))}</p>
     ${REV.map(([k,a,e])=>{const s=revSum(l,k),v=f&&k in cur?cur[k]:s,off=APPS.some(p=>p[0]===k)&&!appsOf(rvB).includes(k)&&!s&&!v;return `<div class="rvrow"${off?' hidden':''} data-rk="${k}" data-s="${s??''}"><label for="v_${k}">${esc(L(a,e))}</label><small>${esc(L('المرسل: ','Sent: '))}<b dir="ltr">${s==null?'—':esc(k==='orders'?String(s):sar(s))}</b></small><input id="v_${k}" type="number" inputmode="decimal" min="0" step="0.01" value="${v??''}"${locked?' disabled':''}></div>`}).join('')}
     <div class="totals"><div>${esc(L('مجموع الشبكة','Total card'))}<output id="v_card">—</output></div><div>${esc(L('مجموع التطبيقات','Total apps'))}<output id="v_apps">—</output></div><div>${esc(L('المبيعات الفعلية','Actual sales'))}<output id="v_total">—</output></div><div>${esc(L('الفرق عن فودكس','Difference from Foodics'))}<output id="v_diff">—</output></div></div>
-    <div class="rvbank"><label for="v_bank">${esc(L('الشبكة المستلمة في البنك (من كشف البنك)','Card money received in the bank (from the bank statement)'))}</label><input id="v_bank" type="number" inputmode="decimal" min="0" step="0.01" value="${f&&f.bank!=null?f.bank:''}"${locked?' disabled':''}><small id="v_bankd"></small><p class="hint">${esc(L('لم يصل المبلغ بعد؟ اتركه فارغاً واعتمد، ثم أضفه لاحقاً.','Not in yet? Leave it empty and approve, then add it later.'))}</p></div>
     <label for="v_note">${esc(L('ملاحظة (مطلوبة إذا عدّلت رقماً)','Note (required if you change a figure)'))}</label><textarea id="v_note" rows="3"${locked?' disabled':''}>${esc(f&&f.note||'')}</textarea></div>`;
   $('rvBtn').disabled=!!locked;if(locked)say('rvMsg',L('اعتمدها شخص آخر، لا يعدلها إلا هو أو المستخدم الرئيسي','Approved by someone else; only they or the main user can change it'),1);
   revDraw();
 }
+function drawRvDays(q,rdy){
+  const fd=$('rvDate').value,lo=fd||addDays(bizDate(),-30),C=allCash().filter(c=>!c.void&&deptOf(c.dept).b===rvB&&c.date>=lo&&(!fd||c.date===fd)),nm=c=>c.cashier||c.byName||'';
+  drawPick('rvWho',uniq(C.map(nm)).filter(Boolean).sort().map(v=>[v,v,v]),'الكل · All');drawPick('rvShift',SHIFTS.filter(s=>C.some(c=>c.shift===s[0])),'الكل · All');
+  const w=$('rvWho').value,s=$('rvShift').value,l=C.filter(c=>(!w||nm(c)===w)&&(!s||c.shift===s)),wait=new Set(q.filter(x=>x[0]===rvB).map(x=>x[1])),ds=uniq(l.map(c=>c.date)).sort().reverse(),now=bizDate(rvB);
+  $('rvWho').closest('div').hidden=$('rvShift').closest('div').hidden=false;$('rvClear').hidden=!fd&&!w&&!s;
+  const card=d=>{const all=daySends(rvB,d),on=l.filter(c=>c.date===d).sort(sortInc),live=d>=now;
+    return `<article class="iss rvday" data-raw style="--bc:${bCol(rvB)}"><div class="deth"><h4 class="emp">${esc(dayName(d))} <span dir="ltr">${esc(d)}</span></h4><b class="amt">${riyal(sum(all,cashSales))}</b></div><div class="top">${wait.has(d)?`<span class="tag a">${esc(L('بانتظار المراجعة','To review'))}</span>`:live?`<span class="tag">${esc(L('اليوم لم ينتهِ بعد','The day is not over yet'))}</span>`:`<span class="tag ok">✓ ${esc(L('معتمد','Approved'))}</span>`}<span class="tag">${esc(L(`التقفيلات: ${all.length}`,all.length===1?'1 closing':`${all.length} closings`))}</span>${osHTML(sum(all,shortOf),sum(all,overOf)).replace(/^0$/,'')}</div>
+      ${on.map(c=>itemRow(c,`<span class="tag">${esc(lab(SHIFTS,c.shift))}</span>`)).join('')}${live?'':`<button type="button" class="btn${wait.has(d)?'':' ghost'}" data-rv="${esc(rvB)}|${esc(d)}">${esc(wait.has(d)?L('راجع هذا اليوم ›','Review this day ›'):L('افتح النسخة النهائية ›','Open the final copy ›'))}</button>`}</article>`};
+  const W=ds.filter(d=>wait.has(d)||d>=now),R=ds.filter(d=>!W.includes(d)),k=7*rvMore;
+  keepTyping('rvDays',!ds.length?`<div class="empty">${esc(!rdy||olderBusy()?L('جاري التحميل…','Loading…'):L('لا توجد تقفيلات بهذا الاختيار','No closings match this choice'))}</div>`
+    :(W.length?W.slice(0,k).map(card).join('')+(W.length>k?`<button type="button" class="btn ghost wide" data-rvmore>${esc(L(`المزيد (${W.length-k} يوم)`,`More (${W.length-k} days)`))}</button>`:''):`<div class="empty">${esc(L('كل أيام هذا الفرع تمت مراجعتها ✓','Every day of this branch has been reviewed ✓'))}</div>`)
+      +(R.length?fd||w||s?R.map(card).join(''):`<details class="grpbox"><summary>✓ ${esc(L('أيام معتمدة','Approved days'))} (${R.length})</summary><div>${R.map(card).join('')}</div></details>`:''));
+}
 const revRead=()=>Object.fromEntries(REV.map(([k])=>[k,num($('v_'+k).value)]));
 function revDraw(){
-  if(!$('v_cash'))return;const v=revRead(),c=revCalc(v),bank=num($('v_bank').value);
+  if(!$('v_cash'))return;const v=revRead(),c=revCalc(v);
   $('v_card').textContent=sar(c.card);$('v_apps').textContent=sar(c.apps);$('v_total').textContent=sar(c.total);$('v_diff').textContent=c.diff==null?'—':sgn(c.diff);$('v_diff').className=c.diff<0?'neg':c.diff>0?'pos':'zero';
   document.querySelectorAll('#rvBody .rvrow').forEach(r=>r.classList.toggle('fixed1',(num(r.dataset.s)||0)!==(num(r.querySelector('input').value)||0)));
-  const d=bank==null?null:Math.round((bank-c.card)*100)/100;$('v_bankd').textContent=d==null?'':d?L(`الفرق عن الشبكة: ${sgn(d)}`,`Difference from card sales: ${sgn(d)}`):L('مطابق للشبكة ✓','Matches card sales ✓');$('v_bankd').className=d?'neg':'zero';
 }
 $('rvBody').addEventListener('input',revDraw);
-$('rvWait').addEventListener('click',e=>{const b=e.target.closest('[data-rv]');if(!b)return;[rvB,rvD]=b.dataset.rv.split('|');renderReview();$('rvBody').scrollIntoView({behavior:'smooth',block:'start'})});
-$('rvBranch').innerHTML=opts(BR.filter(b=>salesDeptsOf(b[0]).length));
-['rvBranch','rvDate'].forEach(i=>$(i).addEventListener('change',()=>{rvB=$('rvBranch').value;rvD=$('rvDate').value||rvD;needFrom(rvD);renderReview()}));
+$('v-review').addEventListener('click',e=>{
+  const b=e.target.closest('[data-rvb]'),d=e.target.closest('[data-rv]');
+  if(b){rvB=b.dataset.rvb;rvD='';rvMore=1;$('rvWho').value='';$('rvShift').value='';renderReview()}
+  else if(d){[rvB,rvD]=d.dataset.rv.split('|');renderReview();scrollTo({top:0})}
+  else if(e.target.closest('[data-rvback]')){const y=rvD;rvD='';renderReview();const n=document.querySelector(`#rvDays [data-rv="${rvB}|${y}"]`);if(n&&n.offsetParent)n.scrollIntoView({block:'center'})}
+  else if(e.target.closest('[data-rvmore]')){rvMore++;renderReview()}
+  else if(e.target.closest('#rvClear')){['rvDate','rvWho','rvShift'].forEach(i=>$(i).value='');renderReview()}
+});
+['rvDate','rvWho','rvShift'].forEach(i=>$(i).addEventListener('change',()=>renderReview()));
 $('rvBtn').onclick=async()=>{
   if(!fs||!fbUser||!(isAcc()||role==='owner'))return;
   const l=daySends(rvB,rvD),v=revRead(),c=revCalc(v),f=finalOf(rvB,rvD),nt=val('v_note'),sent=Object.fromEntries(REV.map(([k])=>[k,revSum(l,k)])),fixed=REV.some(([k])=>(v[k]||0)!==(sent[k]||0));
   if(!l.length)return;if(!ready('fin')||!ready('money'))return say('rvMsg',L('انتظر حتى يكتمل التحميل','Wait until everything has loaded'),1);
-  if(v.foodics==null)return say('rvMsg',L('أدخل المبيعات في فودكس','Enter the Foodics sales'),1);
+  if(v.foodics==null)return say('rvMsg',L('أدخل مبيعات فودكس','Enter the Foodics sales'),1);
   if(fixed&&!nt){say('rvMsg',L('اكتب ملاحظة عن سبب التعديل','Write a note about why you changed it'),1);$('v_note').focus();return}
   $('rvBtn').disabled=true;say('rvMsg',L('جاري الحفظ…','Saving…'));
   try{
-    const doc=Object.assign({t:'final',branch:rvB,date:rvD,at:Date.now(),uid:f?f.uid:fbUser.uid,byName:f?f.byName:myName(),byRole:f?f.byRole||'':role,lastBy:myName(),v,sent,src:l.map(x=>x.id),foodics:v.foodics,orders:v.orders,bank:num($('v_bank').value),note:nt,status:fixed?'diff':'ok',files:[],
+    const doc=Object.assign({t:'final',branch:rvB,date:rvD,at:Date.now(),uid:f?f.uid:fbUser.uid,byName:f?f.byName:myName(),byRole:f?f.byRole||'':role,lastBy:myName(),v,sent,src:l.map(x=>x.id),foodics:v.foodics,orders:v.orders,bank:f?f.bank??null:null,note:nt,status:fixed?'diff':'ok',files:[],
       hist:f?[...(f.hist||[]),{at:f.at,by:f.lastBy||f.byName||'',total:f.total,v:f.v,bank:f.bank??null,note:f.note||''}]:[]},c);
     const b=rvB,d=rvD,r=await save(fs.doc(`fin/rv_${b}_${d}`),doc);
     /* the closings behind it are checked too, except any this person sent */
@@ -2445,13 +2512,14 @@ function finalMoney(test){
 
 /* ---------- labour % and purchases %: one salary total per branch each month, written by the accountant.
    No names and no single salaries. Read by management and the accountant only (the database rules check it too). ---------- */
-let PAYL=[],payOn=false,payRdy=false,payM='',PMON={},payKey='',payOpen=false;
+let PAYL=[],payOn=false,payRdy=false,payM='',payKey='',payOpen=false;
 /* Foodics sales are written with the 15% VAT, which is not the restaurant's money: salaries are compared with sales without it.
    Bills are written with their VAT too, so purchases are compared with sales as written: both sides the same */
 const VAT=1.15,noVat=v=>v/VAT;
 const canPay=()=>!viewAs&&(role==='owner'||isAcc());
-const PAY_SHARED=['office','مكتب الإدارة','Head office'];
-const payShared=()=>[...BRANCHES.filter(b=>isStock(b.id)&&!b.off).map(b=>[b.id,b.ar,b.en]),PAY_SHARED];
+const PAY_SHARED=['office','الإدارة','Head office'];
+/* head office belongs to every branch, so it shows only to someone who has them all */
+const payShared=()=>[...BRANCHES.filter(b=>isStock(b.id)&&!b.off&&myBranches().includes(b.id)).map(b=>[b.id,b.ar,b.en]),...(allMine()?[PAY_SHARED]:[])];
 const payName=b=>b==='office'?L(PAY_SHARED[1],PAY_SHARED[2]):brL(b);
 const payOf=(m,b)=>PAYL.find(x=>x.m===m&&x.b===b)||null;
 const monthAdd=(m,n)=>{const [y,k]=m.split('-').map(Number),t=y*12+k-1+n;return Math.floor(t/12)+'-'+String(t%12+1).padStart(2,'0')};
@@ -2462,63 +2530,35 @@ const monthL=m=>{const [y,k]=m.split('-');return L(MONTHS[k-1][0],MONTHS[k-1][1]
 function payNum(t){const s=latinD(t).replace(/[,،٬\s]/g,'').replace('٫','.');return /^\d{1,8}(\.\d{1,2})?$/.test(s)?r2(parseFloat(s)):null}
 function subPay(){
   if(payOn||!fs||!fbUser||!readsFin())return;payOn=true;
-  dataSubs.push(fs.collection('pay').where('m','>=',monthAdd(bizDate().slice(0,7),-13)).onSnapshot(META,s=>{PAYL=s.docs.map(d=>d.data());if(!s.metadata.fromCache)payRdy=true;renderSoon()},fail));
-}
-/* the closings and bills of one month. The last week is already on the phone; the days before it are read once and kept until the app is closed */
-function payMonth(m){
-  const from=m+'-01',to=m+'-'+String(monthDays(m)).padStart(2,'0');let P=PMON[m];
-  if(!P){
-    const cut=liveFrom();P=PMON[m]={cut,rows:[],busy:0,bad:false};
-    const end=to<cut?to:addDays(cut,-1);
-    if(from<=end)[...SALES_DEPTS.map(d=>['money',d]),...ALL_DEPTS.map(d=>['buys',d])].forEach(([c,d])=>{P.busy++;
-      fs.collection(colPath(c,d)).where('date','>=',from).where('date','<=',end).get().then(s=>{P.rows=P.rows.concat(s.docs.map(docOf(c,d)))}).catch(()=>{P.bad=true}).finally(()=>{P.busy--;if(!P.busy){if(P.bad&&PMON[m]===P)setTimeout(()=>{if(PMON[m]===P)delete PMON[m]},20000);renderSoon()}})});
-  }
-  const live=[...rows('money'),...rows('buys')].filter(x=>x.date>=P.cut&&x.date>=from&&x.date<=to),all=[...P.rows,...live].filter(x=>!x.void);
-  return {busy:P.busy>0||!ready('money')||!ready('buys'),bad:P.bad,cash:all.filter(x=>x.t==='cash'),buys:all.filter(x=>x.t==='buy')};
-}
-/* salaries are for the whole month, so only the part of the days that have sales is compared with those sales */
-function payCalc(m,D){
-  const n=monthDays(m),today=bizDate(),B=x=>deptOf(itemDept(x)).b,till=m===today.slice(0,7)?+today.slice(8)-1:n;
-  const one=(b,shared,days0)=>{const c=shared?[]:D.cash.filter(x=>B(x)===b),l=D.buys.filter(x=>B(x)===b),p=payOf(m,b),days=shared?days0:uniq(c.map(x=>x.date)).length,sales=sum(c,cashSales),buy=sum(l,x=>x.amount),pay=p?p.amount:null,part=pay==null?null:pay*days/n;
-    return {b,p,pay,part,days,sales,buy,nb:l.length,lab:part==null||!sales?null:pctf(part,noVat(sales)),pur:sales&&l.length?pctf(buy,sales):null}};
-  const br=BRANCHES.filter(b=>!isStock(b.id)).map(b=>Object.assign(one(b.id),{off:b.off})).filter(r=>!r.off||r.days||r.p);
-  const any=uniq(D.cash.map(x=>x.date)).length,sh=payShared().map(b=>one(b[0],true,any));
-  const all=[...br,...sh],sales=sum(br,r=>r.sales),buy=sum(all,r=>r.buy),miss=br.filter(r=>r.sales&&r.pay==null),missS=sh.filter(r=>r.pay==null);
-  const part=sum(all,r=>r.part),full=sum(all,r=>r.pay);
-  return {n,till,any,br,sh,sales,buy,full,part,miss,missS,lab:miss.length||!sales||!all.some(r=>r.p)?null:pctf(part,noVat(sales)),pur:sales?pctf(buy,sales):null};
+  const P={},ks=[...myBranches(),...(allMine()?['office']:[])],m0=monthAdd(bizDate().slice(0,7),-13);if(!ks.length)payRdy=true;
+  ks.forEach(b=>dataSubs.push(fs.collection('pay').where('b','==',b).onSnapshot(META,s=>{P[b]=s.docs.map(d=>d.data()).filter(x=>x.m>=m0);PAYL=Object.values(P).flat();if(!s.metadata.fromCache)P['#'+b]=[];if(ks.every(k=>P['#'+k]))payRdy=true;renderSoon()},fail)));
 }
 function payForm(){
-  const m=payM,l=[...BRANCHES.filter(b=>!isStock(b.id)&&(!b.off||payOf(m,b.id))).map(b=>b.id)],s=payShared().map(b=>b[0]),k=LANG+m+[...l,...s].map(b=>b+(payOf(m,b)||{}).amount).join();
+  const one=LB.labour||'',m=payM,l=[...BRANCHES.filter(b=>!isStock(b.id)&&myBranches().includes(b.id)&&(!b.off||payOf(m,b.id))).map(b=>b.id),...payShared().map(b=>b[0])].filter(b=>!one||b===one),k=LANG+m+'|'+one+'|'+l.map(b=>b+(payOf(m,b)||{}).amount).join();
   $('lyForm').hidden=!canPay();if(!canPay())return;
   /* what someone is typing is never replaced by a refresh */
   if(payKey===k||(payOpen&&payKey.startsWith(LANG+m)))return;payKey=k;payOpen=false;
   const row=b=>{const x=payOf(m,b),h=x&&x.hist&&x.hist.length?x.hist[x.hist.length-1]:null;return `<div><label for="ly_${esc(b)}">${esc(payName(b))}</label><input id="ly_${esc(b)}" data-pay="${esc(b)}" inputmode="decimal" autocomplete="off" dir="ltr" value="${x?esc(sar(x.amount)):''}">${x?`<p class="hint">${esc(L('كتبه','By'))} <bdi>${esc(x.byName||'')}</bdi> · <span dir="ltr">${esc(fmtDay(x.at))}</span>${h?' · '+esc(L('كان','was'))+` <span dir="ltr">${esc(sar(h.amount))}</span>`:''}</p>`:''}</div>`};
-  const prev=monthAdd(m,-1),can=[...l,...s].some(b=>!payOf(m,b)&&payOf(prev,b));
-  $('lyRows').innerHTML=`<p class="hint">${esc(L('مجموع رواتب كل الموظفين في الفرع لهذا الشهر، بالريال. لا تكتب أسماء ولا راتب شخص واحد.','The total salaries of everyone in the branch for this month, in SAR. No names and no single salaries.'))}</p>
+  const prev=monthAdd(m,-1),can=l.some(b=>!payOf(m,b)&&payOf(prev,b));
+  $('lyRows').innerHTML=`<p class="hint">${esc(L('اكتب رواتب كل مكان لحاله، بالريال: مجموع رواتب موظفيه لهذا الشهر. كل موظف يُحسب في مكان واحد فقط. لا تكتب أسماء ولا راتب شخص واحد.','Write the salaries of each place on its own, in SAR: the total of its staff for this month. Count each employee in one place only. No names and no single salaries.'))}</p>
     ${can?`<button class="btn ghost small" type="button" data-lycopy>${esc(L('انسخ مبالغ '+monthL(prev),'Copy the amounts of '+monthL(prev)))}</button>`:''}
-    <div class="grid">${l.map(row).join('')}</div><h4>${esc(L('مشترك بين كل الفروع','Shared by all branches'))}</h4><div class="grid">${s.map(row).join('')}</div>`;
+    <div class="grid">${l.map(row).join('')}</div>`;
   $('lyH').textContent=L('رواتب '+monthL(m),'Salaries of '+monthL(m));
 }
+/* each place and its own total for the month */
+const payPlaces=m=>[...BRANCHES.filter(b=>!isStock(b.id)&&myBranches().includes(b.id)&&(!b.off||payOf(m,b.id))).map(b=>b.id),...payShared().map(b=>b[0])].map(b=>{const p=payOf(m,b);return {b,p,v:p?p.amount:null}});
 function renderLabour(){
   subPay();const now=bizDate().slice(0,7);if(!payM)payM=now;
   const mh=Array.from({length:13},(_,i)=>monthAdd(now,-i)).map(m=>`<option value="${m}">${esc(monthL(m))}</option>`).join('');if($('ly_m').dataset.h!==mh){$('ly_m').dataset.h=mh;$('ly_m').innerHTML=mh}$('ly_m').value=payM;
-  const D=payMonth(payM),R=payCalc(payM,D),W=D.busy||!payRdy;
-  $('lyWin').hidden=!W;$('lyBad').hidden=!D.bad||D.busy;if(payRdy)payForm();else $('lyForm').hidden=true;
-  const none=L('لم تُدخل الرواتب','Salaries not entered'),pc=v=>W?'…':pfmt(v),mny=v=>W?'…':sar(Math.round(v));
-  const names=l=>l.map(r=>payName(r.b)).join(L('، ',', '));
-  $('lyFigs').innerHTML=[[pc(R.lab),'الرواتب من المبيعات · Salaries, % of sales',W?'':R.miss.length?none+': '+names(R.miss):R.lab!=null?L('من المبيعات بدون الضريبة','Of sales without VAT'):''],[pc(R.pur),'المشتريات من المبيعات · Purchases, % of sales',''],[mny(R.sales),'المبيعات في فودكس · Sales in Foodics',W||!R.sales?'':L('بدون الضريبة: ','Without VAT: ')+sar(Math.round(noVat(R.sales)))],[mny(R.full),'مجموع رواتب الشهر · Salaries of the month','']]
-    .map(f=>`<div class="fig"><span class="fl">${bi(f[1])}</span><b>${esc(f[0])}</b>${f[2]?`<small>${esc(f[2])}</small>`:''}</div>`).join('');
-  const nt=[];if(!W){
-    if(!R.any)nt.push(L('لا توجد تقفيلات في هذا الشهر.','There are no closings in this month.'));
-    else if(R.any<R.till)nt.push(L(`وصلت مبيعات ${R.any} من ${R.till} يوم. نقارن معها رواتب نفس عدد الأيام، لا رواتب الشهر كامل.`,`Sales of ${R.any} of ${R.till} days arrived. They are compared with the salaries of the same number of days, not of the whole month.`));
-    if(R.missS.length&&R.lab!=null)nt.push(L('النسبة العامة بدون رواتب: ','The overall % is without the salaries of: ')+names(R.missS));
-  }
-  $('lyNote').hidden=!nt.length;$('lyNote').textContent=nt.join(' ');
-  const kv=(a,e,v)=>`<div><span>${esc(L(a,e))}</span>${v}</div>`;
-  $('lyBr').innerHTML=R.br.map(r=>`<div class="sec lyb"><h3>${esc(payName(r.b))}</h3><div class="ly2"><div><b><bdi>${esc(pc(r.lab))}</bdi></b><span>${esc(L('الرواتب','Salaries'))}</span></div><div><b><bdi>${esc(pc(r.pur))}</bdi></b><span>${esc(L('المشتريات','Purchases'))}</span></div></div>
-    <div class="kv">${kv('المبيعات','Sales',W?'…':riyal(r.sales)+(r.days<R.till?` <small>${esc(L(`${r.days} من ${R.till} يوم`,`${r.days} of ${R.till} days`))}</small>`:'')+(r.sales?` <small>${esc(L('بدون الضريبة: ','Without VAT: ')+sar(Math.round(noVat(r.sales))))}</small>`:''))}${kv('رواتب الشهر','Salaries of the month',W?'…':r.pay==null?esc(none):riyal(r.pay)+(r.days<R.n&&r.days?` <small>${esc(L(`لـ ${r.days} يوم: ${sar(Math.round(r.part))}`,`for ${r.days} days: ${sar(Math.round(r.part))}`))}</small>`:''))}${kv('المشتريات','Purchases',W?'…':r.nb?riyal(r.buy):esc(L('لا توجد فواتير مسجلة','No bills logged')))}</div></div>`).join('');
-  $('lySh').innerHTML=R.sh.map(r=>`<div class="sec lyb"><h3>${esc(payName(r.b))}</h3><div class="kv">${kv('رواتب الشهر','Salaries of the month',W?'…':r.pay==null?esc(none):riyal(r.pay))}${r.b==='office'?'':kv('المشتريات','Purchases',W?'…':riyal(r.buy))}</div></div>`).join('');
+  const one=LB.labour||'',W=!payRdy,l=payPlaces(payM),L1=one?l.filter(r=>r.b===one):l,miss=L1.filter(r=>r.v==null);
+  $('lyWin').hidden=!W;if(payRdy)payForm();else $('lyForm').hidden=true;
+  const none=L('لم تُدخل بعد','Not entered yet');
+  $('lyFigs').innerHTML=`<div class="fig"><span class="fl">${esc(L('رواتب '+monthL(payM),'Salaries of '+monthL(payM)))}</span><b>${W?'…':L1.length&&miss.length===L1.length?'—':esc(sar(sum(L1,r=>r.v)))}</b><small>${esc(W?'':one&&miss.length?none:miss.length?L('بدون: ','Without: ')+miss.map(r=>payName(r.b)).join(L('، ',', ')):L('ريال','SAR'))}</small></div>`;
+  const row=r=>`<button type="button" class="irow" data-lygo="${esc(r.b)}"><b class="t">${brOffice(r.b)}</b><span class="v">${W?'…':r.v==null?'—':riyal(r.v)}</span><small>${esc(r.v==null?none:[L('كتبه','By')+' '+(r.p.byName||''),fmtDay(r.p.at)].join(' · '))}</small></button>`;
+  $('lyBr').innerHTML=one?'':l.map(row).join('');
 }
+const brOffice=b=>b==='office'?`<span class="brt" style="--bc:${bCol(b)}">${esc(payName(b))}</span>`:brT(b);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-lygo]');if(!b||current!=='labour')return;LB.labour=b.dataset.lygo;render();scrollTo({top:0})});
 $('ly_m').addEventListener('change',()=>{payM=$('ly_m').value;payKey='';payOpen=false;say('lyMsg','');renderLabour()});
 $('lyForm').addEventListener('input',e=>{if(e.target.matches('[data-pay]')){payOpen=true;if($('lyMsg').dataset.tone)say('lyMsg','')}});
 $('lyForm').addEventListener('click',e=>{if(!e.target.closest('[data-lycopy]'))return;const p=monthAdd(payM,-1);
@@ -2563,48 +2603,47 @@ function renderBuys(){
   const two=readDepts('stock').length>0;if(!two)bTab='bills';const S=bTab==='stock';
   $('bTabs').hidden=!two;if(two)$('bTabs').innerHTML=[['bills',L('الفواتير','Bills'),allBuys().filter(buyFilter()).filter(x=>!x.void).length],['stock',L('إرجاع، هدر، انتهاء صلاحية','Return, waste, expiry'),allStock().filter(stkFilter()).filter(x=>!x.void).length]].map(t=>`<button type="button" class="ntab" data-bt="${t[0]}" aria-pressed="${t[0]===bTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
   $('bNew').hidden=!allowedView(S?'stock':'buy');$('bNew').href=S?'#stock':'#buy';$('bNew').textContent='+ '+(S?L('سجّل إرجاعاً أو هدراً','Log a return or waste'):L('سجّل فاتورة','Log a bill'));
-  if(S)$('bForF').closest('div').hidden=true;$('bDays').hidden=S;$('bPdf').hidden=S;$('bKit').hidden=!S;
+  if(S)$('bForF').closest('div').hidden=true;$('bKit').hidden=!S;
   if(S){const l=allStock().filter(stkFilter()),v=l.filter(x=>!x.void),o=v.filter(x=>!x.chk).length,F=(t,lab,tone,k)=>{const y=v.filter(x=>x.t===t);return fig(sar(sum(y,x=>x.amount)),lab,`العدد: ${y.length} · Count: ${y.length}`,y.length?tone:'',k)};
-    $('bFigs').innerHTML=fig(String(o),'بانتظار المراجعة · Waiting to be checked','',o?'warn':'good','pend')+F('ret','إرجاع للمورد (ريال) · Returned to suppliers (SAR)','','ret')+F('waste','الهدر (ريال) · Waste (SAR)','warn','sw')+F('exp','انتهاء صلاحية (ريال) · Expired (SAR)','bad','sx');
+    $('bFigs').innerHTML=fig(String(o),'بانتظار المراجعة · To review','',o?'warn':'good','pend')+F('ret','إرجاع للمورد (ريال) · Returned to suppliers (SAR)','','ret')+F('waste','الهدر (ريال) · Waste (SAR)','warn','sw')+F('exp','انتهاء صلاحية (ريال) · Expired (SAR)','bad','sx');
     keepTyping('bList',checkLists(l,!ready('stock')));return}
   const list=allBuys().filter(buyFilter()),live=list.filter(x=>!x.void);
   const own=owedList(),open=live.filter(x=>!x.chk).length;
-  $('bFigs').innerHTML=fig(String(open),'بانتظار المراجعة · Waiting to be checked','',open?'warn':'good','pend')
-    +fig(String(live.length),'الفواتير · Bills','','','purch')
-    +fig(sar(sum(live,x=>x.amount)),'المجموع (ريال) · Total (SAR)','','','purch')
+  $('bFigs').innerHTML=fig(String(open),'بانتظار المراجعة · To review','',open?'warn':'good','pend')
+    +fig(sar(sum(live,x=>x.amount)),'المجموع (ريال) · Total (SAR)',billsN(live.length),'','purch')
     +fig(sar(sum(own,x=>x.amount)),'باقي للموظفين، دفعوها من حسابهم · Still owed to staff',own.length?billsN(own.length)+' · '+L(`آخر ${PAY_DAYS} يوماً`,`last ${PAY_DAYS} days`):'',own.length?'warn':'','own');
-  const R=new Map();live.forEach(x=>{const k=x.date+'|'+x.dept;let r=R.get(k);if(!r){r={date:x.date,dept:x.dept,n:0,t:0};R.set(k,r)}r.n++;r.t+=num(x.amount)||0});
-  const rs=[...R.values()].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:ALL_DEPTS.indexOf(a.dept)-ALL_DEPTS.indexOf(b.dept));
-  $('bTable').innerHTML=rs.length?`<table class="tbl sm"><thead><tr><th>التاريخ · Date</th><th>القسم · Department</th><th>الفواتير · Bills</th><th>المجموع · Total</th></tr></thead><tbody>${rs.map(r=>`<tr><td><span class="w">${esc(r.date)}</span><span class="p">${esc(r.date.slice(5))}</span></td><td>${esc(deptS(r.dept))}</td><td class="n"><button type="button" class="linkbtn" data-dr="day:${esc(r.date+'|'+r.dept)}" data-drt="${esc(deptS(r.dept)+' · '+r.date)}">${r.n}</button></td><td class="n">${esc(sar(r.t))}</td></tr>`).join('')}</tbody><tfoot><tr><td colspan="2">${esc(L('المجموع','Total'))}</td><td class="n">${live.length}</td><td class="n">${esc(sar(sum(live,x=>x.amount)))}</td></tr></tfoot></table>`:'<p class="muted">لا توجد فواتير في هذه الفترة · No bills in this period</p>';
   /* reviewed and still owed, also from before the dates chosen */
   keepTyping('bList',checkLists(uniq([...list,...own.filter(x=>x.chk)]),!ready('buys')));
 }
-$('bCsv').onclick=()=>{
-  if(bTab==='stock'){const l=allStock().filter(stkFilter()).sort((a,b)=>a.at-b.at);
-    csvDownload(`kenzo-qaf-returns-waste-${$('bFrom').value}-to-${$('bTo').value}.csv`,['Date','Time','Branch','Department','Type','By','Item','Quantity','Supplier','Purchase bill','Return bill','Value (SAR)','Reason','Checked','Checked by','Cancelled'],
-      l.map(x=>[x.date,fmtTime(x.at),(BRANCHES.find(b=>b.id===deptOf(x.dept).b)||{}).en,dname(x.dept),{ret:'Return',waste:'Waste',exp:'Expired'}[x.t],x.byName,x.item,x.qty,x.shop,x.buyNo,x.retNo,x.amount,x.note,x.chk?'Yes':'',x.chkBy,x.void?'Yes':'']));return}
-  const list=allBuys().filter(buyFilter()).sort((a,b)=>a.at-b.at);
-  csvDownload(`kenzo-qaf-purchases-${$('bFrom').value}-to-${$('bTo').value}.csv`,['Date','Time','Branch','Department','By','Bought for','Items','Shop','Amount (SAR)','Paid with','Paid back','Paid back by','Note','Checked','Checked by','Cancelled'],
-    list.map(x=>[x.date,fmtTime(x.at),BRANCHES.find(b=>b.id===deptOf(x.dept).b)?.en,dname(x.dept),x.byName,lab(BUY_FOR,x.for),(x.items||[]).length?x.items.map(i=>`${i.n}${i.q?' x'+i.q:''}${i.a!=null?' '+i.a:''}`).join(' | '):x.what,x.shop,x.amount,lab(PAID,x.paid),x.paid==='own'?(x.pb?'Yes':'No'):'',x.pbBy||'',x.note,x.chk?'Yes':'',x.chkBy,x.void?'Yes':'']));
-};
 
 /* ---------- staff drinks: today, the week, the month ---------- */
+let dBranch='';
+/* one person, also when the name was written in both languages */
+const empK=n=>norm(String(n||'').split(' · ')[0]);
+/* the days, the branch, the employee: the figures, the lists and the file all follow the same choice */
+function drinkPick(){
+  const from=$('dFrom').value,to=$('dTo').value,w=$('dWho').value,q=fold($('dName').value);
+  return rows('drinks').filter(x=>x.date>=from&&x.date<=to&&(!dBranch||deptOf(x.dept).b===dBranch)&&(!w||empK(x.emp)===w)&&(!q||fold(x.emp).includes(q)));
+}
+document.addEventListener('click',e=>{const b=e.target.closest('#dBranches [data-db]');if(!b)return;dBranch=b.dataset.db;$('dWho').value='';renderDrinks()});
+$('dWho').addEventListener('change',()=>{if($('dWho').value)$('dName').value='';renderDrinks()});$('dName').addEventListener('input',()=>{$('dWho').value='';renderDrinks()});
 function renderDrinks(){
-  const from=$('dFrom').value,to=$('dTo').value;needFrom(from);
+  const from=$('dFrom').value;needFrom(from);
+  const bs=uniq(drinkDepts().map(d=>deptOf(d).b)).filter(b=>!(BRANCHES.find(x=>x.id===b)||{}).off||rows('drinks').some(x=>deptOf(x.dept).b===b));if(dBranch&&!bs.includes(dBranch))dBranch='';
+  drawSq('dBranches','db',bs,dBranch);
+  /* the people of the chosen branch, and whoever has something logged there */
+  {const m=new Map();(dBranch?[dBranch]:bs).forEach(b=>branchPeople(b).filter(p=>p.name).forEach(p=>m.set(empK(p.name),p.name)));rows('drinks').filter(x=>!dBranch||deptOf(x.dept).b===dBranch).forEach(x=>{const k=empK(x.emp);if(k&&!m.has(k))m.set(k,String(x.emp).trim())});
+    drawPick('dWho',[...m].sort((a,b)=>a[1].localeCompare(b[1])).map(([k,n])=>[k,n,n]),'كل الموظفين · All staff');$('dWho').closest('div').hidden=false}
   $('dLog').hidden=!drinkSendDepts().length;
-  const list=rows('drinks').filter(x=>x.date>=from&&x.date<=to),emps=new Map();
+  const list=drinkPick(),emps=new Map();
   list.forEach(x=>{const k=norm(x.emp);let r=emps.get(k);if(!r){r={emp:String(x.emp).trim(),n:0,v:0,days:new Map()};emps.set(k,r)}r.n++;r.v+=num(x.price)||0;r.days.set(x.date+(x.k||'drink'),(r.days.get(x.date+(x.k||'drink'))||0)+1)});
   const E=[...emps.values()].map(r=>Object.assign(r,{extra:[...r.days.values()].filter(n=>n>1).length})).sort((a,b)=>b.v-a.v);
   const extra=E.reduce((t,r)=>t+r.extra,0);
   $('dFigs').innerHTML=fig(String(list.length),'المشروبات والوجبات · Drinks and meals','')+fig(sar(sum(list,x=>x.price)),'القيمة (ريال) · Value (SAR)','')
     +fig(String(E.length),'الموظفون · Employees','')+fig(String(extra),'أيام بأكثر من الحصة · Days over the allowance','',extra?'bad':'good');
   $('dTable').innerHTML=E.length?`<table class="tbl sm"><thead><tr><th>الموظف · Employee</th><th>العدد · Count</th><th>القيمة · Value</th><th>زيادة · Over</th></tr></thead><tbody>${E.map(r=>`<tr><td data-raw>${esc(r.emp)}</td><td class="n">${r.n}</td><td class="n">${esc(sar(r.v))}</td><td class="n ${r.extra?'neg':''}">${r.extra||'—'}</td></tr>`).join('')}</tbody><tfoot><tr><td>${esc(L('المجموع','Total'))}</td><td class="n">${list.length}</td><td class="n">${esc(sar(sum(list,x=>x.price)))}</td><td class="n">${extra||'—'}</td></tr></tfoot></table>`:'<p class="muted">لا توجد مشروبات في هذه الفترة · No drinks in this period</p>';
-  $('dList').innerHTML=list.length?`${drinkList(list,0)}`:waiting(ready('drinks'),'','لا يوجد شيء هنا · Nothing here');
+  $('dList').innerHTML=list.length?dayList('dr',list,x=>drinkRow(x,0)):waiting(ready('drinks'),'','لا يوجد شيء هنا · Nothing here');
 }
-$('dCsv').onclick=()=>{
-  const from=$('dFrom').value,to=$('dTo').value,list=rows('drinks').filter(x=>x.date>=from&&x.date<=to).sort((a,b)=>a.at-b.at);
-  csvDownload(`qaf-staff-drinks-${from}-to-${to}.csv`,['Date','Time','Employee','Type','Name','Price (SAR)','Second that day','Logged by'],list.map(x=>[x.date,fmtTime(x.at),x.emp,x.k==='meal'?'Meal':'Drink',x.drink,x.price,x.extra?'Yes':'',x.byName]));
-};
 
 /* ---------- spreadsheets ---------- */
 function csvDownload(name,head,rows){
@@ -2620,9 +2659,10 @@ function csvText(name,text){
 }
 /* ---------- penalties (main user, management, HR) ---------- */
 function renderPenalties(){
+  {const s=$('pDeptF'),h=opts(DEPT_O.filter(d=>myBranches().includes(deptOf(d[0]).b)&&inL('penalties',d[0])),'','كل الأقسام · All');if(s.dataset.h!==h){const v=s.value;s.dataset.h=h;s.innerHTML=h;langify(s);s.value=[...s.options].some(o=>o.value===v)?v:''}}
   const from=$('pFrom').value,to=$('pTo').value,dp=$('pDeptF').value,ty=$('pTypeF').value,q=($('pSearch').value||'').trim().toLowerCase();
   needFrom(from);$('pWin').hidden=!olderBusy();
-  const list=allStaff().filter(x=>x.date>=from&&x.date<=to&&(!dp||x.dept===dp)&&(!ty||x.type===ty)&&(!q||String(x.emp||'').toLowerCase().includes(q)));
+  const list=allStaff().filter(x=>x.date>=from&&x.date<=to&&inL('penalties',x.dept)&&(!dp||x.dept===dp)&&(!ty||x.type===ty)&&(!q||String(x.emp||'').toLowerCase().includes(q)));
   const cnt=k=>list.filter(x=>x.type===k).length,ded=sum(list.filter(x=>x.type==='deduct'),x=>x.amount),days=sum(list.filter(x=>x.type==='suspend'),x=>x.days),open=list.filter(x=>!x.hr).length;
   $('pFigs').innerHTML=fig(String(list.length),'الجزاءات · Penalties','','','pen')
     +fig(String(cnt('verbal')+cnt('written')),'تنبيهات وإنذارات · Warnings',`كتابي: ${cnt('written')} · Written: ${cnt('written')}`,'','penw')
@@ -2633,14 +2673,8 @@ function renderPenalties(){
   list.forEach(x=>{const k=String(x.emp||'').trim().toLowerCase()+'|'+x.dept;let r=g.get(k);if(!r){r={emp:String(x.emp||'').trim(),dept:x.dept,n:0,ded:0,last:''};g.set(k,r)}r.n++;if(x.type==='deduct')r.ded+=num(x.amount)||0;if(x.date>r.last)r.last=x.date});
   const R=[...g.values()].sort((a,b)=>b.n-a.n||b.ded-a.ded);
   $('pTable').innerHTML=R.length?`<table class="tbl sm"><thead><tr><th>الموظف · Employee</th><th>القسم · Department</th><th>العدد · Count</th><th>الخصومات · Deductions</th><th class="w">آخر مرة · Last</th></tr></thead><tbody>${R.map(r=>`<tr><td data-raw>${esc(r.emp)}</td><td>${esc(deptS(r.dept))}</td><td class="n">${r.n}</td><td class="n">${r.ded?esc(sar(r.ded)):'—'}</td><td class="w">${esc(r.last)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">لا توجد جزاءات في هذه الفترة · No penalties in this period</p>';
-  keepTyping('penList',waiting(ready('staff'),list.map(penCard).join(''),'لا يوجد شيء هنا · Nothing here'));
+  keepTyping('penList',waiting(ready('staff'),dayList('pen',list,x=>penCard(x),{fresh:x=>!!fbUser&&x.uid!==fbUser.uid&&Date.now()-(x.at||0)<864e5}),'لا يوجد شيء هنا · Nothing here'));
 }
-$('pCsv').onclick=()=>{
-  const from=$('pFrom').value,to=$('pTo').value;
-  const list=allStaff().filter(x=>x.date>=from&&x.date<=to).sort((a,b)=>a.at-b.at);
-  csvDownload(`kenzo-qaf-penalties-${from}-to-${to}.csv`,['Date','Department','Employee','Record','Penalty or decision','Deduction (SAR)','Suspension days','What happened','Logged by','HR decided by','HR decision'],
-    list.map(x=>[x.date,dname(x.dept),x.emp,x.t==='hr'?'HR decision':'Penalty',lab(PEN,x.type),x.amount,x.days,x.what,x.byName,x.hr?(x.hrBy||'Yes'):'',x.hrNote]));
-};
 
 /* ---------- messages ---------- */
 const mSel=new Set();
@@ -2653,7 +2687,7 @@ const ROLE_ORDER=['owner','ceo','opsmgr','brmgr','brhead','brsup',...CHEFS,'cash
    The database rules check the same thing */
 function msgPeople(){
   const me1=fbUser&&fbUser.uid;let l;
-  if(isMgmt())l=Object.entries(users);
+  if(isMgmt())l=Object.entries(users).filter(([,u])=>sharesMe(u)||isOfficeU(u));
   else if(role==='hr')l=(DIR.mgmt||[]).map(p=>[p.id,{name:p.name,role:p.role}]);
   else if(TASK_DOWN[role]){const may=[...TASK_DOWN[role],...(role==='brhead'?['brmgr']:[])],m=new Map();
     myBranches().forEach(b=>(DIR[b]||[]).filter(p=>may.includes(p.role)).forEach(p=>{const u=m.get(p.id)||{name:p.name,role:p.role,branches:[]};u.branches.push(b);m.set(p.id,u)}));l=[...m]}
@@ -2703,23 +2737,37 @@ function commit(b){
   const p=b.commit();p.catch(err=>{if(err&&err.code==='permission-denied')note(errText(err))});
   return Promise.race([p.then(()=>'ok'),new Promise(r=>setTimeout(()=>r('queued'),6000))]);
 }
+/* the branch a message is from: the item it is about, or the branch of whoever wrote it. The office and management have none */
+function msgBr(m){
+  if(m.ref&&m.ref.d)return brT(deptOf(m.ref.d).b);
+  const u=users[m.from],bs=u?userBranches(u):myBranches().filter(b=>(DIR[b]||[]).some(p=>p.id===m.from));
+  return bs.length&&!(u&&isOfficeU(u))?bs.slice(0,3).map(brT).join(' '):`<b class="brt" style="--bc:#0e1615">${esc(L('الإدارة','Management'))}</b>`;
+}
+const isOfficeU=u=>['owner','ceo','opsmgr','accountant','hr','procurement'].includes(u.role);
+/* where a sent message went */
+const msgTo=m=>{const b=uniq((m.to||[]).flatMap(id=>{const u=users[id];return u?isOfficeU(u)?['']:userBranches(u):myBranches().filter(k=>(DIR[k]||[]).some(p=>p.id===id))}));return b.map(x=>x?brT(x):`<b class="brt" style="--bc:#0e1615">${esc(L('الإدارة والمكتب','Management and office'))}</b>`).join(' ')};
+const msgWhen=m=>`<b>${esc(dayName(ksaDay(m.at)))}</b> <b class="dt" dir="ltr">${esc(fmtDay(m.at))}</b>`;
+const msgEye=m=>m.read?openT():newT();
 /* names left open stay open when someone else reads the message */
 const msgOpen=new Set();
 $('msgList').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.mw&&d.isConnected)msgOpen[d.open?'add':'delete'](d.dataset.mw)},true);
 function msgCard(m,mode){
   const base=`messages/${mode==='sent'?m.id:m.mid}/files`,ids=m.to||[],read=ids.filter(id=>m.readBy&&m.readBy[id]);
   const unread=mode==='in'&&!m.read;
-  const head=mode==='sent'?`<div class="meta">${esc(fmtDay(m.at))}</div>`
-    :`<div class="meta">${esc(m.fromName||'')} · ${esc(fmtDay(m.at))}</div>`;
+  const head=mode==='sent'?`<div class="meta wh" data-raw>${esc(L('إلى','To'))} ${msgTo(m)} ${msgWhen(m)}</div>`
+    :`<div class="meta wh" data-raw>${msgBr(m)} <b>${esc(m.fromName||'')}</b> · ${msgWhen(m)}</div>`;
   /* "Read by 2 of 3" opens the names: ✓✓ and the time for whoever opened it, ✓ for the others */
   const who=[...read].sort((a,b)=>m.readBy[a]-m.readBy[b]).concat(ids.filter(id=>!read.includes(id)));
   const st=mode==='sent'?`<details class="msgw" data-mw="${esc(m.id)}"${msgOpen.has(m.id)?' open':''}><summary><span class="tag ${read.length===ids.length?'ok':'a'}">قرأها ${read.length} من ${ids.length} · Read by ${read.length} of ${ids.length}</span><i class="nar" aria-hidden="true"></i></summary><ul class="seenl" data-raw>${who.map(id=>{const v=read.includes(id);return `<li>${ticks(v)}<b>${esc((m.toNames&&m.toNames[id])||'—')}</b><span class="muted">${esc(v?fmtDay(m.readBy[id]):L('لم يفتحها بعد','Not opened yet'))}</span></li>`}).join('')}</ul></details>`:'';
-  return `<article class="iss msgc${unread?' unread':''}" data-mid="${esc(m.id)}">${mode==='in'&&unread?'<div class="top"><span class="tag n">جديدة · New</span></div>':''}${head}${m.text?`<p class="txt">${esc(m.text)}</p>`:''}${filesHTML(m.files,base)}${st}</article>`;
+  return `<article class="iss msgc${unread?' unread':''}" data-mid="${esc(m.id)}">${mode==='in'?`<div class="top">${msgEye(m)}</div>`:''}${head}${msgText(m.text)}${filesHTML(m.files,base)}${st}</article>`;
 }
+/* a day with something unread is open by itself */
+const MDAY={day:m=>ksaDay(m.at),fresh:m=>!m.read,pop:true};
 let marking=false;
 async function markRead(){
   if(marking||!fbUser||viewAs||document.hidden||current!=='messages'||(canSend()&&mTab!=='in'))return;
-  const un=myInbox().filter(m=>!m.read);if(!un.length)return;
+  /* only what is on the page: a message inside a closed day stays new */
+  const un=myInbox().filter(m=>!m.read&&document.querySelector(`#v-messages [data-mid="${CSS.escape(m.id)}"]`));if(!un.length)return;
   marking=true;
   try{for(const m of un){const t=Date.now();
     try{await fs.doc(`users/${fbUser.uid}/inbox/${m.id}`).update({read:true,readAt:t})}catch(err){continue}
@@ -2733,15 +2781,15 @@ function renderMessages(){
   const owner=canSend(),T=owner?mTab:'';
   $('mTabs').hidden=!owner;if(owner)$('mTabs').innerHTML=[['in',L('وصلتني','Received'),unreadCount()+sharedNew()],['out',L('أرسلتها','Sent'),msgs.length],['new',L('+ رسالة جديدة','+ New message'),0]].map(t=>`<button type="button" class="ntab" data-mt="${t[0]}" aria-pressed="${t[0]===mTab}">${esc(t[1])}${t[2]?`<b>${t[2]}</b>`:''}</button>`).join('');
   $('mCompose').hidden=T!=='new';$('msgTitle').hidden=owner;$('msgList').hidden=owner&&T!=='out';
-  {const l=sharedList();$('shBox').hidden=!l.length||(owner&&T!=='in');keepTyping('shIn',l.slice(0,60).map(x=>itemRow(x,!viewAs&&!(x.seen||{})[fbUser.uid]?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:'')).join(''))}
+  {const l=sharedList();$('shBox').hidden=!l.length||(owner&&T!=='in');keepTyping('shIn',dayList('sh',l,x=>itemRow(x)))}
   if(owner)renderCompose();
   if(viewAs){$('msgInT').hidden=$('msgIn').hidden=true;$('msgTitle').textContent='';$('msgList').innerHTML=`<div class="empty">${esc(L('رسائل هذا الشخص خاصة ولا تظهر هنا','This person\'s messages are private and are not shown here'))}</div>`;return}
   const inb=myInbox();
   $('msgInT').hidden=true;$('msgIn').hidden=T!=='in';
-  if(owner)keepTyping('msgIn',waiting(inReady,inb.map(inboxCard).join(''),'لا توجد رسائل · No messages'));
+  if(owner)keepTyping('msgIn',waiting(inReady,dayList('in',inb,inboxCard,MDAY),'لا توجد رسائل · No messages'));
   $('msgTitle').innerHTML='رسائلك: من الإدارة، أسئلة وأجوبة <span class="en">Your messages: from management, questions and answers</span>';
-  if(owner)$('msgList').innerHTML=waiting(msgReady,msgs.map(m=>msgCard(m,'sent')).join(''),'لم ترسل أي رسالة بعد · No messages sent yet');
-  else keepTyping('msgList',waiting(inReady,inb.map(inboxCard).join(''),'لا توجد رسائل · No messages'));
+  if(owner)$('msgList').innerHTML=waiting(msgReady,dayList('out',msgs,m=>msgCard(m,'sent'),{day:m=>ksaDay(m.at),fresh:()=>false}),'لم ترسل أي رسالة بعد · No messages sent yet');
+  else keepTyping('msgList',waiting(inReady,dayList('in',inb,inboxCard,MDAY),'لا توجد رسائل · No messages'));
   setTimeout(markRead,1500);
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)markRead()});
@@ -2766,11 +2814,11 @@ function drawApps(){
 }
 ['c_dept','i_dept'].forEach(i=>$(i).addEventListener('change',drawApps));
 /* cash of the branches this person works in, like the list of receivers */
-function depMine(){const p={role,b:(me&&me.branch)||(me&&me.dept?deptOf(me.dept).b:'')||'',...(((me&&me.branches)||[]).length?{bs:me.branches}:{})};return SALES_DEPTS.filter(d=>officeCash(p)||inPlace(p,deptOf(d).b))}
+function depMine(){const p={role,b:(me&&me.branch)||(me&&me.dept?deptOf(me.dept).b:'')||'',...(((me&&me.branches)||[]).length?{bs:me.branches}:{})};return SALES_DEPTS.filter(d=>inPlace(p,deptOf(d).b))}
 function renderAppsBox(){
   const box=$('appsBox');box.hidden=!isMgmt();if(!isMgmt())return;
-  const k=JSON.stringify(APPCFG)+LANG+role;if(box.dataset.k===k)return;box.dataset.k=k;
-  $('appsRows').innerHTML=BRANCHES.filter(b=>!b.off&&salesDeptsOf(b.id).length).map(b=>`<div class="apr"><b>${esc(brL(b.id))}</b>${!editPlaces()?`<p class="txt">${esc(APPS.filter(a=>appsOf(b.id).includes(a[0])).map(a=>L(a[1],a[2])).join(L('، ',', '))||L('لا يوجد','None'))}</p>`:`<div class="checks">${APPS.map(a=>`<label class="check"><input type="checkbox" data-ab="${b.id}" value="${a[0]}"${appsOf(b.id).includes(a[0])?' checked':''}><span>${esc(L(a[1],a[2]))}</span></label>`).join('')}</div>`}</div>`).join('');
+  const k=JSON.stringify(APPCFG)+LANG+role+myBranches().join();if(box.dataset.k===k)return;box.dataset.k=k;
+  $('appsRows').innerHTML=BRANCHES.filter(b=>!b.off&&(role==='owner'||myBranches().includes(b.id))&&salesDeptsOf(b.id).length).map(b=>`<div class="apr"><b>${esc(brL(b.id))}</b>${!editPlaces()?`<p class="txt">${esc(APPS.filter(a=>appsOf(b.id).includes(a[0])).map(a=>L(a[1],a[2])).join(L('، ',', '))||L('لا يوجد','None'))}</p>`:`<div class="checks">${APPS.map(a=>`<label class="check"><input type="checkbox" data-ab="${b.id}" value="${a[0]}"${appsOf(b.id).includes(a[0])?' checked':''}><span>${esc(L(a[1],a[2]))}</span></label>`).join('')}</div>`}</div>`).join('');
 }
 $('appsSave').onclick=async()=>{
   if(role!=='owner')return;const h=Object.assign({},APPCFG);BRANCHES.filter(b=>!b.off&&salesDeptsOf(b.id).length).forEach(b=>{h[b.id]=[...document.querySelectorAll(`[data-ab="${b.id}"]:checked`)].map(i=>i.value)});
@@ -2838,7 +2886,7 @@ async function itemPaper(x,out){
       P('الطبق','Plate',x.item);P('رقم الطلب','Order',x.order);P('الطاولة','Table',x.table);P('طلب الضيف','Guest asked',x.asked);P('ما خرج','What was sent',x.sent);if(x.action)P('الإجراء','Action',lab(ACTIONS,x.action));if(num(x.value))P('الخسارة (ريال)','Lost (SAR)',sar(x.value));
       if(!out)P('الموظف المعني','Staff involved',x.staff);if(x.dev)P('الجهاز','Device',[x.devName,x.dev].filter(Boolean).join(' · '));if(x.mcost!=null)P('تكلفة الصيانة (ريال)','Repair cost (SAR)',sar(x.mcost));P('فاتورة الصيانة','Repair bill',x.mbill);
       B('ماذا حدث','What happened',x.detail);B('ما تم عمله','What was done',x.solution);B('السبب','Root cause',x.cause);B('لمنع تكراره','To stop it happening again',x.prevent);
-      if((x.mlog||[]).length)after+=`<h4>${esc(L('متابعة الصيانة','Maintenance follow-up'))}</h4>`+pTable([L('الوقت','Time'),L('المرحلة','Stage'),L('التفاصيل','Details')],x.mlog.map(m=>[esc(fmtDay(m.at)),esc(lab(STAGES,m.st)),esc([m.text,m.part?L('رقم القطعة: ','Part number: ')+m.part:''].filter(Boolean).join(' · '))]));
+      if((x.mlog||[]).length)after+=`<h4>${esc(L('متابعة الصيانة','Maintenance follow-up'))}</h4>`+pTable([L('الوقت','Time'),L('المرحلة','Stage'),L('التفاصيل','Details')],x.mlog.map(m=>[esc(fmtDay(m.at)),esc(lab(STAGES,stN(m.st))),esc([m.text,m.part?L('رقم القطعة: ','Part number: ')+m.part:''].filter(Boolean).join(' · '))]));
     }else if(x.t==='quick')B('الملاحظة','Note',x.memo);
     else{const o=x.ops||{};OPS.forEach(k=>{if(o[k[0]]!=null&&o[k[0]]!=='')P(k[1],k[2],o[k[0]])});if(x.none)P('المشاكل','Problems',L('بدون مشاكل','None'));xqRows(x).forEach(q=>P(q[0],q[0],q[1]));
       if((x.waste||[]).length)after+=`<h4>${esc(L('الهدر','Waste'))}</h4>`+pTable([L('الصنف','Item'),L('الكمية','Qty'),L('السبب','Reason'),L('القيمة','Value')],x.waste.map(w=>[esc(w.item),esc([w.qty,w.unit].filter(v=>v!=null).join(' ')),esc(lab(WASTE_R,w.reason)),w.value!=null?riyal(w.value):'—']));
@@ -2897,41 +2945,41 @@ function weekScore(b,from,to){
   /* a complaint may be both a note and a number in the closing: each day counts the larger of the two */
   /* the number of orders is optional: complaints are compared only with days that have it */
   const compl=sum(days.filter(d=>x.cash.some(c=>c.date===d&&num(c.orders))),d=>Math.max(x.inc.filter(i=>i.date===d&&isCompl(i)).length,sum(x.cash.filter(c=>c.date===d),c=>num((c.ops||{}).compl)||0)));
-  const kit=DEPTS.filter(d=>d.b===b&&!d.sales&&!d.off&&!['housing','warehouse'].includes(d.cat)).map(d=>d.id),sent=closed+sum(kit,k=>days.filter(d=>x.reps.some(r=>r.dept===k&&r.date===d)).length),due=7*(1+kit.length);
+  const kit=DEPTS.filter(d=>d.b===b&&!d.sales&&!d.off&&!['housing','warehouse'].includes(d.cat)).map(d=>d.id),sent=closed+sum(kit,k=>days.filter(d=>x.reps.some(r=>r.dept===k&&r.date===d)).length),due=days.filter(d=>d<bizDate(b)||x.cash.some(c=>c.date===d)).length+sum(kit,k=>days.filter(d=>d<bizDate(b)||x.reps.some(r=>r.dept===k&&r.date===d)).length);
   /* problems get two days before they count as not solved */
   const isFixed=i=>i.status==='done'||i.mst==='fixed',due2=x.inc.filter(i=>isFixed(i)||Date.now()-(i.at||0)>2*864e5),fixed=due2.filter(isFixed).length;
   const short=-sum(x.cash,c=>Math.min(0,num(c.diff)||0)),rate=orders?compl/orders*100:null,C=v=>Math.max(0,Math.min(5,v));
   const parts=[
     {k:'compl',w:WK.compl,v:rate==null?null:C(5-rate*2.5),t:L('شكاوى الضيوف','Guest complaints'),n:rate==null?'—':L(`${rate.toFixed(1)} لكل 100 طلب (${compl} شكوى)`,`${rate.toFixed(1)} per 100 orders (${compl})`),h:L('راجعوا شكاوى الأسبوع مع الفريق','Go through the week\'s complaints with the team')},
-    {k:'rep',w:WK.rep,v:C(sent/due*5),t:L('إرسال التقارير','Reports sent'),n:L(`${sent} من ${due}`,`${sent} of ${due}`),h:L('ذكّروا الفريق بإرسال التقارير كل يوم','Remind the team to send the reports every day')},
-    {k:'fix',w:WK.fix,v:due2.length?C(fixed/due2.length*5):null,t:L('حل المشاكل','Problems solved'),n:due2.length?L(`${fixed} من ${due2.length}`,`${fixed} of ${due2.length}`):L('لا توجد مشاكل','no problems'),h:L('فيه مشاكل مفتوحة تحتاج متابعة','Open problems need following up')},
+    {k:'rep',w:WK.rep,v:due?C(sent/due*5):null,t:L('إرسال التقارير','Reports sent'),n:L(`${sent} من ${due}`,`${sent} of ${due}`),h:L('ذكّروا الفريق بإرسال التقارير كل يوم','Remind the team to send the reports every day')},
+    {k:'fix',w:WK.fix,v:due2.length?C(fixed/due2.length*5):null,t:L('مراجعة الملاحظات','Notes reviewed'),n:due2.length?L(`${fixed} من ${due2.length}`,`${fixed} of ${due2.length}`):L('لا توجد ملاحظات','no notes'),h:L('فيه ملاحظات لم تُراجع بعد','Some notes are not reviewed yet')},
     {k:'cash',w:WK.cash,v:sales?C(5-short/sales*1000):null,t:L('عجز الكاش','Cash shortage'),n:short?riyal(short):L('لا يوجد عجز','none'),h:L('راجعوا عجز الكاش مع الكاشير','Go through the cash shortages with the cashiers')}];
   const enough=closed>=WK.days&&orders>=WK.orders,use=parts.filter(p=>p.v!=null),W=sum(use,p=>p.w);
   const score=enough&&W?Math.round(sum(use,p=>p.v*p.w)/W*10)/10:null;
   return {b,x,closed,orders,compl,rate,parts,enough,score,weak:use.slice().sort((a,c)=>(5-c.v)*c.w-(5-a.v)*a.w)[0]};
 }
 function weekTop(inc){
-  const g={};inc.forEach(i=>{(g[i.kind]=g[i.kind]||[]).push(i)});
+  const g={};inc.forEach(i=>{const k=kgOf(i.kind);(g[k]=g[k]||[]).push(i)});
   return Object.entries(g).filter(([,l])=>l.length>1).map(([k,l])=>{const it={},br={};l.forEach(i=>{if(i.item){const n=norm(i.item);(it[n]=it[n]||{n:0,t:i.item}).n++}const b=deptOf(i.dept).b;br[b]=(br[b]||0)+1});
     return {k,l,item:Object.values(it).filter(v=>v.n>1).sort((a,b)=>b.n-a.n)[0],br:Object.entries(br).sort((a,b)=>b[1]-a[1]),lost:sum(l,i=>i.value)}}).sort((a,b)=>b.l.length-a.l.length||b.lost-a.lost).slice(0,3);
 }
 function weekSummary(from,to){
-  const ids=BRANCHES.filter(b=>!b.off&&salesDeptsOf(b.id).length).map(b=>b.id),now=ids.map(b=>weekScore(b,from,to)),was=Object.fromEntries(ids.map(b=>[b,weekScore(b,addDays(from,-7),addDays(to,-7)).score]));
+  const ids=BRANCHES.filter(b=>!b.off&&salesDeptsOf(b.id).length&&myBranches().includes(b.id)).map(b=>b.id),now=ids.map(b=>weekScore(b,from,to)),was=Object.fromEntries(ids.map(b=>[b,weekScore(b,addDays(from,-7),addDays(to,-7)).score]));
   const ok=now.filter(s=>s.score!=null).sort((a,b)=>b.score-a.score),best=ok.length>1&&ok[0].score>ok[1].score?ok[0]:null,last=ok[ok.length-1],help=ok.length>1&&last.score<4&&ok[0].score-last.score>=.3?last:null;
-  return {now:[...ok,...now.filter(s=>s.score==null)],was,best,help,scored:ok.length,top:weekTop(weekData('',from,to).inc)};
+  return {now:[...ok,...now.filter(s=>s.score==null)],was,best,help,scored:ok.length,top:weekTop(weekData(LB.week||'',from,to).inc)};
 }
 function weekSumHTML(from,to,pdf){
   const s=weekSummary(from,to),big=v=>`<span class="wks">${v.toFixed(1)} <small>${esc(L('من 5','of 5'))}</small></span>`;
-  let h=pdf?pH(L('الملخص الأسبوعي','Weekly summary'),`${from} → ${to}`):'';
+  let one=LB.week||'',h=pdf?pH(L('تقييم الفروع الأسبوعي','Weekly branch scores')+(one?' — '+brL(one):''),`${from} → ${to}`):'';
   h+=`<h3 class="h">${esc(L('أكثر المشاكل تكراراً','Problems that repeated most'))}</h3>`;
-  h+=s.top.length?s.top.map((t,i)=>`<div class="wkc blk"><div class="wkh"><h3>${i+1}. ${esc(lab(KINDS,t.k))}</h3><b>${esc(L(t.l.length===2?'مرتين':t.l.length>10?`${t.l.length} مرة`:`${t.l.length} مرات`,`${t.l.length} times`))}</b></div>
+  h+=s.top.length?s.top.map((t,i)=>`<div class="wkc blk"><div class="wkh"><h3>${i+1}. ${esc(lab(KG,t.k))}</h3><b>${esc(L(t.l.length===2?'مرتين':t.l.length>10?`${t.l.length} مرة`:`${t.l.length} مرات`,`${t.l.length} times`))}</b></div>
       <p>${esc(t.br.map(([b,n])=>`${brL(b)}: ${n}`).join(' · '))}</p>${t.item?`<p>${esc(L('الأكثر','Most'))}: <b>${esc(t.item.t)}</b> ×${t.item.n}</p>`:''}${t.lost?`<p>${esc(L('الخسارة','Lost'))}: ${riyal(t.lost)}</p>`:''}
       ${pdf?'':`<details class="more"><summary>${esc(L('عرض الملاحظات','Show the notes'))}</summary>${t.l.slice().sort(sortInc).slice(0,20).map(x=>itemRow(x)).join('')}</details>`}</div>`).join(''):`<div class="empty">${esc(L('لم تتكرر أي مشكلة هذا الأسبوع ✓','No problem repeated this week ✓'))}</div>`;
   h+=`<h3 class="h">${esc(L('الفروع','Branches'))}</h3>`;
-  if(s.best)h+=`<div class="wkc best blk"><div class="wkh"><h3>🏆 ${esc(L('أفضل فرع','Best branch'))}: ${esc(brL(s.best.b))}</h3>${big(s.best.score)}</div></div>`;
-  if(s.help)h+=`<div class="wkc help blk"><div class="wkh"><h3>🤝 ${esc(L('يحتاج مساعدة','Needs help'))}: ${esc(brL(s.help.b))}</h3>${big(s.help.score)}</div><p>${esc(s.help.weak.t)}: ${/^</.test(s.help.weak.n)?s.help.weak.n:esc(s.help.weak.n)}</p><p><b>${esc(s.help.weak.h)}</b></p></div>`;
-  if(!s.best&&!s.help)h+=`<p class="hint">${esc(s.scored>1?L('الفروع متقاربة هذا الأسبوع.','The branches are close this week.'):L('لا توجد مقارنة: نحتاج فرعين على الأقل بتقارير كافية.','No comparison: at least two branches need enough reports.'))}</p>`;
-  h+=s.now.map(v=>{const p=s.was[v.b],d=v.score!=null&&p!=null?Math.round((v.score-p)*10)/10:null;
+  if(!one&&s.best)h+=`<div class="wkc best blk"><div class="wkh"><h3>🏆 ${esc(L('أفضل فرع','Best branch'))}: ${esc(brL(s.best.b))}</h3>${big(s.best.score)}</div></div>`;
+  if(!one&&s.help)h+=`<div class="wkc help blk"><div class="wkh"><h3>🤝 ${esc(L('يحتاج مساعدة','Needs help'))}: ${esc(brL(s.help.b))}</h3>${big(s.help.score)}</div><p>${esc(s.help.weak.t)}: ${/^</.test(s.help.weak.n)?s.help.weak.n:esc(s.help.weak.n)}</p><p><b>${esc(s.help.weak.h)}</b></p></div>`;
+  if(!one&&!s.best&&!s.help)h+=`<p class="hint">${esc(s.scored>1?L('الفروع متقاربة هذا الأسبوع.','The branches are close this week.'):L('لا توجد مقارنة: نحتاج فرعين على الأقل بتقارير كافية.','No comparison: at least two branches need enough reports.'))}</p>`;
+  h+=s.now.filter(v=>!one||v.b===one).map(v=>{const p=s.was[v.b],d=v.score!=null&&p!=null?Math.round((v.score-p)*10)/10:null;
     return `<div class="wkc blk" data-wk="${esc(v.b)}"><div class="wkh"><h3>${esc(brL(v.b))}</h3>${v.score!=null?big(v.score):`<span class="tag a">${esc(L('بدون تقييم','No score'))}</span>`}</div>
       ${v.score==null?`<p>${esc(v.closed<WK.days?L(`التقارير لا تكفي: تقفيل ${v.closed} من 7 أيام (نحتاج ${WK.days}).`,`Not enough reports: closings for ${v.closed} of 7 days (${WK.days} needed).`):L(`الطلبات المسجّلة قليلة: ${v.orders} (نحتاج ${WK.orders}). اكتبوا عدد الطلبات في التقفيل.`,`Too few orders recorded: ${v.orders} (${WK.orders} needed). Write the number of orders in the closing.`))}</p>`
         :`${d!=null?`<p class="muted">${esc(d>0?L(`▲ أعلى من الأسبوع السابق بـ ${d}`,`▲ ${d} up on the week before`):d<0?L(`▼ أقل من الأسبوع السابق بـ ${-d}`,`▼ ${-d} down on the week before`):L('مثل الأسبوع السابق','Same as the week before'))}</p>`:''}${v.parts.map(q=>`<div class="wkb${q.v!=null&&q.v<3?' low':''}"><span>${esc(q.t)}</span><b>${/^</.test(q.n)?q.n:esc(q.n)}</b>${q.v!=null?`<i style="--w:${Math.round(q.v*20)}%"></i>`:''}</div>`).join('')}`}</div>`}).join('');
@@ -2945,29 +2993,24 @@ function weekSumHTML(from,to,pdf){
 </ul></details>`;
   return h;
 }
-const wkFull=pdf=>{const [f,t]=wkRange(wkBack);return weekHTML($('wkBr').value,f,t,!!pdf)};
-function drawWkFull(){if(!$('wkMore').open||$('wkMore').hidden)return;const o=[['',L('كل الفروع','All branches')],...branchScope().map(b=>[b,brL(b)])].map(b=>`<option value="${esc(b[0])}">${esc(b[1])}</option>`).join(''),s=$('wkBr');if(s.dataset.h!==o){const v=s.value;s.innerHTML=o;s.dataset.h=o;s.value=v;if(s.selectedIndex<0)s.value=''}$('wkFull').innerHTML=`<div class="dr">${wkFull()}</div>`}
-$('wkMore').addEventListener('toggle',drawWkFull);$('wkBr').addEventListener('change',drawWkFull);
-$('wkFPdf').onclick=()=>{const [f,t]=wkRange(wkBack);makePDF(wkFull(1),pdfName('weekly',$('wkBr').value||'all',f,t),$('wkFPdf'))};
 function renderWeek(){
   const [from,to]=wkRange(wkBack);needFrom(addDays(from,-7));
   $('wkPrev').textContent=L('‹ السابق','‹ Earlier');$('wkNext').textContent=L('التالي ›','Later ›');$('wkNext').disabled=!wkBack;$('wkPrev').disabled=wkBack>=12;
   $('wkLab').innerHTML=`<span dir="ltr">${esc(from)} → ${esc(to)}</span>`;
-  const busy=!ready('notes')||!ready('money')||olderBusy();$('wkPdf').hidden=busy;$('wkMore').hidden=busy;
-  const box=$('wkBody');box.dataset.raw='';keepTyping('wkBody',busy?`<div class="empty">… ${esc(L('جاري التحميل','Loading'))}</div>`:weekSumHTML(from,to));drawWkFull();
+  const busy=!ready('notes')||!ready('money')||olderBusy();
+  const box=$('wkBody');box.dataset.raw='';keepTyping('wkBody',busy?`<div class="empty">… ${esc(L('جاري التحميل','Loading'))}</div>`:weekSumHTML(from,to));
 }
 $('wkPrev').onclick=()=>{wkBack++;renderWeek()};
 $('wkNext').onclick=()=>{if(wkBack)wkBack--;renderWeek()};
-$('wkPdf').onclick=()=>{const [f,t]=wkRange(wkBack);makePDF(weekSumHTML(f,t,true),pdfName('weekly-summary',f,t),$('wkPdf'),{title:L('الملخص الأسبوعي','Weekly summary')+` · ${f} → ${t}`})};
 /* ---------- the record of what was downloaded or shared ---------- */
 let SHARES=[],shOn=false,shReady=false,shTab='share';
 function subShares(){if(shOn||!isMgmt()||!fs)return;shOn=true;dataSubs.push(fs.collection('shares').orderBy('at','desc').limit(300).onSnapshot(META,s=>{SHARES=s.docs.map(d=>({id:d.id,...d.data()}));if(!s.metadata.fromCache)shReady=true;if(current==='shares')renderSoon()},fail))}
 const SH_HOW={file:['📤 شارك الملف','📤 Shared the file'],wa:['💬 واتساب، نص','💬 WhatsApp, text'],save:['⬇ نزّل الملف','⬇ Downloaded'],photo:['⬇ نزّل صورة أو مرفق','⬇ Downloaded a photo or attachment']};
 function renderShares(){
-  subShares();const isS=x=>x.how==='file'||x.how==='wa',l=SHARES.filter(x=>shTab==='share'?isS(x):!isS(x));
-  $('shTabs').innerHTML=[['share',L('المشاركات','Shared'),SHARES.filter(isS).length],['save',L('التنزيلات','Downloads'),SHARES.filter(x=>!isS(x)).length]].map(t=>`<button type="button" class="ntab" data-sht="${t[0]}" aria-pressed="${t[0]===shTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
-  $('shList').innerHTML=waiting(shReady,l.map(x=>{const h=SH_HOW[x.how]||[x.how,x.how],u=users[x.uid],go=x.ref&&x.d&&!['report','file'].includes(x.c),T=go?'button':'div';
-    return `<${T} class="irow" data-raw${go?` type="button" data-open="${esc(x.c)}|${esc(x.d)}|${esc(x.ref)}"`:''}><b class="t">${esc((u&&u.name)||x.byName||'—')}</b><span class="v"></span><small>${esc(L(h[0],h[1]))} · ${esc(fmtDay(x.at))}</small><span class="e">${esc(x.title)}</span></${T}>`}).join(''),'لا يوجد شيء هنا · Nothing here');
+  subShares();const mb=myBranches(),all=allMine(),mine=SHARES.filter(x=>all||(x.d?mb.includes(deptOf(x.d).b):users[x.uid]&&sharesMe(users[x.uid]))).filter(x=>!LB.shares||(x.d?deptOf(x.d).b===LB.shares:!!users[x.uid]&&!isOfficeU(users[x.uid])&&userBranches(users[x.uid]).includes(LB.shares))),isS=x=>x.how==='file'||x.how==='wa',l=mine.filter(x=>shTab==='share'?isS(x):!isS(x));
+  $('shTabs').innerHTML=[['share',L('المشاركات','Shared'),mine.filter(isS).length],['save',L('التنزيلات','Downloads'),mine.filter(x=>!isS(x)).length]].map(t=>`<button type="button" class="ntab" data-sht="${t[0]}" aria-pressed="${t[0]===shTab}">${esc(t[1])}<b>${t[2]}</b></button>`).join('');
+  $('shList').innerHTML=waiting(shReady,dayList('shr:'+shTab,l,x=>{const h=SH_HOW[x.how]||[x.how,x.how],u=users[x.uid],go=x.ref&&x.d&&!['report','file'].includes(x.c),T=go?'button':'div';
+    return `<${T} class="irow" data-raw${go?` type="button" data-open="${esc(x.c)}|${esc(x.d)}|${esc(x.ref)}"`:''}><b class="t">${esc((u&&u.name)||x.byName||'—')}</b><span class="v"></span><small>${esc(L(h[0],h[1]))} · ${esc(fmtDay(x.at))}</small><span class="e">${esc(x.title)}</span></${T}>`},{day:x=>ksaDay(x.at),fresh:()=>false}),'لا يوجد شيء هنا · Nothing here');
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sht]');if(b){shTab=b.dataset.sht;renderShares()}});
 /* photos: open, then download */
@@ -3025,21 +3068,10 @@ async function makePDF(html,name,btn,meta){
 }
 
 /* ---------- download reports: the chosen kinds and dates, with their photos, each kind in its own file (a long one in several, of a size a phone can handle) ---------- */
-const EX_FILE={note:'notes',rep:'end-of-day',money:'closings',buys:'bills',stock:'returns-waste',deps:'deposits',hand:'cash-handovers',fin:'accountant-reports',staff:'penalties'};
-const EX_KINDS=[['note','الملاحظات والمشاكل','Notes and problems','notes',x=>x.t==='inc'||x.t==='quick'],['rep','تقارير نهاية اليوم','End-of-day reports','notes',x=>x.t==='rep'],['money','التقفيلات','Closings','money'],['buys','الفواتير','Bills','buys'],
-  ['stock','الإرجاع والهدر وانتهاء الصلاحية','Returns, waste, expiry','stock'],['deps','الإيداعات','Deposits','deps'],['hand','تسليم الكاش','Cash handovers','hand'],['fin','تقارير المحاسب','Accountant reports','fin'],['staff','الجزاءات والقرارات','Penalties and decisions','staff']];
 const EX_MAX=92,EX_ITEMS=40,EX_PICS=30;
 let exPlan=null;
-const exKinds=()=>EX_KINDS.filter(k=>canDown(k[3])&&colSubs(k[3]).length);
 const picsOf=x=>(x.photos||[]).length+(x.files||[]).filter(f=>f.kind==='img').length;
 const exBranch=x=>x.branch||deptOf(itemDept(x)).b;
-function renderExport(){
-  const t=bizDate();if(!$('ex_to').value){$('ex_to').value=t;$('ex_from').value=addDays(t,-6)}$('ex_to').max=$('ex_from').max=t;
-  const h=exKinds().map(k=>`<label class="check"><input type="checkbox" data-xk="${k[0]}"><span>${esc(L(k[1],k[2]))}</span></label>`).join('');
-  if($('x_kinds').dataset.h!==h){$('x_kinds').dataset.h=h;$('x_kinds').innerHTML=h;exPlan=null}
-  drawPick('x_br',brOpts().map(v=>[v[0],v[1],v[2]]),'كل الفروع · All branches');
-  drawExport();
-}
 function drawExport(){
   const p=exPlan;if(!p){$('x_out').innerHTML='';return}
   /* branch staff are shown closings and bills for 15 days: say so, or the file would look complete */
@@ -3048,36 +3080,17 @@ function drawExport(){
     return own.length?own.map(({q,i})=>{const l=q.l;return `<div class="tkc"><div><b>${esc(L(k[1],k[2]))}${q.of>1?` <span class="muted">${esc(L(`ملف ${q.no} من ${q.of}`,`File ${q.no} of ${q.of}`))}</span>`:''}</b> ${p.done.has(i)?`<span class="tag k">✓ ${esc(L('جهز','Made'))}</span>`:''}<div class="muted">${esc(l[0].date)} → ${esc(l[l.length-1].date)} · ${esc(L(`${l.length} سجل`,`${l.length} records`))}${p.pics?` · ${esc(L(`${sum(l,picsOf)} صورة`,`${sum(l,picsOf)} photos`))}`:''}</div></div><button class="btn${p.done.has(i)?' ghost':''}" type="button" data-xp="${i}"${pdfBusy?' disabled':''}>⬇ ${esc(L('جهّز الملف','Make the file'))}</button></div>`}).join(''):`<div class="tkc"><div><b>${esc(L(k[1],k[2]))}</b><div class="muted">${esc(L('لا يوجد شيء في هذه الأيام','Nothing on these days'))}</div></div></div>`}).join('')
     :`<div class="empty">${esc(L('لا يوجد شيء في هذه الأيام','Nothing on these days'))}</div>`);
 }
-/* changing a choice makes the old list wrong */
-$('v-export').addEventListener('change',()=>{exPlan=null;$('x_out').innerHTML='';say('exMsg','')});
-$('fe').addEventListener('submit',async e=>{
-  e.preventDefault();const from=$('ex_from').value,to=$('ex_to').value,ks=exKinds().filter(k=>$('x_kinds').querySelector(`[data-xk="${k[0]}"]`).checked),br=$('x_br').value,pics=$('x_pics').checked;
-  if(!from||!to||from>to){say('exMsg','اختر فترة صحيحة · Choose a valid period',1);return}
-  if(daysBetween(from,to)>EX_MAX){say('exMsg',`أكثر مدة ${EX_MAX} يوماً في المرة · At most ${EX_MAX} days at a time`,1);return}
-  if(!ks.length){say('exMsg','اختر ماذا تنزّل · Choose what to download',1);return}
-  const btn=$('exBtn'),who=dataKey;btn.disabled=true;say('exMsg','جاري جمع التقارير… · Collecting the reports…');
-  try{
-    needFrom(from);const cols=uniq(ks.map(k=>k[3]));
-    for(let i=0;i<120&&(olderBusy()||!cols.every(ready));i++)await new Promise(r=>setTimeout(r,250));
-    if(who!==dataKey)return;
-    /* never an incomplete file that looks complete */
-    if(olderBusy()||!cols.every(ready)||cols.some(c=>from<liveFrom()&&(oldFrom[c]||'9')>from)){say('exMsg','لم تصل كل التقارير. تأكد من الإنترنت وحاول مرة ثانية · Not all reports arrived. Check the internet and try again',1);return}
-    /* each kind by itself: a file never mixes two kinds */
-    const parts=[],got=new Set();let total=0;
-    ks.forEach(k=>{
-      const l=rows(k[3]).filter(x=>{const id=k[3]+x._dept+x.id;if(got.has(id)||(k[4]&&!k[4](x))||x.void||x.date<from||x.date>to||(br&&exBranch(x)!==br))return false;got.add(id);return true});
-      l.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.at||0)-(b.at||0));total+=l.length;
-      const own=[];let cur=[],n=0;
-      l.forEach(x=>{const p=pics?picsOf(x):0;if(cur.length&&(cur.length>=EX_ITEMS||n+p>EX_PICS)){own.push(cur);cur=[];n=0}cur.push(x);n+=p});if(cur.length)own.push(cur);
-      own.forEach((c,i)=>parts.push({k,l:c,no:i+1,of:own.length}));
-    });
-    exPlan={parts,n:total,from,to,br,pics,ks,done:new Set()};say('exMsg','');drawExport();
-  }finally{btn.disabled=false}
-});
+/* the records themselves, each with its details and photos, in files of a size a phone can handle */
+function exMake(k,l,from,to,br){
+  const parts=[];let cur=[],n=0;const own=[];
+  l.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.at||0)-(b.at||0)).forEach(x=>{const p=picsOf(x);if(cur.length&&(cur.length>=EX_ITEMS||n+p>EX_PICS)){own.push(cur);cur=[];n=0}cur.push(x);n+=p});if(cur.length)own.push(cur);
+  own.forEach((c,i)=>parts.push({k,l:c,no:i+1,of:own.length}));
+  exPlan={parts,n:l.length,from,to,br,pics:true,ks:[k],done:new Set()};drawExport();
+}
 $('x_out').addEventListener('click',async e=>{
   const b=e.target.closest('[data-xp]');if(!b||pdfBusy||!exPlan||viewAs||!anyDown())return;
   const p=exPlan,i=+b.dataset.xp,q=p.parts[i],l=q.l,who=dataKey,before=new Set(Object.keys(fileCache)),place=p.br?brL(p.br):L('كل الفروع','All branches'),kind=L(q.k[1],q.k[2]),staff=q.k[3]==='staff';
-  const gone=()=>who!==dataKey||p!==exPlan||current!=='export';
+  const gone=()=>who!==dataKey||p!==exPlan||$('takeBox').hidden;
   pdfBusy=true;document.querySelectorAll('[data-xp]').forEach(x=>x.disabled=true);
   try{
     await Promise.all(PDF_LIBS.map(loadScript));const pdf=newPDF(),st={n:0};
@@ -3089,9 +3102,9 @@ $('x_out').addEventListener('click',async e=>{
       await drawPaper(pdf,paperHost(h),st);
     }
     if(gone())return;pageNumbers(pdf,st.n);p.done.add(i);
-    offerFile(pdf.output('blob'),pdfName(EX_FILE[q.k[0]],p.br||'all',l[0].date,l[l.length-1].date,q.of>1?`${q.no}of${q.of}`:''),{noshare:true,once:true,c:staff?'staff':'report',title:[kind,place,p.from+' → '+p.to,q.of>1?`${q.no}/${q.of}`:''].filter(Boolean).join(' · ')});
+    offerFile(pdf.output('blob'),pdfName(q.k[0],p.br||'all',l[0].date,l[l.length-1].date,q.of>1?`${q.no}of${q.of}`:''),{noshare:true,once:true,c:staff?'staff':'report',title:[kind,place,p.from+' → '+p.to,q.of>1?`${q.no}/${q.of}`:''].filter(Boolean).join(' · ')});
   }catch(err){note(L(...PDF_BAD))}
-  finally{Object.keys(fileCache).forEach(k=>{if(!before.has(k))delete fileCache[k]});pdfBusy=false;if(current==='export')drawExport()}
+  finally{Object.keys(fileCache).forEach(k=>{if(!before.has(k))delete fileCache[k]});pdfBusy=false;if(!$('takeBox').hidden)drawExport()}
 });
 
 /* the file is ready: one more tap saves or shares it (phones only allow that straight after a tap) */
@@ -3127,8 +3140,8 @@ function closingHTML(c){
     +line('cash','الكاش (أ)','Cash (A)',A)
     +['mada','visa','mc'].map(k=>num(c[k])!=null?line(k,lab(PAY,k),lab(PAY,k),c[k]):'').join('')+line('','مجموع الشبكة (ب)','Total card (B)',B,'tot')
     +APPS.map(a=>num(c[a[0]])!=null?line(a[0],a[1],a[2],c[a[0]]):'').join('')+line('','مجموع التطبيقات (ج)','Total apps (C)',C,'tot')
-    +line('','صافي المبيعات الفعلي (أ+ب+ج)','Actual net sales (A+B+C)',c.total,'grand')+line('','صافي المبيعات في فودكس','Net sales per Foodics',c.foodics,'grand')
-    +`<tr class="grand ${num(c.diff)<0?'neg':''}"><td>${esc(L('الفرق','Variance'))}</td><td class="n"><span dir="ltr">${num(c.diff)!=null?esc(sgn(c.diff)):'—'}</span></td></tr></table>`;
+    +line('','المبيعات الفعلية (أ+ب+ج)','Actual sales (A+B+C)',c.total,'grand')+line('','مبيعات فودكس','Foodics sales',c.foodics,'grand')
+    +`<tr class="grand ${num(c.diff)<0?'neg':''}"><td>${esc(L('الفرق','Difference'))}</td><td class="n"><span dir="ltr">${num(c.diff)!=null?esc(sgn(c.diff)):'—'}</span></td></tr></table>`;
   if(c.note)h+=`<p class="blk"><b>${esc(L('سبب الفرق','Reason for the difference'))}:</b> ${esc(c.note)}</p>`;
   h+=`<h3>2. ${esc(L('العمليات والخدمة','Operations and service'))}</h3>`+pTable([L('البند','Item'),L('العدد أو التفاصيل','Number or details')],ROWS_OPS.map(r=>[esc(L(r[1],r[2])),esc(o[r[0]]!=null&&o[r[0]]!==''?o[r[0]]:'—')]));
   h+=`<h3>3. ${esc(L('ملاحظات التشغيل','Operational notes'))}</h3><p class="blk box">${esc(c.opnotes||'—')}</p>`;
@@ -3136,59 +3149,14 @@ function closingHTML(c){
   h+=`<div class="blk sign"><div><span>${esc(L('الكاشير','Cashier'))}</span><b>${esc(c.cashier||c.byName||'')}</b></div><div><span>${esc(L('مراجعة المحاسب','Accountant check'))}</span><b>${esc(c.chk?(c.chkBy||'✓')+' · '+fmtDay(c.chkAt):L('لم يراجع بعد','Not checked yet'))}</b></div></div>`;
   return h;
 }
-document.addEventListener('click',e=>{const b=e.target.closest('[data-cpdf]');if(!b)return;const [d,id]=b.dataset.cpdf.split('|');
-  const c=rows('money').find(x=>x.id===id&&itemDept(x)===d);if(c)makePDF(closingHTML(c),pdfName('closing',deptOf(d).b,c.date,c.shift),b,Object.assign(itemMeta(c),canShare(c)?{text:shareText(c)}:{noshare:true}))});
-const closingBtn=c=>c&&c.id&&!c.void&&canDown('money')?`<button class="btn ghost small" type="button" data-cpdf="${esc(itemDept(c))}|${esc(c.id)}">PDF</button>`:'';
 
-/* ---------- the week: one branch or all, downloadable ---------- */
+/* ---------- the week ---------- */
 function weekRange(to){return [addDays(to,-6),to]}
 function weekData(b,from,to){
   const inR=x=>x.date>=from&&x.date<=to&&(!b||deptOf(x.dept).b===b);
   const cash=allCash().filter(x=>inR(x)&&!x.void),notes=allItems().filter(inR),buys=allBuys().filter(x=>inR(x)&&!x.void),staff=allStaff().filter(inR),drinks=rows('drinks').filter(inR);
-  return {cash,inc:notes.filter(x=>x.t==='inc'),reps:latestReps(notes.filter(x=>x.t==='rep')),buys,staff,drinks};
+  return {cash,stock:allStock().filter(x=>inR(x)&&!x.void&&['waste','exp'].includes(x.t)),inc:notes.filter(x=>x.t==='inc'),reps:latestReps(notes.filter(x=>x.t==='rep')),buys,staff,drinks};
 }
-function weekHTML(b,from,to,forPdf){
-  if(isStock(b))return stockHTML(b,from,to,forPdf);
-  const x=weekData(b,from,to),days=[];for(let d=from;d<=to;d=addDays(d,1))days.push(d);
-  let h=forPdf?pH(L('التقرير الأسبوعي','Weekly report'),`${b?brL(b):L('كل الفروع','All branches')} · ${from} → ${to}`):'';
-  /* sales per day */
-  const dayRow=d=>{const c=x.cash.filter(v=>v.date===d),act=sum(c,v=>v.total),fo=sum(c,cashSales),or=sum(c,v=>v.orders),fo2=sum(c.filter(v=>num(v.orders)),cashSales);
-    return [esc(d.slice(5)),c.length?riyal(act):'—',c.length?riyal(fo):'—',c.length?osHTML(sum(c,shortOf),sum(c,overOf)):'—',c.length&&or?esc(or):'—',c.length&&or?riyal(fo2/or):'—']};
-  const T=x.cash,tf=sum(T,cashSales),to2=sum(T,v=>v.orders);
-  if(T.length||!b||salesDeptsOf(b).length){
-    h+=`<h3>${esc(L('المبيعات حسب اليوم','Sales by day'))}</h3>`+pTable([L('اليوم','Day'),L('الفعلي','Actual'),L('فودكس','Foodics'),L('عجز أو زيادة','Short or extra'),L('الطلبات','Orders'),L('متوسط الفاتورة','Avg. check')],days.map(dayRow),
-      [esc(L('المجموع','Total')),riyal(sum(T,v=>v.total)),riyal(tf),osHTML(sum(T,shortOf),sum(T,overOf)),esc(to2),to2?riyal(sum(T.filter(v=>num(v.orders)),cashSales)/to2):'—']);
-    const short=T.filter(v=>num(v.diff)<0),byC={};short.forEach(v=>{const k=v.cashier||v.byName||'—';(byC[k]=byC[k]||{n:0,t:0});byC[k].n++;byC[k].t+=num(v.diff)});
-    const unchk=T.filter(v=>!v.chk).length;
-    h+=`<div class="blk pkv"><div><span>${esc(L('التقفيلات','Closings'))}</span><b>${T.length}</b></div><div><span>${esc(L('لم يراجعها المحاسب','Not checked'))}</span><b>${unchk}</b></div><div><span>${esc(L('مرات العجز','Shortages'))}</span><b>${short.length}</b></div></div>`;
-    if(short.length)h+=pTable([L('الكاشير','Cashier'),L('مرات العجز','Shortages'),L('مجموع العجز','Total short')],Object.entries(byC).sort((a,c)=>c[1].n-a[1].n).map(([k,v])=>[esc(k),`<b class="${v.n>1?'neg':''}">${v.n}</b>`,`<span dir="ltr" class="neg">${esc(sar(v.t))}</span>`]));
-  }
-  /* notes */
-  const open=x.inc.filter(i=>i.status!=='done').length,kinds={};x.inc.forEach(i=>{kinds[i.kind]=(kinds[i.kind]||0)+1});
-  const reps=x.inc.filter(i=>repeatsOf(i)>1),seen=new Set(),groups=[];reps.forEach(i=>{const k=deptOf(i.dept).b+'|'+i.kind+'|'+norm(i.item||i.staff||'');if(!seen.has(k)){seen.add(k);groups.push(i)}});
-  h+=`<h3>${esc(L('الملاحظات والمشاكل','Notes and problems'))}</h3><div class="blk pkv"><div><span>${esc(L('الكل','All'))}</span><b>${x.inc.length}</b></div><div><span>${esc(L('مفتوحة','Open'))}</span><b>${open}</b></div><div><span>${esc(L('تم حلها','Solved'))}</span><b>${x.inc.length-open}</b></div><div><span>${esc(L('مكررة','Repeated'))}</span><b>${reps.length}</b></div></div>`;
-  if(x.inc.length)h+=pTable([L('النوع','Type'),L('العدد','Count')],Object.entries(kinds).sort((a,c)=>c[1]-a[1]).map(([k,n])=>[esc(lab(KINDS,k)),esc(n)]));
-  if(groups.length)h+=`<h4>${esc(L('تتكرر','Keep repeating'))}</h4><ul class="blk">${groups.slice(0,12).map(i=>`<li>${esc(lab(KINDS,i.kind))} · ${esc(deptS(i.dept))}${i.item?' · '+esc(i.item):i.staff?' · '+esc(i.staff):''} — ×${repeatsOf(i)}</li>`).join('')}</ul>`;
-  /* waste, purchases, drinks, penalties */
-  const waste=sum(x.inc.filter(i=>WASTED.includes(i.kind)),i=>i.value)+sum(x.reps.flatMap(r=>r.waste||[]),w=>w.value);
-  const sup={};x.buys.forEach(v=>{const k=String(v.shop||'—').trim()||'—';(sup[k]=sup[k]||{n:0,t:0});sup[k].n++;sup[k].t+=num(v.amount)||0});
-  h+=`<h3>${esc(L('المشتريات والهدر','Purchases and waste'))}</h3><div class="blk pkv"><div><span>${esc(L('الفواتير','Bills'))}</span><b>${x.buys.length}</b></div><div><span>${esc(L('مجموع الفواتير','Bills total'))}</span><b>${riyal(sum(x.buys,v=>v.amount))}</b></div><div><span>${esc(L('قيمة الهدر','Waste value'))}</span><b>${riyal(waste)}</b></div>${x.drinks.length?`<div><span>${esc(L('مشروبات ووجبات الموظفين','Staff drinks and meals'))}</span><b>${x.drinks.length} · ${riyal(sum(x.drinks,v=>v.price))}</b></div>`:''}${isMgmt()||isHR()?`<div class="pensec"><span>${esc(L('الجزاءات والقرارات','Penalties and decisions'))}</span><b>${x.staff.length}</b></div>`:''}</div>`;
-  if(Object.keys(sup).length)h+=pTable([L('المورد','Supplier'),L('الفواتير','Bills'),L('المبلغ','Amount')],Object.entries(sup).sort((a,c)=>c[1].t-a[1].t).slice(0,15).map(([k,v])=>[esc(k),esc(v.n),riyal(v.t)]));
-  return h;
-}
-
-/* ---------- suppliers for a period (procurement, the accountant, management) ---------- */
-function suppliersHTML(list,from,to){
-  const sup={};list.forEach(v=>{const k=String(v.shop||'—').trim()||'—';(sup[k]=sup[k]||{n:0,t:0,items:[]});sup[k].n++;sup[k].t+=num(v.amount)||0;sup[k].items.push(v)});
-  const all=Object.entries(sup).sort((a,c)=>c[1].t-a[1].t),tot=sum(list,v=>v.amount);
-  let h=pH(L('تقرير الموردين','Suppliers report'),`${from} → ${to}`);
-  h+=`<div class="blk pkv"><div><span>${esc(L('الموردون','Suppliers'))}</span><b>${all.length}</b></div><div><span>${esc(L('الفواتير','Bills'))}</span><b>${list.length}</b></div><div><span>${esc(L('المجموع','Total'))}</span><b>${riyal(tot)}</b></div></div>`;
-  h+=pTable([L('المورد','Supplier'),L('الفواتير','Bills'),L('المبلغ','Amount'),'%'],all.map(([k,v])=>[`<b>${esc(k)}</b>`,esc(v.n),riyal(v.t),esc(tot?Math.round(v.t/tot*100)+'%':'—')]),[esc(L('المجموع','Total')),esc(list.length),riyal(tot),'100%']);
-  all.forEach(([k,v])=>{h+=`<h4>${esc(k)}</h4>`+pTable([L('التاريخ','Date'),L('الفرع أو القسم','Branch or department'),L('طريقة الدفع','Paid with'),L('أرسلها','Sent by'),L('المبلغ','Amount')],
-    v.items.sort((a,c)=>a.date<c.date?-1:1).map(b=>[esc(b.date),esc(deptS(b.dept)),esc(lab(PAID,b.paid)),esc(b.byName||''),riyal(b.amount)]))});
-  return h;
-}
-
 /* ---------- details, questions, forwards and Important ---------- */
 /* ---------- details of a note or report: questions to the sender, forwarding, star, notes added later ----------
    Everyone reads what they sent; management (and whoever the main user gave a department) reads it all,
@@ -3281,8 +3249,8 @@ function renderItem(){
   if(!openRef){box.innerHTML='<div class="empty">—</div>';return}
   const x=findItem(openRef);
   if(!x){box.innerHTML=itemCache[openRef.c+'/'+openRef.d+'/'+openRef.id]===false?`<div class="empty">${esc(L('لا يمكن فتح هذا العنصر','This item cannot be opened'))}</div>`:'<div class="empty">… جاري التحميل · Loading…</div>';return}
-  if(openRef.c==='fin'||openRef.c==='hand'){box.innerHTML=`<div class="itbar" data-raw><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a><span class="icons">${takeHTML(x)}</span></div>${openRef.c==='fin'?finCard(x):handCard(x)}`;return}
-  markSeen(x);
+  if(openRef.c==='fin'||openRef.c==='hand'){opnAdd(x.id);box.innerHTML=`<div class="itbar" data-raw><a class="linkbtn" href="javascript:history.back()">‹ ${esc(L('رجوع','Back'))}</a><span class="icons">${takeHTML(x)}</span></div>${openRef.c==='fin'?finCard(x):handCard(x)}`;return}
+  markSeen(x);opnAdd(x.id);
   const mine=isMineX(x),all=readsAllX(x),c=itemCol(x),t=x.talk||[],askers=(x.askers||[]).filter(u=>!fbUser||u!==fbUser.uid);
   const card=x.t==='rep'?repCard(x,'detail').replace('<details class="rep">','<details class="rep" open>'):detailHTML(x)||anyCard(x,'detail');
   /* what the reader came to do sits right under the note: ask its writer, or answer */
@@ -3296,7 +3264,7 @@ function renderItem(){
     ask+=`<div class="sec askbox"><h3>${esc(x.t==='cash'?L('ملاحظة أو سؤال عن التقرير','Note or question about the report'):L(`اسأل ${x.byName||x.cashier||'المرسل'}`,`Ask ${x.byName||x.cashier||'the sender'}`))}</h3><p class="hint">${esc(x.t==='cash'?L(`الملاحظة تظهر تحت التقرير، والتقرير نفسه ما يتغير. السؤال يصل ${x.byName||'المرسل'} ليجاوب.`,`A note shows under the report; the report itself does not change. A question goes to ${x.byName||'the sender'} to answer.`):L('يصله سؤالك في رسائله، ويظهر جوابه هنا.','Your question goes to their messages; their answer shows here.'))}</p><textarea id="itAsk" aria-label="${esc(L('سؤالك','Your question'))}" rows="3" placeholder="${esc(L('مثلاً: ما سبب العجز؟','e.g. What caused the shortage?'))}"></textarea>${toolsHTML('itAsk','tAsk')}${x.t==='cash'?`<div class="chips"><button class="btn" type="button" data-itdo="mnote">${esc(L('أضف الملاحظة','Add the note'))}</button><button class="btn ghost" type="button" data-itdo="ask">${esc(L(`اسأل ${x.byName||'المرسل'}`,`Ask ${x.byName||'the sender'}`))}</button></div>${itMsgHTML('mnote')}`:`<button class="btn" type="button" data-itdo="ask">${esc(L('إرسال السؤال','Send the question'))}</button>`}${itMsgHTML('ask')}</div>`;
   }
   if(canForward(x)){
-    const ppl=Object.entries(users).filter(([id,u])=>id!==(fbUser&&fbUser.uid)&&ACTIVE_ROLES.includes(u.role)&&id!==x.uid&&(officeCash({role:u.role,b:u.branch||''})||peopleOf(deptOf(itemDept(x)).b).some(p=>p.id===id))).sort((a,b)=>String(a[1].name||'').localeCompare(String(b[1].name||'')));
+    const ppl=Object.entries(users).filter(([id,u])=>id!==(fbUser&&fbUser.uid)&&ACTIVE_ROLES.includes(u.role)&&id!==x.uid&&(userBranches(u).includes(deptOf(itemDept(x)).b)||(u.role==='whead'&&sharesMe(u)))).sort((a,b)=>String(a[1].name||'').localeCompare(String(b[1].name||'')));
     fwd=`<details class="sec fwdbox" id="fwdBox"><summary>${esc(L('تحويل لشخص آخر للاستفسار','Forward to someone to ask about it'))}</summary>
       <label for="itTo">${esc(L('إلى','To'))}</label><select id="itTo"><option value="">${esc(CHOOSE)}</option>${ppl.map(([id,u])=>`<option value="${esc(id)}">${esc((u.name||u.email||'')+' — '+roleText(u))}</option>`).join('')}</select>
       <label class="chk"><input type="checkbox" id="itShow" checked> ${esc(L(`أظهر اسم المرسل (${x.byName||x.cashier||''})`,`Show the sender's name (${x.byName||x.cashier||''})`))}</label>
@@ -3345,13 +3313,12 @@ async function itemDo(kind){
       await ref.update({adds:FV.arrayUnion({text:a,at:now,files}),addsAt:now});msg(L('أُضيفت ✓','Added ✓'))}
     else if(kind==='retno'){const n=txt('itRet');if(!n)return msg(L('اكتب الرقم','Write the number'),1);await ref.update({retNo:n.slice(0,60),retNoAt:now});msg(L('تم الحفظ ✓','Saved ✓'))}
     else if(kind==='mt'){
-      const st=(document.querySelector('input[name=mt_st]:checked')||{}).value,a=txt('mt_text'),due=$('mt_due').value,cost=num($('mt_cost').value);
+      const st=(document.querySelector('input[name=mt_st]:checked')||{}).value,a=txt('mt_text'),cost=num($('mt_cost').value);
       if(!canMaint(x))return;if(!st)return msg(L('اختر المرحلة','Choose the stage'),1);
-      if(st==='parts'&&!due)return msg(L('حدد متى تصل القطعة','Say when the part arrives'),1);
       if(st==='fixed'&&!a)return msg(L('اكتب ما تم إصلاحه','Write what was repaired'),1);
       const dn=txt('mt_dev')===(x.dev||'')?null:await devCheck('mt_dev',r.d);if(dn&&dn.bad)return msg(dn.bad,1);
       const files=await up(),part=txt('mt_part').slice(0,60);
-      await ref.update({...(dn?{dev:dn.no,devName:dn.name}:{}),mst:st,mdue:st==='parts'?due:'',mcost:cost,mbill:txt('mt_bill'),mAt:now,mlog:[...(x.mlog||[]),Object.assign({st,text:a,files},part?{part}:{},me1)]});
+      await ref.update({...(dn?{dev:dn.no,devName:dn.name}:{}),mst:st,mdue:'',mcost:cost,mbill:txt('mt_bill'),mAt:now,mlog:[...(x.mlog||[]),Object.assign({st,text:a,files},part?{part}:{},me1)]});
       $('mt_text').value='';if($('mt_part'))$('mt_part').value='';msg(st==='fixed'?L('تم الحفظ ✓ ننتظر تأكيد المرسل','Saved ✓ Waiting for the sender to confirm'):L('تم حفظ التحديث ✓','Update saved ✓'))}
     else if(kind==='chk'){if(!canReview(x))return;await ref.update({chk:!x.chk,chkAt:x.chk?null:now,chkBy:x.chk?'':myName(),chkNote:''})}
     else if(kind==='star')await ref.update({star:!x.star,starAt:now,starBy:x.star?'':myName()});
@@ -3371,15 +3338,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-itdo]');if
 
 /* ---------- messages: questions, answers and forwarded items ---------- */
 function inboxCard(m){
-  const unread=!m.read,new_=unread?'<span class="tag n">جديدة · New</span>':'';
+  const unread=!m.read,new_=msgEye(m);
   const r=m.ref,att=r?filesHTML(m.files,`depts/${r.d}/tfiles`):'',open=r?`<button class="linkbtn" type="button" data-open="${esc(r.c)}|${esc(r.d)}|${esc(r.id)}">${esc(L('افتح ›','Open ›'))}</button>`:'';
-  if(m.kind==='ask')return `<article class="iss msgc${unread?' unread':''}"><div class="top">${new_}<span class="tag a">${esc(L('سؤال عن','Question about'))} ${esc(m.title||'')}</span></div>
-    <div class="meta">${esc(m.fromName||'')} · ${esc(fmtDay(m.at))}</div><p class="txt">${esc(m.text||'')}</p>${att}<div class="xopen">${r?`<button class="btn small" type="button" data-open="${esc(r.c)}|${esc(r.d)}|${esc(r.id)}">${esc(L('افتح وجاوب ›','Open and answer ›'))}</button>`:''}</div></article>`;
-  if(m.kind==='reply')return `<article class="iss msgc${unread?' unread':''}"><div class="top">${new_}<span class="tag ok">${esc(L('جواب عن','Answer about'))} ${esc(m.title||'')}</span></div>
-    <div class="meta">${esc(m.fromName||'')} · ${esc(fmtDay(m.at))}</div><p class="txt">${esc(m.text||'')}</p>${att}<div class="xopen">${open}</div></article>`;
+  if(m.kind==='ask')return `<article class="iss msgc${unread?' unread':''}" data-mid="${esc(m.id)}"><div class="top">${new_}<span class="tag a">${esc(L('سؤال عن','Question about'))} ${esc(m.title||'')}</span></div>
+    <div class="meta wh" data-raw>${msgBr(m)} <b>${esc(m.fromName||'')}</b> · ${msgWhen(m)}</div><p class="txt">${esc(m.text||'')}</p>${att}<div class="xopen">${r?`<button class="btn small" type="button" data-open="${esc(r.c)}|${esc(r.d)}|${esc(r.id)}">${esc(L('افتح وجاوب ›','Open and answer ›'))}</button>`:''}</div></article>`;
+  if(m.kind==='reply')return `<article class="iss msgc${unread?' unread':''}" data-mid="${esc(m.id)}"><div class="top">${new_}<span class="tag ok">${esc(L('جواب عن','Answer about'))} ${esc(m.title||'')}</span></div>
+    <div class="meta wh" data-raw>${msgBr(m)} <b>${esc(m.fromName||'')}</b> · ${msgWhen(m)}</div><p class="txt">${esc(m.text||'')}</p>${att}<div class="xopen">${open}</div></article>`;
   if(m.kind==='fwd'){const s=m.snap||{};
     return `<article class="iss msgc fwd${unread?' unread':''}" data-mid="${esc(m.id)}"><div class="top">${new_}<span class="tag a">${esc(L('محوّلة إليك للاستفسار','Forwarded to you to ask about'))}</span></div>
-      <div class="meta">${esc(L('من','From'))} ${esc(m.fromName||'')} · ${esc(fmtDay(m.at))}</div>
+      <div class="meta wh" data-raw>${msgBr(m)} <b>${esc(m.fromName||'')}</b> · ${msgWhen(m)}</div>
       <p class="txt"><b>${esc(m.text||'')}</b></p>${att}
       <div class="snap"><b>${esc(s.title||'')}</b>${s.hidden?` <span class="muted">· ${esc(L('اسم المرسل مخفي','Sender\'s name hidden'))}</span>`:s.who?` <span class="muted" data-raw>· ${esc(s.who)}</span>`:''}
         <div class="kv">${(s.lines||[]).map(l=>`<div><span>${esc(l[0])}</span>${esc(l[1])}</div>`).join('')}</div>${s.text?`<p class="txt">${esc(s.text)}</p>`:''}${s.photo&&/^data:image\//.test(s.photo)?`<div class="thumbs"><img src="${esc(s.photo)}" alt="${esc(L('صورة','Photo'))}"></div>`:''}</div>
@@ -3410,23 +3377,30 @@ const PL_T=[['rest','مطعم','Restaurant'],['cafe','مقهى','Café'],['store
 const PL_START={rest:[['service','الصالة','Service',1],['kitchen','المطبخ','Kitchen'],['housing','السكن','Accommodation'],['warehouse','المستودع','Warehouse']],cafe:[['cafe','المقهى','Café',1],['warehouse','المستودع','Warehouse'],['housing','السكن','Accommodation']],store:[['warehouse','المستودع','Warehouse',1]]};
 const plId=()=>{const c='abcdefghijkmnpqrstuvwxyz23456789',a=new Uint32Array(6);crypto.getRandomValues(a);return 'x'+[...a].map(n=>c[n%c.length]).join('')};
 const plCopy=()=>JSON.parse(JSON.stringify(PLACES));
-async function savePlaces(v,msg){
+async function savePlaces(v,msg,who){
   v=cleanPlaces(v);const all=[...DEPTS.filter(d=>d.id[0]!=='x'),...v.depts],hasSales=b=>all.some(d=>d.b===b&&(d.sales||['service','cafe'].includes(d.cat)));
   const doc=Object.assign({at:Date.now(),by:myName()},v,{m:Object.fromEntries(v.depts.map(d=>[d.id,d.b])),sales:v.depts.filter(d=>['service','cafe'].includes(d.cat)).map(d=>d.id),stock:v.depts.filter(d=>d.cat==='warehouse'||(!hasSales(d.b)&&d.cat!=='housing')).map(d=>d.id),qafB:v.branches.filter(b=>b.brand==='QAF').map(b=>b.id)});
   say(msg,'جاري الحفظ… · Saving…');
-  try{await fs.doc('config/places').set(doc);plNew=JSON.stringify(v);loadPlaces()}catch(err){say(msg,errText(err),1)}
+  try{plAdding=true;await fs.doc('config/places').set(doc);for(const [id,b] of who||[])await fs.doc('users/'+id).update({branches:FV.arrayUnion(b)});plNew=JSON.stringify(v);loadPlaces()}catch(err){plAdding=false;say(msg,errText(err),1)}
 }
 /* the CEO and the operations manager read this page; only the main user changes it */
 const editPlaces=()=>role==='owner'&&!viewAs;
+/* the colours to choose from, each with its name for whoever cannot tell them apart */
+const colHTML=(name,v,own)=>`<div class="swl" role="radiogroup" data-raw>${BCOL.map(k=>{const u=k[0]!==v&&BRANCHES.find(b=>b.id!==own&&bColK(b.id)===k[0]),t=L(k[2],k[3])+(u?L('، مستخدم: ',', used by ')+L(u.ar,u.en):'');return `<label class="sw${u?' used':''}" title="${esc(t)}"><input type="radio" name="${esc(name)}" value="${k[0]}"${k[0]===v?' checked':''}${u?' disabled':''} aria-label="${esc(t)}"><i style="--bc:${k[1]}"></i></label>`}).join('')}</div><p class="hint" style="margin:6px 0 0">${esc(L('عليه ✕: مستخدم لفرع آخر','With ✕: used by another branch'))}</p>`;
 function renderPlaces(){
+  /* who is responsible for a new branch: nobody is added unless ticked */
+  if(editPlaces()){const l=Object.entries(users).filter(([,u])=>optBr(u.role)).sort((a,b)=>ROLE_ORDER.indexOf(a[1].role)-ROLE_ORDER.indexOf(b[1].role)),h=l.map(([id,u])=>`<label class="check"><input type="checkbox" data-pw="${esc(id)}"><span>${esc(u.name||u.email||'')} <small class="muted">${esc(ROLE_L[u.role]?L(...ROLE_L[u.role]):L('المستخدم الرئيسي','Main user'))}</small></span></label>`).join('');if($('pn_who').dataset.h!==h){$('pn_who').dataset.h=h;$('pn_who').innerHTML=h}}
+  {const p=$('pn_col'),u=BRANCHES.map(b=>bColK(b.id)),v=(p.querySelector('input:checked')||{}).value||(BCOL.find(k=>!u.includes(k[0]))||BCOL[0])[0],h=LANG+v+u.join();if(p.dataset.h!==h){p.dataset.h=h;p.innerHTML=colHTML('pn_col',v)}}
   const box=$('placesBox');box.hidden=!isMgmt();if(box.hidden)return;
   $('v-places').classList.toggle('readonly',!editPlaces());
-  const n=b=>Object.values(users).filter(u=>userBranches(u).includes(b)&&!['off','pending'].includes(u.role)).length,k=LANG+role+BRANCHES.map(b=>n(b.id)).join();if(box.dataset.k===k)return;box.dataset.k=k;
-  $('plList').innerHTML=BRANCHES.map(b=>{const own=b.id[0]==='x',ds=DEPTS.filter(d=>d.b===b.id),t=own?lab(PL_T,b.type):'';
-    return `<div class="plb${b.off?' off':''}" data-plb="${esc(b.id)}"><h4>${esc(L(b.ar,b.en))}${b.off?` <span class="tag x">${esc(L('مغلق','Closed'))}</span>`:''}</h4><div class="muted">${esc([b.brand==='QAF'?L('قاف','Qaf'):L('كنزو','Kenzo'),t,L(`الموظفون: ${n(b.id)}`,`Staff: ${n(b.id)}`)].filter(Boolean).join(' · '))}</div>
+  const n=b=>Object.values(users).filter(u=>userBranches(u).includes(b)&&!['off','pending'].includes(u.role)).length,k=LANG+role+BRANCHES.map(b=>n(b.id)+bColK(b.id)).join()+myBranches().join();if(box.dataset.k===k)return;box.dataset.k=k;
+  const op=new Set([...$('plList').querySelectorAll('details[open]')].map(e=>e.dataset.plb));$('plList').innerHTML=BRANCHES.filter(b=>role==='owner'||myBranches().includes(b.id)).map(b=>{const own=b.id[0]==='x',ds=DEPTS.filter(d=>d.b===b.id),t=own?lab(PL_T,b.type):'';
+    return `<details class="plb${b.off?' off':''}" data-plb="${esc(b.id)}"${op.has(b.id)?' open':''}><summary><h4>${brT(b.id)}${b.off?` <span class="tag x">${esc(L('مغلق','Closed'))}</span>`:''}</h4><div class="muted">${esc([b.brand==='QAF'?L('قاف','Qaf'):L('كنزو','Kenzo'),t,L(`الموظفون: ${n(b.id)}`,`Staff: ${n(b.id)}`)].filter(Boolean).join(' · '))}</div></summary>
+      ${editPlaces()&&!b.off?`<div><span class="lbl">${esc(L('لون الفرع في التقارير','Colour of the branch in reports'))}</span>${colHTML('pc_'+b.id,bColK(b.id),b.id)}</div>`:''}
       ${ds.map(d=>{const h=PLACES.hideD.includes(d.id);return `<div class="tkp"><span>${esc(deptS(d.id))}${h?` <span class="tag x">${esc(L('مغلق','Closed'))}</span>`:''}</span>${!editPlaces()||b.off||d.sales||(!h&&ds.filter(z=>!PLACES.hideD.includes(z.id)).length<2)?'':`<button type="button" class="linkbtn" data-pld="${esc(d.id)}">${esc(h?L('افتحه','Open it'):L('أغلقه','Close it'))}</button>`}</div>`}).join('')}
-      <div class="chips"${editPlaces()?'':' hidden'}>${b.off?'':`<button type="button" class="btn ghost small" data-pladd>${esc(L('➕ أضف مكاناً','➕ Add a place'))}</button>`}<button type="button" class="linkbtn" data-ploff>${esc(b.off?L('افتح الفرع','Open the branch'):L('أغلق الفرع','Close the branch'))}</button></div></div>`}).join('');
+      <div class="chips"${editPlaces()?'':' hidden'}>${b.off?'':`<button type="button" class="btn ghost small" data-pladd>${esc(L('➕ أضف مكاناً','➕ Add a place'))}</button>`}<button type="button" class="linkbtn" data-ploff>${esc(b.off?L('افتح الفرع','Open the branch'):L('أغلق الفرع','Close the branch'))}</button></div></details>`}).join('');
 }
+$('plList').addEventListener('change',e=>{const i=e.target.closest('.sw input');if(!i||role!=='owner'||viewAs)return;const v=plCopy();v.col={...v.col,[i.closest('[data-plb]').dataset.plb]:i.value};savePlaces(v,'plMsg')});
 $('plList').addEventListener('click',e=>{
   if(role!=='owner'||viewAs)return;const box=e.target.closest('[data-plb]');if(!box)return;const id=box.dataset.plb,v=plCopy();
   const flip=(k,x)=>{v[k]=v[k].includes(x)?v[k].filter(y=>y!==x):[...v[k],x]};
@@ -3434,7 +3408,7 @@ $('plList').addEventListener('click',e=>{
   const d=e.target.closest('[data-pld]');if(d){if(!PLACES.hideD.includes(d.dataset.pld)&&!arm(d,L('اضغط مرة ثانية للإغلاق','Tap again to close it')))return;flip('hideD',d.dataset.pld);savePlaces(v,'plMsg');return}
   const o=e.target.closest('[data-ploff]');if(o){
     if(!PLACES.hideB.includes(id)){
-      const s=Object.values(users).filter(u=>userBranches(u).includes(id)&&!['off','pending'].includes(u.role)).map(u=>u.name||u.email);
+      const s=Object.values(users).filter(u=>userBranches(u).includes(id)&&!['off','pending'].includes(u.role)&&!optBr(u.role)&&!(u.role==='whead'&&userBranches(u)[0]!==id)).map(u=>u.name||u.email);
       if(s.length)return say('plMsg',L('انقل موظفيه أو أوقفهم أولاً: ','Move or stop its staff first: ')+s.slice(0,8).join(L('، ',', ')),1);
       if(!arm(o,L('اضغط مرة ثانية لإغلاق الفرع','Tap again to close the branch')))return}
     flip('hideB',id);savePlaces(v,'plMsg');return}
@@ -3443,6 +3417,8 @@ $('plList').addEventListener('click',e=>{
     box.insertAdjacentHTML('beforeend',`<div class="pladd"><div class="grid"><div><label for="pa_t">${esc(L('النوع','Type'))}</label><select id="pa_t">${opts(Object.entries(PL_CAT).map(([k,x])=>[k,...x]),'')}</select></div><div><label for="pa_ar">${esc(L('الاسم بالعربي','Name in Arabic'))}</label><input id="pa_ar" maxlength="40"></div><div><label for="pa_en">${esc(L('الاسم بالإنجليزي','Name in English'))}</label><input id="pa_en" maxlength="40" dir="ltr"></div></div><button type="button" class="btn small" data-plsave style="margin-top:10px">${esc(L('أضف المكان','Add the place'))}</button></div>`);langify(box);box.querySelector('#pa_ar').focus();return}
   if(e.target.closest('[data-plsave]')){
     const ar=val('pa_ar'),en=val('pa_en');if(!ar)return say('plMsg','اكتب الاسم بالعربي · Write the name in Arabic',1);
+    const had=DEPTS.find(d=>d.b===id&&(same(deptS(d.id),ar)||same(d.ar,ar)||(en&&same(d.en,en))||v.depts.some(z=>z.id===d.id&&(same(z.ar,ar)||(en&&same(z.en,en))))));
+    if(had)return say('plMsg',PLACES.hideD.includes(had.id)?L('هذا المكان موجود ومغلق. افتحه بدلاً من إضافته','This place is already there but closed. Open it instead'):L('هذا المكان موجود في الفرع','This place is already in the branch'),1);
     v.depts.push({id:plId()+'-1',b:id,cat:$('pa_t').value,ar,en:en||ar});savePlaces(v,'plMsg')}
 });
 const plStart=()=>{$('pn_places').innerHTML=PL_START[$('pn_type').value].map((x,i)=>`<label class="check"><input type="checkbox" data-pn="${i}" checked${x[3]?' disabled':''}><span>${esc(L(x[1],x[2]))}</span></label>`).join('')};
@@ -3450,10 +3426,11 @@ $('pn_type').innerHTML=opts(PL_T,'rest');$('pn_brand').innerHTML=opts([['KENZO',
 $('pnBtn').onclick=()=>{
   if(role!=='owner'||viewAs)return;const ar=val('pn_ar'),en=val('pn_en'),t=$('pn_type').value;
   if(!ar||!en)return say('pnMsg','اكتب الاسم بالعربي والإنجليزي · Write the name in Arabic and English',1);
-  if(BRANCHES.some(b=>norm(b.ar)===norm(ar)||norm(b.en)===norm(en)))return say('pnMsg','يوجد فرع بهذا الاسم · There is already a branch with this name',1);
-  const v=plCopy(),id=plId();v.branches.push({id,ar,en,brand:$('pn_brand').value,type:t});
+  if(BRANCHES.some(b=>same(b.ar,ar)||same(b.en,en)))return say('pnMsg','يوجد فرع بهذا الاسم · There is already a branch with this name',1);
+  const v=plCopy(),id=plId();v.branches.push({id,ar,en,brand:$('pn_brand').value,type:t});v.col={...v.col,[id]:($('pn_col').querySelector('input:checked')||{}).value||'teal'};
   PL_START[t].forEach((x,i)=>{if($('pn_places').querySelector(`[data-pn="${i}"]`).checked)v.depts.push({id:id+'-'+(i+1),b:id,cat:x[0],ar:x[1],en:x[2]})});
-  savePlaces(v,'pnMsg');
+  const who=[...$('pn_who').querySelectorAll('[data-pw]:checked')].map(i=>[i.dataset.pw,id]);if(!who.length)return say('pnMsg',L('اختر من يكون مسؤولاً عن الفرع','Choose who is responsible for the branch'),1);
+  savePlaces(v,'pnMsg',who);
 };
 
 /* ---------- working hours of each branch (main user) ---------- */
@@ -3462,8 +3439,8 @@ const clock=h=>`${pad(Math.floor(h))}:${pad(Math.round(h%1*60))}`;
 function renderHours(){
   renderAppsBox();
   const box=$('hoursBox');box.hidden=!isMgmt();if(!isMgmt())return;
-  const k=JSON.stringify(HOURS)+LANG+role;if(box.dataset.k===k)return;box.dataset.k=k;
-  $('hoursRows').innerHTML=HOUR_BR.map(b=>{const [o,c]=hoursOf(b.id);if(!editPlaces())return `<div class="tkp"><b>${esc(brL(b.id))}</b><span dir="ltr">${esc(o)} – ${esc(c)}</span></div>`;return `<div class="hrow"><b>${esc(brL(b.id))}</b><div><label for="ho_${b.id}">${esc(L('يفتح','Opens'))}</label><input type="time" id="ho_${b.id}" value="${o}"></div><div><label for="hc_${b.id}">${esc(L('يقفل','Closes'))}</label><input type="time" id="hc_${b.id}" value="${c}"></div><small>${esc(L(`التقارير المرسلة حتى ${clock(dayStart(b.id))} تُحسب لليوم السابق`,`Reports sent until ${clock(dayStart(b.id))} count for the day before`))}</small></div>`}).join('');
+  const k=JSON.stringify(HOURS)+LANG+role+myBranches().join();if(box.dataset.k===k)return;box.dataset.k=k;
+  $('hoursRows').innerHTML=HOUR_BR.filter(b=>role==='owner'||myBranches().includes(b.id)).map(b=>{const [o,c]=hoursOf(b.id);if(!editPlaces())return `<div class="tkp"><b>${esc(brL(b.id))}</b><span dir="ltr">${esc(o)} – ${esc(c)}</span></div>`;return `<div class="hrow"><b>${esc(brL(b.id))}</b><div><label for="ho_${b.id}">${esc(L('يفتح','Opens'))}</label><input type="time" id="ho_${b.id}" value="${o}"></div><div><label for="hc_${b.id}">${esc(L('يقفل','Closes'))}</label><input type="time" id="hc_${b.id}" value="${c}"></div><small>${esc(L(`التقارير المرسلة حتى ${clock(dayStart(b.id))} تُحسب لليوم السابق`,`Reports sent until ${clock(dayStart(b.id))} count for the day before`))}</small></div>`}).join('');
 }
 $('hoursSave').onclick=async()=>{
   if(role!=='owner')return;const h=Object.assign({},HOURS);
@@ -3486,13 +3463,14 @@ $('vaList').addEventListener('click',e=>{const b=e.target.closest('[data-va]');i
 $('viewExit').onclick=()=>openAs(null);
 
 /* ---------- Important ★ ---------- */
-/* "Important" at the top of every section: the starred items of that section, whatever the period or filter below */
+/* "Important" at the top of every section: the starred items of that section and of the chosen branch, whatever the period or filter below */
+const starBr=(v,x)=>{const b=v==='finance'?fBranch:LINES[v]?LINES[v].g():'';return !b||(b.startsWith('B:')?inPlaceN(x):(x.branch||deptOf(itemDept(x)).b)===b)};
 const STAR_IN={
   notes:()=>allItems().filter(x=>x.t==='inc'||x.t==='quick'),
   crew:crewNotes,
   maint:()=>rows('notes').filter(isMt),
   today:()=>[...allItems().filter(x=>x.t==='rep'),...rows('money').filter(x=>x.t==='cash')],
-  finance:()=>[...allCash(),...allDeps()],
+  finance:allCash,cb:allDeps,
   buys:()=>[...allBuys(),...allStock()],
   penalties:()=>rows('staff')
 };
@@ -3500,7 +3478,7 @@ let starIn='';
 const starNav=()=>NAV.find(n=>n.id==='star').ok();
 function drawStarIn(){
   const v=current,f=STAR_IN[v];if(starIn&&starIn!==v){const o=$('v-'+starIn);if(o)o.classList.remove('staron');starIn=''}
-  if(!f)return;const sec=$('v-'+v),l=f().filter(x=>x.star).sort((a,b)=>(b.starAt||0)-(a.starAt||0));
+  if(!f)return;const sec=$('v-'+v),l=f().filter(x=>x.star&&starBr(v,x)).sort((a,b)=>(b.starAt||0)-(a.starAt||0));
   const row=sec.querySelector(':scope>.fbar');let bar=sec.querySelector('.starbar');
   if(!bar){if(row){row.insertAdjacentHTML('beforeend','<div class="starbar" data-raw></div>');row.insertAdjacentHTML('afterend',`<div class="starlist" id="sl_${v}" data-raw></div>`)}else sec.insertAdjacentHTML('afterbegin',`<div class="starbar ntabs two" role="group" data-raw></div><div class="starlist" id="sl_${v}" data-raw></div>`);bar=sec.querySelector('.starbar')}
   if(!starNav()&&!l.length)starIn='';
@@ -3512,7 +3490,7 @@ function drawStarIn(){
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-stin]');if(!b)return;const on=b.dataset.stin==='1';starIn=on?current:'';if(!on)$('v-'+current).classList.remove('staron');drawStarIn();const n=document.querySelector(`#v-${current} [data-stin="${on?'1':''}"]`);if(n)n.focus({preventScroll:true})});
 function renderStar(){
-  const list=TALK_C.flatMap(c=>rows(c)).filter(x=>x.star).sort((a,b)=>(b.starAt||0)-(a.starAt||0));
+  const list=TALK_C.flatMap(c=>rows(c)).filter(x=>x.star&&(!LB.star||(x.branch||deptOf(itemDept(x)).b)===LB.star)).sort((a,b)=>(b.starAt||0)-(a.starAt||0));
   keepTyping('starList',waiting(ready('notes'),list.map(x=>itemRow(x)).join(''),'لا يوجد شيء في المهم. افتح أي ملاحظة أو تقرير واضغط ☆ · Nothing here yet. Open any note or report and tap ☆'));
 }
 
@@ -3569,12 +3547,25 @@ function handState(x){
   const d=handDiff(x),D=d?` <span class="tag r">${esc(L('فرق','Difference'))} <span dir="ltr">${esc(sgn(d))}</span></span>`:'';
   return (x.st==='dep'?`<span class="tag ok">✓ ${esc(L('أُودع في البنك','Deposited'))}</span>`:x.st==='recv'?`<span class="tag a">${esc(L('استُلم، لم يُودع بعد','Received, not deposited yet'))}</span>`:`<span class="tag a">${esc(L('بانتظار الاستلام','Waiting to be received'))}</span>`)+D;
 }
+/* cash in the closings that no handover covers. A handover may be for one day, a week, less or more: only its days matter.
+   Days without a handover count in full; where a handover was less than the closings of its days, the rest counts.
+   A deposit made without a handover covers the oldest days first */
+function cashLeft(b,from,to){
+  const C=allCash().filter(x=>!x.void&&deptOf(x.dept).b===b&&num(x.cash)>0),H=allHand().filter(x=>deptOf(itemDept(x)).b===b).map(x=>({x,a:x.from||x.date,z:x.date})).sort((p,q)=>p.a<q.a?-1:p.a>q.a?1:0),G=[];
+  H.forEach(h=>{const g=G[G.length-1];if(g&&h.a<=g.z){g.l.push(h.x);if(h.z>g.z)g.z=h.z}else G.push({a:h.a,z:h.z,l:[h.x]})});
+  const inG=d=>G.some(g=>d>=g.a&&d<=g.z),D={};
+  C.filter(c=>c.date>=from&&c.date<=to&&!inG(c.date)).forEach(c=>{(D[c.date]=D[c.date]||{d:c.date,v:0,l:[]}).v+=num(c.cash);D[c.date].l.push(c)});
+  let own=sum(allDeps().filter(x=>!x.void&&!(x.hands||[]).length&&deptOf(itemDept(x)).b===b&&x.date>=from),x=>x.amount);
+  const days=Object.values(D).sort((p,q)=>p.d<q.d?-1:1).filter(o=>{const u=Math.min(own,o.v);own-=u;o.v=r2(o.v-u);return o.v>0});
+  const less=G.filter(g=>g.a>=from&&g.a<=to).map(g=>({...g,v:r2(sum(C.filter(c=>c.date>=g.a&&c.date<=g.z),c=>c.cash)-sum(g.l,x=>x.gave))})).filter(g=>g.v>0);
+  return {b,days,less,v:r2(sum(days,o=>o.v)+sum(less,g=>g.v)),since:[...days.map(o=>o.d),...less.map(g=>g.a)].sort()[0]||''};
+}
 /* the cash of one day, or of a period: "from" is only there when it is more than one day */
 const daysAr=n=>n===2?'يومين':n<=10?n+' أيام':n+' يوماً';
 const handDays=x=>!x.from||x.from===x.date?dayName(x.date)+' '+x.date:L(`من ${x.from} إلى ${x.date} (${daysAr(daysBetween(x.from,x.date))})`,`${x.from} to ${x.date} (${daysBetween(x.from,x.date)} days)`);
 function handCard(x,act){
   const R=(a,e,v)=>v===''||v==null?'':`<tr><td>${esc(L(a,e))}</td><td>${v}</td></tr>`,T=v=>esc(String(v||''));
-  return `<article class="sec hcard" data-raw data-hid="${esc(x.id)}" data-hdept="${esc(itemDept(x))}"><div class="deth"><h3>${esc(brL(deptOf(itemDept(x)).b))}</h3><b class="amt">${riyal(x.gave)}</b></div><div class="top">${handState(x)}</div>
+  return `<article class="sec hcard" data-raw data-hid="${esc(x.id)}" data-hdept="${esc(itemDept(x))}"><div class="deth"><h3>${brT(deptOf(itemDept(x)).b)}</h3><b class="amt">${riyal(x.gave)}</b></div><div class="top">${handState(x)}</div>
     <table class="dtl">${R('سلّمه','Handed over by',T(x.byName))}${R('كاش','Cash of',T(handDays(x)))}${R('وقت التسليم','Handed over at',T(fmtDay(x.at)))}${R('سلّمه إلى','Given to',T(x.toName))}${R('ملاحظة المسلِّم','Giver\'s note',T(x.note))}
     ${x.recv!=null?R('استلمه','Received by',T(x.recvBy)+' · '+T(fmtDay(x.recvAt)))+R('المبلغ بعد العدّ','Amount counted',riyal(x.recv))+R('ملاحظة المستلم','Receiver\'s note',T(x.recvNote)):''}
     ${(x.log||[]).length>1?R('عدّ سابق','Earlier counts',x.log.slice(0,-1).map(l=>`${riyal(l.recv)} · ${T(fmtDay(l.at))}`).join('<br>')):''}</table>${filesHTML(x.files,filesBase(x))}${act||''}</article>`;
@@ -3583,9 +3574,14 @@ function renderHand(){
   drawDepTo();
   needFrom(addDays(bizDate(),-30));
   const h=$('h_date');if(!hTo&&!hFrom)$('h_from').value=h.value;if(!$('h_from').value||$('h_from').value>h.value)$('h_from').value=h.value;$('h_from').max=h.max=bizDate();
-  const a=$('h_from').value,d=h.value,one=a===d,mine=allCash().filter(c=>!c.void&&c.uid===fbUser.uid&&c.date>=a&&c.date<=d&&c.dept===$('h_dept').value);if(a)needFrom(a);
+  const a=$('h_from').value,d=h.value,one=a===d,lead=leadBranch().length>0,mine=allCash().filter(c=>!c.void&&(lead||c.uid===fbUser.uid)&&c.date>=a&&c.date<=d&&c.dept===$('h_dept').value);if(a)needFrom(a);
   $('h_days').textContent=a&&d?one?L('كاش يوم واحد: ','One day\'s cash: ')+dayName(d)+' '+d:L(`كاش ${daysAr(daysBetween(a,d))}: من ${dayName(a)} ${a} إلى ${dayName(d)} ${d}`,`Cash of ${daysBetween(a,d)} days: ${dayName(a)} ${a} to ${dayName(d)} ${d}`):'';
-  $('hHint').textContent=mine.length?one?L(`كاش تقفيلاتك لهذا اليوم: ${sar(sum(mine,c=>c.cash))} ريال`,`Cash in your closings of this day: ${sar(sum(mine,c=>c.cash))} SAR`):L(`كاش تقفيلاتك لهذه الأيام: ${sar(sum(mine,c=>c.cash))} ريال (${mine.length} تقفيل)`,`Cash in your closings of these days: ${sar(sum(mine,c=>c.cash))} SAR (${mine.length} closings)`):'';
+  /* closings leave a cashier's list after 3 days: when some days are missing, say so, or the total would look complete */
+  const dn=uniq(mine.map(c=>c.date)).length,all=a&&d?daysBetween(a,d):1,t=sar(sum(mine,c=>c.cash));
+  $('hHint').textContent=!mine.length?'':one?L(`كاش تقفيل هذا اليوم: ${t} ريال`,`Cash in the closing of this day: ${t} SAR`):dn<all?L(`كاش التقفيلات التي تظهر لك: ${t} ريال، عن ${dn} من ${all} أيام فقط. اكتب المبلغ الذي عددته.`,`Cash in the closings you can see: ${t} SAR, for only ${dn} of ${all} days. Write the amount you counted.`):L(`كاش تقفيلات هذه الأيام: ${t} ريال`,`Cash in the closings of these days: ${t} SAR`);
+  /* the days this person has not handed over yet, one tap to choose them */
+  {const H=allHand().filter(x=>x.uid===fbUser.uid&&itemDept(x)===$('h_dept').value),/* older closings no longer show their figures, only their day */L0=uniq([...allCash().filter(c=>!c.void&&c.uid===fbUser.uid&&num(c.cash)>0),...OLDSENT.filter(c=>c.date>=addDays(bizDate(),-30))].filter(c=>c.dept===$('h_dept').value&&!H.some(x=>c.date>=(x.from||x.date)&&c.date<=x.date)).map(c=>c.date)).sort(),p=L0[0],q=L0[L0.length-1],b=$('hLeft');
+    b.hidden=viewAs||!p||(p===a&&q===d);b.dataset.a=p||'';b.dataset.z=q||'';b.textContent=p?L('أيام لم تسلّم كاشها: ','Days you have not handed over: ')+(p===q?p:L(`من ${p} إلى ${q}`,`${p} to ${q}`))+L(' — اختيارها',' — choose them'):''}
   const l=rows('hand').filter(x=>x.uid===fbUser.uid).sort(sortInc).slice(0,40);
   keepTyping('hdList',waiting(ready('hand'),l.map(x=>handCard(x,x.st==='sent'&&!x.void?`<div><button class="x" type="button" data-hvoid>${esc(L('إلغاء التسليم','Cancel this handover'))}</button></div>`:'')).join(''),'لم تسلّم أي كاش بعد · Nothing handed over yet'));
 }
@@ -3594,6 +3590,7 @@ let hFrom=false,hTo=false;
 $('h_from').addEventListener('change',()=>{hFrom=true;const a=$('h_from').value,h=$('h_date');if(a&&(!hTo||a>h.value)){h.value=a;h.dataset.picked=bizDate()}renderHand()});
 $('h_date').addEventListener('change',()=>{hTo=true;$('h_date').dataset.picked=bizDate();const h=$('h_date').value;if(h&&$('h_from').value>h)$('h_from').value=h;renderHand()});
 $('h_dept').addEventListener('change',()=>renderHand());
+$('hLeft').onclick=()=>{const b=$('hLeft');hFrom=hTo=true;$('h_from').value=b.dataset.a;$('h_date').value=b.dataset.z;$('h_date').dataset.picked=bizDate();renderHand();langify($('v-hand'))};
 $('fh').addEventListener('submit',async e=>{
   e.preventDefault();if(!fs||!fbUser)return;
   const dept=$('h_dept').value,gave=num($('h_amount').value),bad=(m,id)=>{say('hdMsg',m,1);if(id)$(id).focus()};
@@ -3620,8 +3617,10 @@ let depSel=new Set();
 const heldCash=()=>allHand().filter(x=>x.st==='recv'&&x.recvUid===(fbUser&&fbUser.uid)).sort(sortInc);
 function renderDepPage(){
   needFrom(addDays(bizDate(),-30));
-  const uid=fbUser&&fbUser.uid,wait=allHand().filter(x=>x.st==='sent'&&forMe(x)).sort(sortInc),held=heldCash();
-  [...depSel].forEach(id=>{if(!held.some(x=>x.id===id))depSel.delete(id)});
+  const uid=fbUser&&fbUser.uid,inB=x=>!LB.dep||deptOf(itemDept(x)).b===LB.dep,wait=allHand().filter(x=>x.st==='sent'&&forMe(x)&&inB(x)).sort(sortInc),held0=heldCash(),held=held0.filter(inB);
+  [...depSel].forEach(id=>{if(!held0.some(x=>x.id===id))depSel.delete(id)});
+  /* the form below follows the chosen branch */
+  if(LB.dep&&$('fy').dataset.lb!==LB.dep){const d=depSendDepts().find(x=>deptOf(x).b===LB.dep);if(d&&!$('y_dept').disabled){$('y_dept').value=d;$('fy').dataset.lb=LB.dep}}if(!LB.dep)$('fy').dataset.lb='';
   keepTyping('dpWait',(wait.length?`<h3 class="grp todo">${esc(L('كاش ينتظر استلامك','Cash waiting for you'))} <span class="cnt">${wait.length}</span></h3>`+wait.map(x=>handCard(x,`<div class="resolve2"><label for="hr_${esc(x.id)}">${esc(L('عدّ الكاش واكتب المبلغ الفعلي','Count the cash and write the real amount'))}</label><input id="hr_${esc(x.id)}" data-hrecv type="number" inputmode="decimal" min="0" step="0.01"><label for="hn_${esc(x.id)}">${esc(L('ملاحظة (مطلوبة إذا اختلف المبلغ)','Note (required if the amount differs)'))}</label><input id="hn_${esc(x.id)}" data-hnote><button class="btn" type="button" data-hok>${esc(L('استلمت هذا المبلغ','I received this amount'))}</button><p class="msg near" data-hmsg></p></div>`)).join(''):'')
     +(held.length?`<h3 class="grp todo">${esc(L('كاش عندك، لم يُودع بعد','Cash you hold, not deposited yet'))} <span class="cnt">${held.length}</span></h3><p class="hint">${esc(L('علّم على ما ستودعه، ثم أكمل الإيداع بالأسفل.','Tick what you are depositing, then complete the deposit below.'))}</p>`+held.map(x=>handCard(x,`<label class="check"><input type="checkbox" data-hsel="${esc(x.id)}"${depSel.has(x.id)?' checked':''}><span>${esc(L('أودع هذا المبلغ الآن','Deposit this now'))}</span></label>
       <details class="more"><summary>${esc(L('أخطأت في العدّ؟','Counted it wrong?'))}</summary><div class="resolve2"><label for="hr_${esc(x.id)}">${esc(L('المبلغ الصحيح','The right amount'))}</label><input id="hr_${esc(x.id)}" data-hrecv type="number" inputmode="decimal" min="0" step="0.01"><label for="hn_${esc(x.id)}">${esc(L('السبب','Reason'))}</label><input id="hn_${esc(x.id)}" data-hnote><button class="btn ghost" type="button" data-hok>${esc(L('حفظ العدّ الجديد','Save the new count'))}</button><p class="msg near" data-hmsg></p></div></details>`)).join(''):''));
@@ -3671,7 +3670,10 @@ $('fk').addEventListener('submit',async e=>{
   if(amount==null)return bad('أدخل القيمة · Enter the value','k_amount');
   if(t==='ret'&&!kPick.items.length)return bad('أضف صورة المنتج أو الفاتورة · Add a photo of the product or the bill');
   if(!dateOk('k_date','kMsg'))return;
-  const btn=$('kBtn');btn.disabled=true;say('kMsg','جاري الإرسال… · Sending…');
+  const btn=$('kBtn');
+  if(t==='ret'&&val('k_retno')&&allStock().some(x=>!x.void&&x.t==='ret'&&same(x.shop,val('k_shop'))&&same(x.retNo,val('k_retno'))&&same(x.item,val('k_item')))&&!sureTwice(btn))return bad('فاتورة الإرجاع هذه مسجلة من قبل لنفس الصنف. اضغط مرة ثانية إذا كانت أخرى · This return bill is already recorded for the same item. Tap again if it is another one.');
+  if(allStock().some(x=>!x.void&&x.t===t&&x.dept===dept&&x.date===$('k_date').value&&same(x.item,val('k_item'))&&num(x.amount)===amount)&&!sureTwice(btn))return bad('نفس الصنف والقيمة والتاريخ مسجل من قبل. اضغط مرة ثانية إذا كان آخر · The same item, value and date is already recorded. Tap again if it is another one.');
+  btn.disabled=true;say('kMsg','جاري الإرسال… · Sending…');
   try{
     const fr=await saveFiles(`depts/${dept}/sfiles`,kPick.items);
     const r=await save(fs.collection(`depts/${dept}/stock`).doc(),{t,date:$('k_date').value,at:Date.now(),dept,uid:fbUser.uid,byName:myName(),byRole:role,shop:t==='ret'?val('k_shop'):'',...(t==='ret'?{buyNo:val('k_buyno'),retNo:val('k_retno')}:{}),item:val('k_item'),qty:val('k_qty'),amount,note:val('k_note'),files:fr.files,void:false});
@@ -3693,19 +3695,19 @@ function stockFigs(b,from,to){
     +fig(amt(x.ret),'إرجاع للمورد (ريال) · Returned to suppliers (SAR)',`العدد: ${x.ret.length} · Count: ${x.ret.length}`,'','ret')
     +fig(amt(x.waste),'الهدر (ريال) · Waste (SAR)',`العدد: ${x.waste.length} · Count: ${x.waste.length}`,x.waste.length?'warn':'','swaste')
     +fig(amt(x.exp),'انتهاء صلاحية (ريال) · Expired (SAR)',`العدد: ${x.exp.length} · Count: ${x.exp.length}`,x.exp.length?'bad':'','sexp')
-    +fig(String(x.pend.length),'فواتير بانتظار المراجعة · Waiting to be checked',x.pend.length?`${amt(x.pend)} ريال · ${amt(x.pend)} SAR`:'',x.pend.length?'warn':'good','pend');
+    +fig(String(x.pend.length),'فواتير بانتظار المراجعة · To review',x.pend.length?`${amt(x.pend)} ريال · ${amt(x.pend)} SAR`:'',x.pend.length?'warn':'good','pend');
 }
 function stockHTML(b,from,to,forPdf){
   const x=stockData(b,from,to),K=(t,v)=>`<div><span>${esc(t)}</span><b>${v}</b></div>`;
   let h=forPdf?pH(L('تقرير المشتريات والمخزون','Purchases and stock report'),`${brL(b)} · ${from===to?from:from+' → '+to}`):'';
-  h+=`<div class="blk pkv">${K(L('المشتريات','Purchases'),riyal(sum(x.buys,v=>v.amount)))}${K(L('الإرجاع','Returns'),riyal(sum(x.ret,v=>v.amount)))}${K(L('الهدر','Waste'),riyal(sum(x.waste,v=>v.amount)))}${K(L('انتهاء الصلاحية','Expired'),riyal(sum(x.exp,v=>v.amount)))}${K(L('بانتظار المراجعة','To check'),x.pend.length)}</div>`;
-  if(!forPdf)return h+[[L('فواتير بانتظار المراجعة','Bills waiting to be checked'),x.pend],[L('المشتريات','Purchases'),x.buys],[L('الإرجاع للمورد','Returns to suppliers'),x.ret],[L('الهدر','Waste'),x.waste],[L('انتهاء الصلاحية','Expired'),x.exp]]
+  h+=`<div class="blk pkv">${K(L('المشتريات','Purchases'),riyal(sum(x.buys,v=>v.amount)))}${K(L('الإرجاع','Returns'),riyal(sum(x.ret,v=>v.amount)))}${K(L('الهدر','Waste'),riyal(sum(x.waste,v=>v.amount)))}${K(L('انتهاء الصلاحية','Expired'),riyal(sum(x.exp,v=>v.amount)))}${K(L('بانتظار المراجعة','To review'),x.pend.length)}</div>`;
+  if(!forPdf)return h+[[L('فواتير بانتظار المراجعة','Bills to review'),x.pend],[L('المشتريات','Purchases'),x.buys],[L('الإرجاع للمورد','Returns to suppliers'),x.ret],[L('الهدر','Waste'),x.waste],[L('انتهاء الصلاحية','Expired'),x.exp]]
     .map(([t,l])=>`<h3>${esc(t)} (${l.length})</h3>`+(l.map(v=>itemRow(v)).join('')||'<p class="muted">—</p>')).join('');
   const none=`<p class="muted">—</p>`,D=v=>esc(v.date),A=v=>v.amount==null?'—':riyal(v.amount);
-  h+=`<h3>${esc(L('المشتريات','Purchases'))}</h3>`+(x.buys.length?pTable([L('المورد','Supplier'),L('المبلغ','Amount'),L('تاريخ الفاتورة','Bill date'),L('طريقة الدفع','Paid with'),L('أدخلها','Entered by'),L('المراجعة','Checked')],x.buys.map(v=>[esc(v.shop||'—'),A(v),D(v),esc(lab(PAID,v.paid)),esc(v.byName||''),v.chk?'✓':'—'])):none);
+  h+=`<h3>${esc(L('المشتريات','Purchases'))}</h3>`+(x.buys.length?pTable([L('المورد','Supplier'),L('المبلغ','Amount'),L('تاريخ الفاتورة','Bill date'),L('طريقة الدفع','Paid with'),L('أدخلها','Entered by'),L('المراجعة','Reviewed')],x.buys.map(v=>[esc(v.shop||'—'),A(v),D(v),esc(lab(PAID,v.paid)),esc(v.byName||''),v.chk?'✓':'—'])):none);
   h+=`<h3>${esc(L('الإرجاع للمورد','Returns to suppliers'))}</h3>`+(x.ret.length?pTable([L('المورد','Supplier'),L('الصنف','Item'),L('القيمة','Value'),L('التاريخ','Date'),L('السبب','Reason')],x.ret.map(v=>[esc(v.shop||'—'),esc([v.item,v.qty].filter(Boolean).join(' × ')),A(v),D(v),esc(v.note||'')])):none);
   [['waste',L('الهدر','Waste')],['exp',L('انتهاء الصلاحية','Expired')]].forEach(([k,t])=>{h+=`<h3>${esc(t)}</h3>`+(x[k].length?pTable([L('الصنف','Item'),L('القيمة','Value'),L('التاريخ','Date'),L('السبب','Reason')],x[k].map(v=>[esc([v.item,v.qty].filter(Boolean).join(' × ')),A(v),D(v),esc(v.note||'')])):none)});
-  h+=`<h3>${esc(L('فواتير بانتظار المراجعة','Bills waiting to be checked'))}</h3>`+(x.pend.length?pTable([L('النوع','Type'),L('المورد أو الصنف','Supplier or item'),L('المبلغ','Amount'),L('التاريخ','Date')],x.pend.map(v=>[esc(itemTitle(v)),esc(v.shop||v.item||''),A(v),D(v)])):none);
+  h+=`<h3>${esc(L('فواتير بانتظار المراجعة','Bills to review'))}</h3>`+(x.pend.length?pTable([L('النوع','Type'),L('المورد أو الصنف','Supplier or item'),L('المبلغ','Amount'),L('التاريخ','Date')],x.pend.map(v=>[esc(itemTitle(v)),esc(v.shop||v.item||''),A(v),D(v)])):none);
   return h;
 }
 
@@ -3713,12 +3715,11 @@ function stockHTML(b,from,to,forPdf){
 const rowTitle=x=>x.t==='buy'?(x.shop||x.what||itemTitle(x)):['ret','waste','exp'].includes(x.t)?`${itemTitle(x)}: ${x.shop||x.item||''}`:x.t==='pen'||x.t==='hr'?`${x.emp||''} — ${lab(PEN,x.type)}`:x._c==='drinks'?`${x.emp||''} — ${x.drink||''}`:x._c==='fin'?lab(XT_ALL,x.t):x.t==='cash'?`${itemTitle(x)} — ${x.cashier||x.byName||''}`:x.t==='dep'?`${itemTitle(x)} — ${x.bank||''}`:itemTitle(x);
 const rowText=x=>x.t==='buy'?[x.what,x.note].filter(Boolean).join(' · '):x.t==='cash'?[x.note,x.opnotes].filter(Boolean).join(' · '):x.t==='rep'?[x.hc?hcSum(x):'',x.notes,x.low].filter(Boolean).join(' · '):[x.t==='inc'?x.item:'',x.detail||x.memo||x.what||x.note||''].filter(Boolean).join(' — ');
 const rowVal=x=>x.t==='hand'?riyal(x.gave):x.t==='final'?riyal(cashSales(x)):x.t==='cash'?riyal(cashSales(x)):x._c==='drinks'?riyal(x.price):['buy','ret','waste','exp','dep'].includes(x.t)||(x.t==='pen'&&num(x.amount))?riyal(x.amount):x.t==='inc'&&num(x.value)?riyal(x.value):'';
-const isNew=x=>Date.now()-(x.at||0)<864e5;
 function rowState(x){
   if(x.void)return `<span class="tag x">${esc(L('ملغاة','Cancelled'))}</span>`;
   if(x.t==='hand')return handState(x);
   if(x.t==='ret'&&x.buyNo&&!x.retNo&&!x.chk)return `<span class="tag a">${esc(L('بانتظار فاتورة الإرجاع','Waiting for the return bill'))}</span>`;
-  if(['cash','buy','ret','waste','exp','dep'].includes(x.t)&&x._c!=='notes')return x.chk?chkTag(x)+(x.t==='buy'&&x.paid==='own'?` <span class="tag ${x.pb?'ok':'a'}">${esc(x.pb?'💵 '+L('تم التعويض','Paid back'):L('بانتظار التعويض','To pay back'))}</span>`:''):`${isNew(x)?`<span class="tag n">${esc(L('جديدة','New'))}</span> `:''}<span class="tag a">${esc(L('بانتظار المراجعة','To check'))}</span>`;
+  if(['cash','buy','ret','waste','exp','dep'].includes(x.t)&&x._c!=='notes')return x.chk?chkTag(x)+(x.t==='buy'&&x.paid==='own'?` <span class="tag ${x.pb?'ok':'a'}">${esc(x.pb?'💵 '+L('تم التعويض','Paid back'):L('بانتظار التعويض','To pay back'))}</span>`:''):`<span class="tag a">${esc(L('بانتظار المراجعة','To review'))}</span>`;
   if((x.t==='inc'||x.t==='quick')&&x.status==='done')return `<span class="tag ok">✓ ${esc(L('تمت المراجعة','Reviewed'))}</span>`;
   if(x.t==='inc')return `<span class="tag a">${esc(isMt(x)?L('مفتوحة','Open'):L('بانتظار المراجعة','To review'))}</span>`;
   if(x.t==='quick')return `<span class="tag a">${esc(L('بانتظار التفاصيل','Details to come'))}</span>`;
@@ -3726,8 +3727,8 @@ function rowState(x){
 }
 function itemRow(x,extra){
   const c=x._c||itemCol(x),open=c!=='drinks',T=open?'button':'div',d=itemDept(x)||'',txt=rowText(x);
-  return `<${T} class="irow" data-raw${open?` type="button" data-open="${esc(c)}|${esc(d)}|${esc(x.id)}"`:''}><b class="t">${x.chk&&x.t!=='inc'?'✅ ':''}${esc(rowTitle(x))} ${noTag(x)}</b><span class="v">${rowVal(x)}</span>
-    <small>${esc(c==='fin'?brL(x.branch):whereS(x))} · ${esc(x.date||'')} ${esc(fmtTime(x.at))}${x.byName?' · '+esc(x.byName):''}</small>${txt?`<span class="e">${esc(txt.slice(0,160))}</span>`:''}${extra||rowState(x)?`<small>${extra||''} ${isMt(x)&&x.status!=='done'&&extra&&['maint','device'].includes(current)?'':rowState(x)}</small>`:''}</${T}>`;
+  return `<${T} class="irow" data-raw style="--bc:${bCol(c==='fin'?x.branch:deptOf(d).b)}"${open?` type="button" data-open="${esc(c)}|${esc(d)}|${esc(x.id)}"`:''}><b class="t">${esc(rowTitle(x))} ${noTag(x)}</b><span class="v">${rowVal(x)}${open?eyeTag(x):''}</span>
+    <small class="wh">${brT(c==='fin'?x.branch:deptOf(d).b)} ${c==='fin'||isCashMove(x)||!placeL(d)?'':`<span>${esc(placeL(d))}</span>`}<b class="dt" dir="ltr"><span class="dd">${esc(x.t==='inc'||x.t==='quick'?noteDay(x):x.date||'')} </span>${esc(fmtTime(x.at))}</b>${x.byName?`<span>${esc(x.byName)}</span>`:''}</small>${txt?`<span class="e">${esc(txt.slice(0,160))}</span>`:''}${extra||rowState(x)?`<small>${extra||''} ${isMt(x)&&x.status!=='done'&&extra&&['maint','device'].includes(current)?'':rowState(x)}</small>`:''}</${T}>`;
 }
 
 /* ---------- lists to check: waiting first, checked and cancelled apart ---------- */
@@ -3738,29 +3739,30 @@ function checkCard(x){
   const c=itemCol(x),d=itemDept(x),b=[];
   if(canCheck(x)&&!x.chk&&!x.void)b.push(`<button class="btn small" type="button" data-chk>${esc(L('سجّلها كمُراجعة','Mark as reviewed'))}</button>`);
   if(payBtn(x))b.push(payBtn(x));
-  if(c==='money'&&x.t==='cash')b.push(closingBtn(x));
   const R=(a,e,v)=>v?`<span class="nw">${esc(L(a,e))}: <b>${v}</b></span>`:'';
-  return `<article class="iss money${x.t==='buy'?' buy':''}${x.void?' void':num(x.diff)<0?' short':''}" data-raw data-col="${esc(c)}" data-dept="${esc(d)}" data-id="${esc(x.id)}">
+  return `<article class="iss money${x.t==='buy'?' buy':''}${x.void?' void':num(x.diff)<0?' short':''}" data-raw data-col="${esc(c)}" data-dept="${esc(d)}" data-id="${esc(x.id)}" style="--bc:${bCol(deptOf(d).b)}">
     <div class="deth"><h4 class="emp">${esc(cardTitle(x))}</h4><b class="amt">${rowVal(x)}</b></div>
-    <div class="top"><span class="tag k">${esc(KIND_T(x))}</span>${rowState(x)}${closeTags(x)}${x.t==='cash'?shortTag(x):''}${diffTag(x.diff)}</div>
-    <div class="mline">${[R('الفرع','Branch',esc(whereS(x))),R('التاريخ','Date',esc(x.date)),R('أدخلها','Entered by',esc(x.byName||'')),R('الدفع','Paid with',x.paid?esc(lab(PAID,x.paid)):''),R('استلمه من','Received from',esc(x.from||''))].filter(Boolean).join(' · ')}</div>
+    <div class="top"><span class="tag k">${esc(KIND_T(x))}</span>${eyeTag(x)}${rowState(x)}${closeTags(x)}${x.t==='cash'?shortTag(x):''}${diffTag(x.diff)}</div>
+    <div class="wh">${brT(deptOf(d).b)} ${isCashMove(x)||!placeL(d)?'':`<span>${esc(placeL(d))}</span>`}<b class="dt" dir="ltr">${esc(x.date)} ${esc(fmtTime(x.at))}</b></div>
+    <div class="mline">${[R('أدخلها','Entered by',esc(x.byName||'')),R('الدفع','Paid with',x.paid?esc(lab(PAID,x.paid)):''),R('استلمه من','Received from',esc(x.from||''))].filter(Boolean).join(' · ')}</div>
     ${x.note?`<p class="txt">${esc(x.note)}</p>`:''}
     <div class="xopen">${b.join('')}<button class="btn ghost small" type="button" data-open="${esc(c)}|${esc(d)}|${esc(x.id)}">${esc(L('التفاصيل','Details'))}</button></div></article>`;
 }
 function checkLists(list,busy){
+  const K=current+(current==='buys'?bTab:'');
   const todo=list.filter(x=>!x.chk&&!x.void).sort(sortInc),pay=list.filter(x=>x.chk&&owedBack(x)).sort(sortInc),done=list.filter(x=>x.chk&&!x.void&&!owedBack(x)).sort(sortInc),off=list.filter(x=>x.void).sort(sortInc);
-  const G=(t,l)=>l.length?`<details class="grpbox"><summary>${esc(t)} (${l.length})</summary><div>${l.slice(0,300).map(x=>itemRow(x)).join('')}</div></details>`:'';
-  return `<h3 class="grp todo">${esc(L('بانتظار المراجعة','Waiting to be checked'))} <span class="cnt">${todo.length}</span></h3>`
-    +(todo.length?todo.slice(0,200).map(checkCard).join(''):busy?`<div class="empty">${esc(L('جاري التحميل…','Loading…'))}</div>`:`<div class="empty">${esc(L('لا يوجد شيء بانتظار المراجعة ✓','Nothing waiting to be checked ✓'))}</div>`)
+  const G=(t,l)=>l.length?`<details class="grpbox"><summary>${esc(t)} (${l.length})</summary><div>${dayList(K+t,l,x=>itemRow(x))}</div></details>`:'';
+  return `<h3 class="grp todo">${esc(L('بانتظار المراجعة','To review'))} <span class="cnt">${todo.length}</span></h3>`
+    +(todo.length?dayList(K,todo,checkCard):busy?`<div class="empty">${esc(L('جاري التحميل…','Loading…'))}</div>`:`<div class="empty">${esc(L('لا يوجد شيء بانتظار المراجعة ✓','Nothing to review ✓'))}</div>`)
     +(pay.length?`<h3 class="grp todo">${esc(L('بانتظار التعويض للموظف','Waiting to be paid back to staff'))} <span class="cnt">${pay.length}</span></h3>${pay.slice(0,200).map(checkCard).join('')}`:'')
-    +G('✓ '+L('تمت مراجعتها','Checked'),done)+G(L('ملغاة','Cancelled'),off);
+    +G('✓ '+L('تمت مراجعتها','Reviewed'),done)+G(L('ملغاة','Cancelled'),off);
 }
 
 /* ---------- the details of one record, as a plain list ---------- */
 const filesBase=x=>`depts/${itemDept(x)}/`+({money:x.t==='buy'?'mfiles':'mfiles',buys:'bfiles',staff:'pfiles',stock:'sfiles',deps:'dfiles',hand:'hfiles'}[itemCol(x)]||'photos');
 const roleName=(k,uid)=>{const u=k||(uid&&users[uid]&&users[uid].role),r=ROLE_L[u];return r?L(r[0],r[1]):''};
 function detailHTML(x){
-  const c=itemCol(x),d=itemDept(x),rows=[],P=(a,e,v)=>{if(v!=null&&v!=='')rows.push([L(a,e),v])},T=v=>esc(String(v)),rl=roleName(x.byRole,x.uid);
+  const c=itemCol(x),d=itemDept(x),out=[],P=(a,e,v)=>{if(v!=null&&v!=='')out.push([L(a,e),v])},T=v=>esc(String(v)),rl=roleName(x.byRole,x.uid);
   const by=x.byName?T(x.byName)+(rl?` <small class="muted">(${T(rl)})</small>`:''):'';
   const when=(a,e)=>{P(a,e,T(x.date));P('تاريخ الإدخال','Entry date',T(ksaDay(x.at)));P('وقت التسجيل','Entry time',`<span dir="ltr">${T(fmtTime(x.at))}</span>`)};
   if(x.t==='buy'){
@@ -3775,7 +3777,7 @@ function detailHTML(x){
   }else if(x.t==='cash'){
     P('الكاشير','Cashier',T(x.cashier||x.byName||''));P('الوردية','Shift',T(lab(SHIFTS,x.shift)));P('الفرع','Branch',T(deptL(d)));P('أرسلها','Sent by',by);if(x.late)P('متأخر','Late',esc(L('أُرسل بعد يومه','Sent after its day')));when('تاريخ التقفيل','Closing date');
     PAY.forEach(p=>{if(num(x[p[0]])!=null)P(p[1],p[2],riyal(x[p[0]]))});
-    P('المبيعات الفعلية','Actual sales',riyal(x.total));P('المبيعات في فودكس','Sales in Foodics',riyal(x.foodics));P('الفرق','Difference',num(x.diff)!=null?`<span dir="ltr" class="${x.diff<0?'neg':''}">${T(sgn(x.diff))}</span>`:'');P('سبب الفرق','Reason',T(x.note||''));P('عدد الطلبات','Orders',x.orders!=null?T(x.orders):'');
+    P('المبيعات الفعلية','Actual sales',riyal(x.total));P('مبيعات فودكس','Foodics sales',riyal(x.foodics));P('الفرق','Difference',num(x.diff)!=null?`<span dir="ltr" class="${x.diff<0?'neg':''}">${T(sgn(x.diff))}</span>`:'');P('سبب الفرق','Reason',T(x.note||''));P('عدد الطلبات','Orders',x.orders!=null?T(x.orders):'');
     ROWS_OPS.forEach(([k,a,e])=>{const v=(x.ops||{})[k];if(v!=null&&v!=='')P(a,e,T(v))});P('ملاحظات التشغيل','Operational notes',T(x.opnotes||''));P('ملاحظات','Notes',T(x.notes||''));
   }else if(x.t==='pen'||x.t==='hr'){
     P('الموظف','Employee',T(x.emp||''));P('الجزاء أو القرار','Penalty or decision',T(lab(PEN,x.type)));P('مبلغ الخصم','Deduction',num(x.amount)?riyal(x.amount):'');P('أيام الإيقاف','Suspension days',num(x.days)?T(x.days):'');P('ماذا حدث','What happened',T(x.what||''));P('سجّله','Logged by',by);when('التاريخ','Date');P('القسم','Department',T(deptL(d)));P('قرار الموارد البشرية','HR decision',x.hr&&x.t!=='hr'?T((x.hrNote||'')+(x.hrBy?' — '+x.hrBy:'')):'');
@@ -3785,9 +3787,10 @@ function detailHTML(x){
   if(['cash','buy','ret','waste','exp','dep'].includes(x.t))P('الحالة','Status',x.chk&&x.t==='buy'?chkTag(x)+(x.chkBy?' '+T(x.chkBy):''):rowState(x)+(x.chk&&x.chkBy?' '+T(x.chkBy):''));
   let act=x.t==='pen'?penAct(x):x.t==='hr'?'':moneyActions(x);
   return `<article class="sec" data-raw data-col="${esc(c)}" data-dept="${esc(d)}" data-id="${esc(x.id)}"><div class="deth"><h2>${esc(itemTitle(x))}</h2><b class="amt">${rowVal(x)}</b></div>
-    <table class="dtl">${rows.map(r=>`<tr><td>${esc(r[0])}</td><td>${r[1]}</td></tr>`).join('')}</table>
+    <div class="wh">${brT(deptOf(d).b)} <b>${esc(x.date?dayName(x.date):'')}</b> <b class="dt" dir="ltr">${esc(x.date||'')} ${esc(fmtTime(x.at))}</b></div>
+    <table class="dtl">${out.map(r=>`<tr><td>${esc(r[0])}</td><td>${r[1]}</td></tr>`).join('')}</table>
     ${(x.files||[]).length?`<h3 class="h" style="margin-top:14px">${esc(L('المرفقات','Attachments'))}</h3>${filesHTML(x.files,filesBase(x))}`:''}
-    ${x.t==='cash'?`<div class="xopen">${closingBtn(x)}</div>`:''}<div style="display:grid;gap:8px;margin-top:12px">${act}</div></article>`;
+    <div style="display:grid;gap:8px;margin-top:12px">${act}</div></article>`;
 }
 
 /* ---------- search: words, name, date, branch, role ---------- */
@@ -3805,6 +3808,7 @@ function hay(x){
   hayCache.set(x,h);return h;
 }
 const searchTypes=()=>SEARCH_T.filter(t=>colSubs(t[0]==='rep'?'notes':t[0]).length);
+let sGo=false;
 function renderSearch(){
   const ty=searchTypes();if($('s_type').dataset.l!==ty.map(t=>t[0]).join()+LANG){const v=$('s_type').value;$('s_type').innerHTML=opts(ty,v,'الكل · All');$('s_type').dataset.l=ty.map(t=>t[0]).join()+LANG}
   drawPick('s_branch',brOpts(),'كل الفروع · All');
@@ -3816,37 +3820,58 @@ function renderSearch(){
   needFrom(from);
   const all=['notes','money','buys','deps','hand','stock','staff','drinks','fin'].filter(c=>!t||c===(t==='rep'?'notes':t)).flatMap(c=>rows(c)).filter(x=>x.date>=from&&x.date<=to);
   $('s_names').innerHTML=uniq(all.map(x=>x.byName).filter(Boolean)).sort().map(n=>`<option value="${esc(n)}"></option>`).join('');
-  const list=all.filter(x=>(!t||(t==='rep'?x.t==='rep':t!=='notes'||x.t!=='rep'))&&(!b||(x.branch||deptOf(itemDept(x)).b)===b)&&(!ro||(x.byRole||(users[x.uid]&&users[x.uid].role))===ro)&&(!by||fold(x.byName).includes(by)||fold(x.cashier).includes(by))&&q.every(w=>hay(x).includes(w))).sort(sortInc);
-  $('s_n').textContent=olderBusy()?L('جاري التحميل…','Loading…'):L(`النتائج: ${list.length}`,`${list.length} results`)+(list.length>200?L('، يظهر أحدث 200',', newest 200 shown'):'');
-  $('s_list').innerHTML=list.slice(0,200).map(x=>itemRow(x)).join('')||(olderBusy()?'':`<div class="empty">${esc(L('لا توجد نتائج. جرّب كلمة أخرى أو وسّع التاريخ من التصفية','No results. Try another word, or widen the dates in the filter'))}</div>`);
+  const asked=sGo||t||b||ro||by||q.length,list=!asked?[]:all.filter(x=>(!t||(t==='rep'?x.t==='rep':t!=='notes'||x.t!=='rep'))&&(!b||(x.branch||deptOf(itemDept(x)).b)===b)&&(!ro||(x.byRole||(users[x.uid]&&users[x.uid].role))===ro)&&(!by||fold(x.byName).includes(by)||fold(x.cashier).includes(by))&&q.every(w=>hay(x).includes(w))).sort(sortInc);
+  $('s_n').textContent=!asked?L('اكتب كلمة، أو اختر من التصفية','Type a word, or choose from the filter'):olderBusy()?L('جاري التحميل…','Loading…'):L(`النتائج: ${list.length}`,`${list.length} results`)+(list.length>200?L('، يظهر أحدث 200',', newest 200 shown'):'');
+  $('s_list').innerHTML=list.slice(0,200).map(x=>itemRow(x)).join('')||(olderBusy()||!asked?'':`<div class="empty">${esc(L('لا توجد نتائج. جرّب كلمة أخرى أو وسّع التاريخ من التصفية','No results. Try another word, or widen the dates in the filter'))}</div>`);
 }
-let sT=0;
+let sT=0;/* nothing is listed before something is asked for */
 $('v-search').addEventListener('input',()=>{clearTimeout(sT);sT=setTimeout(renderSearch,180)});
-$('v-search').addEventListener('change',()=>renderSearch());
-$('s_clear').onclick=()=>{['s_type','s_branch','s_role','s_by','s_from','s_to'].forEach(i=>$(i).value='');renderSearch()};
+$('v-search').addEventListener('change',e=>{if(e.target.type==='date')sGo=true;renderSearch()});
+$('s_clear').onclick=()=>{['s_type','s_branch','s_role','s_by','s_from','s_to'].forEach(i=>$(i).value='');sGo=false;renderSearch()};
 
 /* ---------- every number opens the records behind it ---------- */
 let drill=null;
-document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-dr]');if(!b)return;
-  const p=current,g=(f,t)=>[$(f).value,$(t).value];let from,to,br='',flt=null;
-  if(p==='finance'){[from,to]=g('fFrom','fTo');br=fBranch}else if(p==='buys'){[from,to]=g('bFrom','bTo');flt=bTab==='stock'?stkFilter():buyFilter()}else if(p==='penalties'){[from,to]=g('pFrom','pTo');const dp=$('pDeptF').value,ty=$('pTypeF').value,q=($('pSearch').value||'').trim().toLowerCase();flt=x=>(!dp||x.dept===dp)&&(!ty||x.type===ty)&&(!q||String(x.emp||'').toLowerCase().includes(q))}
-  else{[from,to]=g('aFrom','aTo');br=$('aBranch').value}
-  if(p==='buys'&&b.dataset.dr==='own'){from=addDays(bizDate(),-PAY_DAYS);to=bizDate()}
-  drill={k:b.dataset.dr,title:pickLang(b.dataset.drt||''),val:(b.querySelector('b')||{}).textContent||'',small:b.matches('.fig')?chipText(b.querySelector('small')||document.createElement('i')):'',p,from,to,br,flt,fin:p==='analysis'&&aFinal,st:p==='buys'&&bTab==='stock'};
-  location.hash='#drill';
-});
+const drP={finance:'f',cb:'c',buys:'b',penalties:'p',analysis:'a'};
+/* what the page behind a number shows now: its dates, branch and filters */
+function drillRead(p,k,b){
+  const g=x=>[$(x+'From').value,$(x+'To').value];let [from,to]=g(drP[p]||'a'),br='',flt=null;
+  if(p==='finance')br=fBranch;else if(p==='cb')br=LB.cb||'';else if(p==='buys'){flt=bTab==='stock'?stkFilter():buyFilter();br=$('bBranch').value}
+  else if(p==='penalties'){br=LB.penalties||'';const dp=$('pDeptF').value,ty=$('pTypeF').value,q=($('pSearch').value||'').trim().toLowerCase();flt=x=>(!dp||x.dept===dp)&&(!ty||x.type===ty)&&(!q||String(x.emp||'').toLowerCase().includes(q))}
+  else br=$('aBranch').value;
+  if(p==='buys'&&k==='own'){from=addDays(bizDate(),-PAY_DAYS);to=bizDate()}
+  return {k,p,from,to,br,flt,val:b?(b.querySelector('b')||{}).textContent||'':'',small:b&&b.matches('.fig')?chipText(b.querySelector('small')||document.createElement('i')):'',fin:p==='analysis'&&aFinal,st:p==='buys'&&bTab==='stock'}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-dr]');if(!b)return;drill={...drillRead(current,b.dataset.dr,b),title:pickLang(b.dataset.drt||'')};location.hash='#drill'});
+const drDraw={cb:()=>renderCB(),finance:()=>renderFinance(),buys:()=>renderBuys(),penalties:()=>renderPenalties(),analysis:()=>renderAnalysis()};
+/* the branch or the dates changed here, or older days arrived: the page behind works its numbers out again */
+function drillAgain(){
+  const p=drill.p,k=drill.k;if(!drDraw[p])return;drDraw[p]();
+  const l=[...document.querySelectorAll(`#v-${p} [data-dr]`)].filter(x=>x.dataset.dr===k),b=l.find(x=>pickLang(x.dataset.drt||'')===drill.title)||l[0];
+  drill={...drill,...drillRead(p,k,b)}
+}
+function drillCtl(){
+  const p=drill.p,x=drP[p],fixed=!x||/^(own|day)/.test(drill.k),bs=p==='finance'?finBranches():p==='cb'?cbBr():p==='buys'?LINES.buys.bs():p==='penalties'?LINES.penalties.bs():LINES.analysis.bs();
+  drawSq('drBr','drb',fixed||bs.length<2?[]:bs,drill.br);
+  const on=(document.querySelector(`#${x}Chips [aria-pressed=true]`)||{dataset:{}}).dataset.p,h=fixed?'':`<div class="prow">${[['0','اليوم','Today'],['1','أمس','Yesterday'],['7','7 أيام','7 days'],['30','30 يوم','30 days'],['x','تاريخ','Date']].map(c=>`<button type="button" class="chip" data-drp="${c[0]}" aria-pressed="${c[0]===(on||'x')}">${esc(L(c[1],c[2]))}</button>`).join('')}</div>${on?'':`<div class="grid pdates"><div><label for="drF">${esc(L('من','From'))}</label><input id="drF" type="date" value="${esc(drill.from)}"></div><div><label for="drT">${esc(L('إلى','To'))}</label><input id="drT" type="date" value="${esc(drill.to)}"></div></div>`}`;
+  if($('drCtl').dataset.h!==h){$('drCtl').dataset.h=h;$('drCtl').innerHTML=h}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-drb]'),c=e.target.closest('[data-drp]');if((!b&&!c)||!drill)return;
+  if(b){const v=b.dataset.drb;if(drill.p==='finance')fBranch=v;else if(drill.p==='cb')LB.cb=v;else if(drill.p==='penalties')LB.penalties=v;else{const s=$(drill.p==='buys'?'bBranch':'aBranch');s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}))}}
+  else{const x=drP[drill.p],q=$(x+'Chips').querySelector(c.dataset.drp==='x'?'[data-pd]':`[data-p="${c.dataset.drp}"]`);q.click()}
+  renderDrill();langify($('v-drill'));hydratePhotos();hydrateFiles()});
+document.addEventListener('change',e=>{if(!['drF','drT'].includes(e.target.id)||!e.target.value)return;const n=$(drP[drill.p]+(e.target.id==='drF'?'From':'To'));n.value=e.target.value;n.dispatchEvent(new Event('change',{bubbles:true}));renderDrill();langify($('v-drill'))});
 function drillList(D){
   const inR=x=>x.date>=D.from&&x.date<=D.to&&(!D.br||deptOf(x.dept).b===D.br)&&(!D.flt||D.flt(x)),i=D.k.indexOf(':'),k=i<0?D.k:D.k.slice(0,i),v=i<0?'':D.k.slice(i+1);
   const inc=()=>allItems().filter(x=>x.t==='inc'&&inR(x)),reps=()=>latestReps(allItems().filter(x=>x.t==='rep'&&inR(x))),cash=()=>D.fin?finalMoney(inR).map(x=>Object.assign(x,{t:'final'})):allCash().filter(x=>inR(x)&&!x.void),buys=()=>allBuys().filter(x=>inR(x)&&!x.void&&(!D.fin||x.chk)),st=t=>allStock().filter(x=>inR(x)&&!x.void&&(!t||x.t===t)),staff=()=>allStaff().filter(inR),op=n=>[...cash(),...reps()].filter(x=>num((x.ops||{})[n]));
   const wrep=t=>reps().filter(r=>(r.waste||[]).some(w=>!t||(t==='exp')===(w.reason==='expired')));
-  const M={sales:cash,diff:()=>cash().filter(x=>num(x.diff)),shortall:()=>cash().filter(x=>shortOf(x)<0),overall:()=>cash().filter(x=>overOf(x)>0),mistakes:()=>[...inc().filter(x=>ERR.has(x.kind)),...op('errors')],comp:()=>inc().filter(x=>x.kind==='comp'),waste:()=>[...inc().filter(x=>WASTED.includes(x.kind)),...wrep(),...st('waste'),...st('exp')],
-    compl:()=>[...inc().filter(isCompl),...op('compl')],purch:buys,notes:inc,urgent:()=>inc().filter(x=>x.status!=='done'&&isUrgent(x)),loss:()=>[...inc().filter(x=>num(x.value)),...cash().filter(x=>num(x.diff)<0),...wrep()],
+  const stw=()=>[...st('waste'),...st('exp')].filter(x=>!D.fin||x.chk);
+  const M={sales:cash,diff:()=>cash().filter(x=>num(x.diff)),shortall:()=>cash().filter(x=>shortOf(x)<0),overall:()=>cash().filter(x=>overOf(x)>0),mistakes:()=>[...inc().filter(x=>ERR.has(x.kind)),...op('errors')],golost:()=>inc().filter(x=>isGO(x)&&!WASTED.includes(x.kind)&&num(x.value)),waste:()=>[...inc().filter(x=>WASTED.includes(x.kind)),...wrep(),...stw()],
+    compl:()=>[...inc().filter(isCompl),...op('compl')],purch:buys,notes:inc,urgent:()=>inc().filter(x=>x.status!=='done'&&isUrgent(x)),loss:()=>[...inc().filter(x=>num(x.value)),...cash().filter(x=>num(x.diff)<0),...wrep(),...stw()],
     reps,solved:()=>inc().filter(x=>x.status==='done'),guest:()=>uniq([...inc().filter(isCompl),...op('compl'),...op('praise')]),wait:()=>op('waitmin'),
     kind:()=>inc().filter(x=>x.kind===v),kg:()=>inc().filter(x=>kgOf(x.kind)===v),src:()=>inc().filter(x=>x.src===v),dept:()=>inc().filter(x=>x.dept===v),ch:()=>inc().filter(x=>x.ch===v&&(ERR.has(x.kind)||x.kind==='late')),compr:()=>inc().filter(x=>x.kind==='comp'&&(x.reason||'other')===v),item:()=>inc().filter(x=>ERR.has(x.kind)&&norm(x.item)===norm(v)),
-    mix:()=>cash().filter(x=>num(x[v])),guestk:()=>v==='praise'?op('praise'):M.compl(),lossk:()=>({comp:M.comp,wasted:()=>inc().filter(x=>WASTED.includes(x.kind)),err:()=>inc().filter(x=>!['comp',...WASTED].includes(x.kind)&&num(x.value)),waste:()=>wrep(),cash:()=>cash().filter(x=>num(x.diff)<0)}[v]||(()=>[]))(),
+    mix:()=>cash().filter(x=>num(x[v])),guestk:()=>v==='praise'?op('praise'):M.compl(),lossk:()=>({go:M.golost,wasted:()=>inc().filter(x=>WASTED.includes(x.kind)),err:()=>inc().filter(x=>!isGO(x)&&!WASTED.includes(x.kind)&&num(x.value)),waste:()=>[...wrep(),...stw()],cash:()=>cash().filter(x=>num(x.diff)<0)}[v]||(()=>[]))(),
     ret:()=>st('ret'),swaste:()=>[...st('waste'),...wrep('waste')],sexp:()=>[...st('exp'),...wrep('exp')],deps:()=>allDeps().filter(x=>inR(x)&&!x.void),
-    hand:()=>allHand().filter(x=>inR(x)&&x.st!=='dep'),stk:()=>st(),sw:()=>st('waste'),sx:()=>st('exp'),pend:()=>(D.p==='buys'?D.st?st():buys():D.p==='finance'?[...cash(),...allDeps().filter(x=>inR(x)&&!x.void)]:[...cash(),...buys(),...st(),...allDeps().filter(x=>inR(x)&&!x.void)]).filter(x=>!x.chk),own:()=>owedList(),day:()=>{const [a,d]=v.split('|');return buys().filter(x=>x.date===a&&x.dept===d)},short:()=>cash().filter(x=>num(x.diff)<0&&whoOf(x)===v),
+    nohand:()=>(D.br?[D.br]:finBranches()).map(b=>cashLeft(b,D.from,D.to)).flatMap(x=>[...x.days.flatMap(o=>o.l),...x.less.flatMap(g=>g.l)]),hand:()=>allHand().filter(x=>inR(x)&&x.st!=='dep'),stk:()=>st(),sw:()=>st('waste'),sx:()=>st('exp'),pend:()=>(D.p==='buys'?D.st?st():buys():D.p==='finance'?cash():D.p==='cb'?allDeps().filter(x=>inR(x)&&!x.void):[...cash(),...buys(),...st(),...allDeps().filter(x=>inR(x)&&!x.void)]).filter(x=>!x.chk),own:()=>owedList(),day:()=>{const [a,d]=v.split('|');return buys().filter(x=>x.date===a&&x.dept===d)},short:()=>cash().filter(x=>num(x.diff)<0&&whoOf(x)===v),
     pen:staff,penw:()=>staff().filter(x=>['verbal','written'].includes(x.type)),pens:()=>staff().filter(x=>x.type==='suspend'),peno:()=>staff().filter(x=>!x.hr),pend2:()=>staff().filter(x=>x.type==='deduct')};
   return (M[k]?M[k]():[]).sort(sortInc);
 }
@@ -3856,22 +3881,25 @@ const HOW={
   compl:['الشكاوى ÷ عدد الطلبات × 100. الشكاوى من تقفيل اليوم والملاحظات المسجلة في قسم «شكوى ضيف».','Complaints ÷ orders × 100. Complaints come from the day closings and the notes logged under "Guest complaint".'],
   mistakes:['100% ناقص (أخطاء الطلبات ÷ عدد الطلبات). تُحسب فقط الأيام التي أُدخل فيها عدد الطلبات من فودكس.','100% minus (order mistakes ÷ orders). Only days with a Foodics order count are included.'],
   diff:['المبيعات الفعلية ناقص مبيعات فودكس. موجب = زيادة، سالب = عجز.','Actual sales minus Foodics sales. Plus = over, minus = short.'],
-  waste:['قيمة الهدر والتالف والمكسور وانتهاء الصلاحية من الملاحظات والتقارير.','The value of waste, damage, breakage and expiry in notes and reports.'],
+  waste:['قيمة الهدر والتالف والمكسور وانتهاء الصلاحية من الملاحظات، وتقارير نهاية اليوم، وصفحة «إرجاع، هدر، انتهاء صلاحية».','The value of waste, damage, breakage and expiry in the notes, the end-of-day reports and the "Return, waste, expiry" page.'],
   shortall:['المبيعات الفعلية أقل من فودكس. الزيادة لا تُطرح منه.','Actual sales below Foodics. Extra cash is not taken off it.'],
   overall:['المبيعات الفعلية أكثر من فودكس. العجز لا يُطرح منها.','Actual sales above Foodics. Shortages are not taken off it.'],
-  loss:['الطلبات المجانية + الهدر والتلف + خسائر الأخطاء + العجز عن فودكس.','Free orders + waste and damage + losses from mistakes + shortages against Foodics.'],
-  reps:['تقارير نهاية اليوم التي وصلت ÷ المطلوبة (كل قسم مطلوب منه تقرير واحد كل يوم).','End-of-day reports received ÷ expected (one per department per day).'],
+  golost:['قيمة الخسارة المكتوبة في ملاحظات «شكوى ضيف» و«طلبات»، ومنها أي شيء أُعطي للضيف مجاناً.','The loss written in "Guest complaint" and "Orders" notes, including anything given to the guest for free.'],
+  loss:['خسائر الشكاوى والطلبات + الهدر والتلف + خسائر الملاحظات الأخرى + العجز عن فودكس.','Lost on complaints and orders + waste and damage + losses in the other notes + shortages against Foodics.'],
+  reps:['تقارير نهاية اليوم التي وصلت ÷ المطلوبة (تقرير واحد من كل قسم عن كل يوم انتهى). اليوم الحالي لا يُحسب ناقصاً قبل أن ينتهي.','End-of-day reports received ÷ expected (one per department for each finished day). Today is not counted as missing before it ends.'],
   solved:['الملاحظات التي تمت مراجعتها ÷ كل الملاحظات في الفترة.','Reviewed notes ÷ all notes in the period.'],
   wait:['متوسط دقائق الانتظار التي كتبها الكاشير في التقفيل.','The average waiting minutes written in the closings.'],
   sales:['مجموع التقفيلات في الفترة.','The total of the closings in the period.'],
+  nohand:['كاش التقفيلات الذي لا يوجد له تسليم مسجل. التسليم قد يكون ليوم أو أسبوع أو أكثر، والتطبيق يحسب الأيام التي يغطيها. وإذا كان المبلغ المسلَّم أقل من كاش أيامه، يُحسب الباقي هنا.','Cash in the closings with no handover recorded. A handover may be for a day, a week or longer; the app counts the days it covers. If less was handed over than the cash of those days, the rest is counted here.'],
   deps:['مجموع المبالغ المودعة في البنك.','The total put in the bank.']};
 const OP_OF={mistakes:'errors',compl:'compl',guest:'praise',wait:'waitmin'};
 function renderDrill(){
-  if(!drill)return;needFrom(drill.from);
+  if(!drill)return;drillAgain();drillCtl();needFrom(drill.from);
   const l=drillList(drill),k0=drill.k.split(':'),pay=k0[0]==='mix'?k0[1]:'',op=OP_OF[k0[0]]||(k0[0]==='guestk'?k0[1]:'');
   const ex=x=>k0[0]==='guest'&&x.ops?`<b>${esc(L(`إشادات: ${num(x.ops.praise)||0}، شكاوى: ${num(x.ops.compl)||0}`,`Compliments: ${num(x.ops.praise)||0}, complaints: ${num(x.ops.compl)||0}`))}</b> `:pay?`<b>${esc(lab(PAY,pay))}: ${riyal(x[pay])}</b> `:op&&x.ops&&num(x.ops[op])?`<b>${esc(lab(OPS,op))}: ${esc(x.ops[op])}</b> `:(x.t==='cash'||x.t==='final')&&num(x.diff)?`<b class="${x.diff<0?'neg':'pos'}">${esc(L('الفرق','Difference'))} <span dir="ltr">${esc(sgn(x.diff))}</span></b> `:'';
   $('drBody').innerHTML=`<div class="sec" data-raw><div class="deth"><h2>${esc(drill.title)}</h2><b class="amt">${esc(drill.k==='own'?sar(sum(l,x=>x.amount)):drill.val)}</b></div><p style="margin:6px 0 0">${esc(drill.br?brL(drill.br):L('كل الفروع','All branches'))} · ${esc(drill.from)} → ${esc(drill.to)} · ${esc(L(`العدد: ${l.length}`,`${l.length} records`))}</p>${drill.small&&drill.k!=='own'?`<p style="margin:6px 0 0;font-size:16px;color:var(--ink)"><b>${esc(drill.small)}</b></p>`:''}${HOW[k0[0]]?`<p style="margin:8px 0 0">ⓘ ${esc(L('كيف حُسب؟ ','How is it worked out? '))}${esc(L(...HOW[k0[0]]))}</p>`:''}</div>`
-    +(l.slice(0,300).map(x=>itemRow(x,ex(x))).join('')||`<div class="empty">${esc(olderBusy()?L('جاري التحميل…','Loading…'):L('لا توجد سجلات في هذه الفترة','No records in this period'))}</div>`);
+    +(drill.k==='nohand'?`<div class="sec" data-raw>${(drill.br?[drill.br]:finBranches()).map(b=>cashLeft(b,drill.from,drill.to)).filter(x=>x.v>0).map(x=>`<div class="row2"><span>${brT(x.b)}<br><small>${esc([x.days.length?L(`أيام بدون تسليم: ${x.days.length}، من ${x.days[0].d}`,`${x.days.length===1?'1 day':x.days.length+' days'} not handed over, from ${x.days[0].d}`):'',...x.less.map(g=>L(`سُلّم أقل بـ ${sar(g.v)} عن ${g.a===g.z?g.a:g.a+' إلى '+g.z}`,`${sar(g.v)} less handed over for ${g.a===g.z?g.a:g.a+' to '+g.z}`))].filter(Boolean).join(' · '))}</small></span><b>${riyal(x.v)}</b></div>`).join('')}</div>`:'')
+    +(dayList('d:'+drill.k,l,x=>itemRow(x,ex(x)))||`<div class="empty">${esc(olderBusy()?L('جاري التحميل…','Loading…'):L('لا توجد سجلات في هذه الفترة','No records in this period'))}</div>`);
 }
 
 /* ---------- choices one under the other ---------- */
@@ -3888,7 +3916,7 @@ document.querySelectorAll('input[list]').forEach(inp=>{
   box.addEventListener('mousedown',e=>e.preventDefault());box.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)pick(b.dataset.v)});
 });
 /* rows of round buttons (period, branch, status) become one list each: it opens downwards */
-const SELS=[['fChips','fFrom','fTo'],['pChips','pFrom','pTo'],['bChips','bFrom','bTo'],['dChips','dFrom','dTo'],['aChips','aFrom','aTo'],['nChips'],['tBranches'],['fBranches'],['mineCats']];
+const SELS=[['mineCats']];
 const chipText=c=>{const s=LANG==='en'?c.querySelector('.en'):LANG==='ar'?c.querySelector('.ar'):null;return s?s.textContent.trim():pickLang(c.textContent.trim())};
 function drawSelects(){
   SELS.forEach(([id,f,t])=>{
@@ -3916,7 +3944,7 @@ function arrOrder(id){const v=arrGet(id),ks=[...arrKeys(id).values()],known=v.o.
   /* a card that is new since the order was saved goes after the one it normally follows */
   ks.forEach((k,i)=>{if(!known.includes(k)){const p=i?known.indexOf(ks[i-1]):-1;known.splice(p+1,0,k)}});return v.o.length?known:[...(FIRST[id]||[]).filter(k=>ks.includes(k)),...ks.filter(k=>!(FIRST[id]||[]).includes(k))]}
 /* the most important cards; the others open with one tap */
-const FIRST={aKpis:['sales','mistakes','loss','urgent'],aCols:['aGroup','aSrc'],fFigs:['pend','sales','shortall','hand']},SHOW={aKpis:4,aCols:2,fFigs:4,bFigs:4},xOpen={};
+const FIRST={aKpis:['sales','mistakes','loss','urgent'],aCols:['aGroup','aSrc'],fFigs:['sales','shortall','nohand','hand','pend']},SHOW={aKpis:4,aCols:2,fFigs:4,bFigs:4},xOpen={};
 function moreBtn(p){const ids=ARR[p];let n=0,b=$('xm_'+p);const on=arrOn===p;
   ids.forEach(id=>{const v=arrGet(id),o=arrOrder(id).filter(k=>!v.h.includes(k)),fold=o.length>SHOW[id]+1;arrKeys(id).forEach((k,el)=>{const x=fold&&!v.h.includes(k)&&o.indexOf(k)>=SHOW[id];if(x&&!(el.hidden))n++;el.classList.toggle('xtra',x&&!on&&!xOpen[p])})});
   if(!b){b=document.createElement('button');b.type='button';b.id='xm_'+p;b.className='btn ghost xbtn noprint';b.dataset.raw='';b.dataset.xm=p;$(ids[ids.length-1]).after(b)}
@@ -3931,7 +3959,7 @@ function arrDraw(id){
 }
 function arrBars(){
   Object.keys(ARR).forEach(p=>{let b=$('arr_'+p);if(!b){b=document.createElement('div');b.id='arr_'+p;b.dataset.raw=''}
-    const on=arrOn===p;if(on){if(b.parentElement!==$('v-'+p))$(ARR[p][0]).before(b)}else if(b.parentElement!==$('fb_'+p))$('fb_'+p).append(b);b.className='arrbar noprint'+(on?' on':'');
+    const on=arrOn===p;if(on){if(b.parentElement!==$('v-'+p))$(ARR[p][0]).before(b)}else if($('fb_'+p)){if(b.parentElement!==$('fb_'+p))$('fb_'+p).append(b)}else{/* no filter box on this page: after the figures */const l=$(ARR[p][ARR[p].length-1]),m=$('xm_'+p)||l;if(b.previousElementSibling!==m)m.after(b)}b.className='arrbar noprint'+(on?' on':'');
     b.innerHTML=on?`<p>${esc(arrPick?L('الآن اضغط على المكان الجديد','Now tap its new place'):L('اضغط على البطاقة، ثم على مكانها الجديد','Tap a card, then tap its new place'))}</p><button class="btn small" type="button" data-arrgo="done">${esc(L('تم','Done'))}</button><button class="btn ghost small" type="button" data-arrgo="reset">${esc(L('الترتيب الأصلي','Original order'))}</button>`
       :`<button class="btn ghost small" type="button" data-arrgo="${p}">⇅ ${esc(L('ترتيب البطاقات','Arrange the cards'))}</button>`;
     ARR[p].forEach(arrDraw)});
@@ -4021,7 +4049,7 @@ function hcRow(S,r,last,look){
     ${a.st==='bad'?`<input data-hcn maxlength="300" value="${esc(a.nt||'')}" placeholder="${esc(L('ما المشكلة وما المطلوب؟','What is wrong, and what is needed?'))}" aria-label="${esc(L('ما المشكلة وما المطلوب؟','What is wrong, and what is needed?'))}">`:''}</div>`;
 }
 function renderHouse(){
-  const can=viewAs?[]:houseDepts(),all=houseAll(),wait=()=>!ready('notes')||olderBusy();
+  const can=viewAs?[]:houseDepts().filter(d=>inL('house',d)),all=houseAll().filter(d=>inL('house',d)),wait=()=>!ready('notes')||olderBusy();
   /* the last check can be some weeks old: it is read before the form opens, because the form starts from it */
   if(ready('notes'))needFrom(addDays(bizDate(),-35));
   $('fho').hidden=!can.length;
@@ -4059,7 +4087,7 @@ $('hoList').addEventListener('click',e=>{
   else if(add)hcAdd(add.dataset.hadd)});
 function hcAdd(s){
   const S=hcState(hcD),i=$('hoList').querySelector(`[data-hx="${s}"]`),t=i.value.trim().slice(0,60);if(!t){i.focus();return}
-  if(hcList(hcD).some(r=>[r.ar,r.en].some(v=>norm(v)===norm(t)))||HI.some(x=>[x[2],x[3],x[7],x[8]].some(v=>v&&norm(v)===norm(t)))){say('hoMsg','هذا البند موجود · This item is already there',1);i.focus();return}
+  if(hcList(hcD).some(r=>[r.ar,r.en].some(v=>same(v,t)))||HI.some(x=>[x[2],x[3],x[7],x[8]].some(v=>same(v,t)))){say('hoMsg','هذا البند موجود · This item is already there',1);i.focus();return}
   if(S.ex.length>=HC_EX){say('hoMsg','20 بنداً مضافاً كحد أقصى · 20 added items at most',1);return}
   say('hoMsg','');S.ch=1;S.ex.push({id:'e'+Date.now().toString(36),s,ar:t});hcKeep();hcRe(`[data-hx="${s}"]`);
 }
@@ -4126,12 +4154,12 @@ function needRows(){
   if(depSendDepts().length){const h=rows('hand').filter(x=>x.st==='sent'&&forMe(x)),k=heldCash();
     a('hand',h.length,'dep','كاش ينتظر استلامك','Cash waiting for you',{sub:[sar(sum(h,x=>x.gave))+' ريال',sar(sum(h,x=>x.gave))+' SAR']});
     a('held',k.length,'dep','كاش معك لم تودعه','Cash you hold, not deposited',{sub:[sar(sum(k,x=>x.recv))+' ريال',sar(sum(k,x=>x.recv))+' SAR']})}
-  if(isMgmt()){const h=allHand().filter(x=>x.st!=='dep'&&x.recvUid!==fbUser.uid&&!(x.st==='sent'&&forMe(x))),t=sar(sum(h,x=>x.recv==null?x.gave:x.recv));a('nodep',h.length,'finance','كاش لم يُودع في البنك','Cash not deposited in the bank',{sub:[t+' ريال',t+' SAR'],all:1})}
-  if(isAcc()){const c=[...allCash(),...allDeps()].filter(x=>!x.void&&!x.chk).length,b=[...allBuys(),...allStock()].filter(x=>!x.void&&!x.chk).length,p=allBuys().filter(x=>owedBack(x)&&canPayB(x));
-    a('chk',c,'finance','تقفيلات وإيداعات للمراجعة','Closings and deposits to check');a('chkb',b,'buys','فواتير للمراجعة','Bills to check');
+  if(isMgmt()){const h=allHand().filter(x=>x.st!=='dep'&&x.recvUid!==fbUser.uid&&!(x.st==='sent'&&forMe(x))),t=sar(sum(h,x=>x.recv==null?x.gave:x.recv));a('nodep',h.length,'cb','كاش لم يُودع في البنك','Cash not deposited in the bank',{sub:[t+' ريال',t+' SAR'],all:1})}
+  if(isAcc()){const W=l=>l.filter(x=>!x.void&&!x.chk).length,c=W(allCash()),b=[...allBuys(),...allStock()].filter(x=>!x.void&&!x.chk).length,p=allBuys().filter(x=>owedBack(x)&&canPayB(x));
+    a('chk',c,'finance','تقفيلات للمراجعة','Closings to review');a('chkd',W(allDeps()),'cb','إيداعات للمراجعة','Deposits to review');a('chkb',b,'buys','فواتير للمراجعة','Bills to review');
     a('owe',p.length,'buys','فواتير دفعها موظفون، بانتظار التعويض','Bills staff paid, to pay back',{sub:[sar(sum(p,x=>x.amount))+' ريال',sar(sum(p,x=>x.amount))+' SAR']});a('days',reviewDays().length,'review','أيام تنتظر المراجعة النهائية','Days waiting for the final review')}
   if(isHR())a('pen',allStaff().filter(p=>!p.void&&!p.hr&&p.t!=='hr').length,'penalties','جزاءات تنتظر قرارك','Penalties waiting for your decision');
-  if(isMaintP())a('mt',rows('notes').filter(x=>isMt(x)&&['new','doing','parts'].includes(stageOf(x))).length,'maint','طلبات صيانة مفتوحة','Open maintenance requests');
+  if(isMaintP())a('mt',rows('notes').filter(x=>isMt(x)&&['new','doing'].includes(stageOf(x))).length,'maint','طلبات صيانة مفتوحة','Open maintenance requests');
   const fx=allItems().filter(x=>isMt(x)&&x.mst==='fixed'&&x.status!=='done'&&mine(x)).length;if(isMgmt())a('fix',fx,'maint','صيانة تنتظر تأكيدك','Repairs waiting for you to confirm',{mt:'fixed'});
   if(!isMgmt())return l.sort((x,y)=>(y.red||0)-(x.red||0));a('dr',DRAFTS.length,'quick','ملاحظات محفوظة لم ترسلها','Saved notes you have not sent');
   return l.sort((x,y)=>(y.red||0)-(x.red||0));
@@ -4139,8 +4167,8 @@ function needRows(){
 const needHTML=r=>`<a class="need${r.red?' red':''}" href="#${r.href}" data-need="${r.k}"><b>${r.n}</b><span>${esc(L(r.ar,r.en))}${r.sub?`<small>${esc(L(...r.sub))}</small>`:''}</span></a>`;
 document.addEventListener('click',e=>{const n=e.target.closest('[data-need]');if(!n)return;const k=n.dataset.need;
   if(k==='urg')urgOpened.notes=urgOpened.crew=true;
-  if(k==='urg'||k==='rev'){nPlace='';nKindV='';$('nBy').value='';crTab='open';if(!$('nClear').hidden)$('nClear').click()}
-  if(k==='fix')mtTab='fixed';if(k==='mt')mtTab='open'});
+  if(k==='urg'||k==='rev'){nPlace='';nKindV='';$('nBy').value='';crTab='open';if(!$('nClear').hidden)$('nClear').click();document.querySelector('#nChips [data-s=open]').click();nKeep=true}
+  if(k==='fix'||k==='mt'){mtTab=k==='fix'?'fixed':'open';mtKeep=true;MTP.p='a'}});
 /* one line for each branch; a tap opens its report */
 function branchLines(){
   const bs=branchScope(),now=bizDate(),ok=['notes','money','buys','stock'].every(ready),old=ok&&!anyReport(bs,now),d=old?addDays(now,-1):now;
@@ -4150,10 +4178,15 @@ function branchLines(){
     const others=deptsOfBranch(b).filter(id=>!deptOf(id).sales&&deptOf(id).cat!=='housing'&&seesNoteD(id)&&!deptOf(id).off),sent=others.filter(id=>x.reps.some(r=>r.dept===id)).length;
     const st=sales?(sd?['ok',L('✓ وصل التقفيل','✓ Closing sent')]:[old?'':'no',L('لم يصل التقفيل','No closing yet')]):others.length?(sent===others.length?['ok',L('✓ وصل التقرير','✓ Report sent')]:[old?'':'no',L('لم يصل التقرير','No report yet')]):['no',''];
     const F=(v,ar,en)=>`<span><b>${esc(v)}</b> ${esc(L(ar,en))}</span>`,s=sales?null:stockData(b,d,d);
-    return `<button type="button" class="brow" data-gobr="${esc(b)}" data-god="${esc(d)}"><span><span class="bt1"><span>${esc(brL(b))}</span><span class="bst ${st[0]}">${esc(st[1])}</span></span><span class="bnum">${sales?(sd?F(sar(sum(x.cash,cashSales)),'ريال مبيعات','SAR sales')+F(String(sum(x.cash,c=>c.orders)),'طلب','orders'):''):F(String(s.buys.length),'فاتورة',s.buys.length===1?'bill':'bills')}${F(String(open),'ملاحظة مفتوحة',open===1?'open note':'open notes')}</span></span></button>`}).join('')}</div><a class="hall" href="#today" data-goall>${esc(L('التقرير اليومي كامل','The full daily report'))}</a>`;
+    return `<button type="button" class="brow" data-gobr="${esc(b)}" data-god="${esc(d)}" style="--bc:${bCol(b)}"><span><span class="bt1"><span>${brT(b)}</span><span class="bst ${st[0]}">${esc(st[1])}</span></span><span class="bnum">${sales?(sd?F(sar(sum(x.cash,cashSales)),'ريال مبيعات','SAR sales')+F(String(sum(x.cash,c=>c.orders)),'طلب','orders'):''):F(String(s.buys.length),'فاتورة',s.buys.length===1?'bill':'bills')}${F(String(open),'ملاحظة مفتوحة',open===1?'open note':'open notes')}</span></span></button>`}).join('')}</div><a class="hall" href="#today" data-goall>${esc(L('التقرير اليومي كامل','The full daily report'))}</a>`;
 }
-document.addEventListener('click',e=>{const b=e.target.closest('[data-gobr]');if(b){tBranch=b.dataset.gobr;tPick=b.dataset.god;tMode='day';location.hash='today';return}if(e.target.closest('[data-goall]')){tBranch='';tPick=''}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-gobr]');if(b){tBranch=b.dataset.gobr;tPick=b.dataset.god;location.hash='today';return}if(e.target.closest('[data-goall]')){tBranch='';tPick=''}});
 function renderHome(){
+  /* someone whose branches were not chosen yet sees nothing; the main user can fix it here at once */
+  {const no=optBr(role)&&!myBranches().length,own=role==='owner'&&!viewAs,w=own?Object.values(users).filter(u=>['off','pending'].includes(u.role)===false&&!LEGACY_ROLES.includes(u.role)&&!userBranches(u).length).length:0,
+    h=no?`<div class="sec nobr"><h2>${esc(L('لم تُحدد فروعك بعد','Your branches are not chosen yet'))}</h2><p>${esc(own?L('لا أحد يكون على كل الفروع إلا إذا أُضيفت له، حتى أنت. أضف فروعك لتظهر التقارير.','Nobody has every branch unless they are added, you included. Add your branches to see the reports.'):L('اطلب من المستخدم الرئيسي أن يضيف فروعك من صفحة الفريق.','Ask the main user to add your branches on the Team page.'))}</p>${own?`<button class="btn wide" type="button" data-myall>${esc(L('أضف كل الفروع لحسابي','Add every branch to my account'))}</button><a class="btn ghost wide" href="#team">${esc(L('اختر الفروع بنفسي','Choose the branches myself'))}</a>`:''}</div>`
+      :w?`<a class="need red" href="#team"><b>${w}</b><span>${esc(L('موظفون بدون فروع، لا يرون شيئاً','Staff without branches, they see nothing'))}<small>${esc(L('أضف فروعهم من صفحة الفريق','Add their branches on the Team page'))}</small></span></a>`:'';
+    if($('hNoBr').dataset.h!==h){$('hNoBr').dataset.h=h;$('hNoBr').innerHTML=h}document.body.classList.toggle('nobr1',no)}
   const d=bizDate(myBranch()),h=ksa(Date.now()).getUTCHours(),uid=fbUser&&fbUser.uid,nd=noteDepts(),mg=isMgmt(),office=mg||['accountant','hr','procurement','maint'].includes(role);
   const nr=needRows(),need=nr.length?`<h2 class="hsec">${esc(L('يحتاجك الآن','Needs you now'))}</h2><div class="needs">${nr.map(needHTML).join('')}</div>`:!office||viewAs?'':!ready('notes')?`<div class="empty">${esc(L('جاري التحميل…','Loading…'))}</div>`:`<div class="allok">✓ ${esc(L('لا يوجد شيء ينتظرك الآن','Nothing is waiting for you now'))}</div>`;
   if($('hMsg').dataset.h!==need){$('hMsg').dataset.h=need;$('hMsg').innerHTML=need}
@@ -4190,17 +4223,22 @@ function renderHome(){
   keepTyping('hList',waiting(ready('notes')&&ready('money'),latest.map(x=>itemRow(x)).join(''),'لم يُرسل شيء بعد · Nothing sent yet'));
 }
 
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-myall]');if(!b||role!=='owner'||viewAs||!fs)return;b.disabled=true;
+  const bs=BRANCHES.filter(x=>!x.off).map(x=>x.id);try{await fs.doc('users/'+fbUser.uid).update({branches:bs,brands:derive({role:'owner',branches:bs}).brands});note(L('أُضيفت كل الفروع لحسابك ✓','Every branch was added to your account ✓'),1)}catch(err){b.disabled=false;note(errText(err))}});
+
 /* ---------- the floating + ---------- */
-const FAB_NO=['house','quick','incident','cash','report','buy','pen','drink','accrep','stock','dep','hand','auth','pending','config','loading','item','device','messages','search','viewas','places','repset','review','labour','team'];
+const FAB_NO=['fabset','house','quick','incident','cash','report','buy','pen','drink','accrep','stock','dep','hand','auth','pending','config','loading','item','device','messages','search','viewas','places','repset','review','labour','team','rp','reports'];
 function drawFab(){const on=!viewAs&&!FAB_NO.includes(current)&&!document.body.classList.contains('nonav')&&sends().length>0;
   $('fab').hidden=!on;document.body.classList.toggle('hasfab',on);$('fab').setAttribute('aria-label',L('إضافة','Add'))}
 $('fab').onclick=addOpen;
+/* it steps aside while reading down, and is back with the first move up or at the end of the page */
+{let y0=0;addEventListener('scroll',()=>{const y=Math.max(0,scrollY),end=y+innerHeight>=document.documentElement.scrollHeight-90;if(y<60||end||y<y0-6)$('fab').classList.remove('away');else if(y>y0+6)$('fab').classList.add('away');if(Math.abs(y-y0)>6)y0=y},{passive:true});addEventListener('hashchange',()=>{y0=0;$('fab').classList.remove('away')})}
 
 /* ---------- the bottom bar on phones: Home, Notes, Add, More ---------- */
 const notesPage=()=>role==='maint'?'maint':isMgmt()?'notes':leadBranch().length&&allowedView('crew')?'crew':allowedView('notes')?'notes':allowedView('mine')&&noteWriter()?'mine':allowedView('messages')?'messages':'';
 function drawTabs(){
   drawFab();
-  const on=!document.body.classList.contains('nonav')&&!!NAV.some(n=>n.id===current||['item','drill','device'].includes(current)),bar=$('tabbar');document.body.classList.toggle('tb',on);bar.hidden=!on;if(!on){addClose();return}
+  const on=!document.body.classList.contains('nonav')&&!!NAV.some(n=>n.id===current||['item','drill','device','rp'].includes(current)),bar=$('tabbar');document.body.classList.toggle('tb',on);bar.hidden=!on;if(!on){addClose();return}
   const pg=notesPage(),svg=k=>`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${k}</svg>`,cur=v=>v===current?' aria-current="page"':'';
   const nr=needRows(),nb=nr.filter(r=>r.href===pg&&(r.red||role==='maint'||pg==='messages'||pg==='crew')).reduce((t,r)=>t+r.n,0),other=nr.some(r=>r.href!==pg&&r.k!=='dr');
   const T={notes:L('الملاحظات','Notes'),crew:L('الملاحظات','Notes'),maint:L('الصيانة','Repairs'),mine:L('ما أرسلته','Sent'),messages:L('الرسائل','Messages')}[pg];
@@ -4210,10 +4248,24 @@ function drawTabs(){
   if(bar.dataset.h!==h){bar.dataset.h=h;bar.innerHTML=h}
 }
 $('tabbar').addEventListener('click',e=>{if(e.target.closest('[data-tb=more]'))setMenu(true);else if(e.target.closest('a'))setMenu(false)});
+/* each person chooses what their + shows and in which order, out of what their job may send. Kept on the phone.
+   Something newly allowed shows by itself, since only what was taken out is remembered */
+const fabKey=()=>'kq-fab-'+(fbUser?fbUser.uid:''),fabGet=()=>{try{const v=JSON.parse(localStorage.getItem(fabKey())||'{}');return {h:Array.isArray(v.h)?v.h:[],o:Array.isArray(v.o)?v.o:[]}}catch(err){return {h:[],o:[]}}};
+const fabSet=v=>{if(viewAs)return;try{localStorage.setItem(fabKey(),JSON.stringify(v))}catch(err){note(L('تعذّر الحفظ على هذا الجوال','Could not be saved on this phone'))}};
+const fabOrder=()=>{const l=sends(),o=fabGet().o,i=s=>{const n=o.indexOf(s.id);return n<0?99:n};return l.map((s,n)=>[s,i(s),n]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).map(x=>x[0])};
+function renderFabset(){
+  const v=fabGet(),l=fabOrder(),n=l.filter(s=>!v.h.includes(s.id)).length;
+  $('fbN').textContent=L(`يظهر في زر +: ${n} من ${l.length}`,`Shown in the + button: ${n} of ${l.length}`);
+  keepTyping('fbList',l.map((s,i)=>`<div class="fbrow${v.h.includes(s.id)?' off':''}" data-raw data-fbi="${esc(s.id)}"><label class="check"><input type="checkbox"${v.h.includes(s.id)?'':' checked'}><span>${s.ic} ${esc(L(s.ar,s.en))}</span></label><button type="button" class="icb2" data-fbm="-1"${i?'':' disabled'} aria-label="${esc(L('للأعلى','Move up'))}">↑</button><button type="button" class="icb2" data-fbm="1"${i<l.length-1?'':' disabled'} aria-label="${esc(L('للأسفل','Move down'))}">↓</button></div>`).join(''));
+}
+$('fbList').addEventListener('change',e=>{const r=e.target.closest('[data-fbi]');if(!r)return;const v=fabGet(),id=r.dataset.fbi;v.h=v.h.filter(x=>x!==id);if(!e.target.checked)v.h.push(id);fabSet(v);renderFabset()});
+$('fbList').addEventListener('click',e=>{const b=e.target.closest('[data-fbm]');if(!b)return;const id=b.closest('[data-fbi]').dataset.fbi,o=fabOrder().map(s=>s.id),i=o.indexOf(id),j=i+(+b.dataset.fbm);if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];fabSet({...fabGet(),o});renderFabset();
+  const n=$('fbList').querySelector(`[data-fbi="${id}"] [data-fbm="${b.dataset.fbm}"]:not(:disabled)`)||$('fbList').querySelector(`[data-fbi="${id}"] input`);n.focus({preventScroll:true})});
+$('fbReset').onclick=()=>{fabSet({h:[],o:[]});renderFabset()};
 let addFrom=null;
-function addOpen(){const l=sends();if(!l.length)return;setMenu(false);addFrom=document.activeElement;
-  $('addSheet').innerHTML=`<div class="addh"><h2 id="addH">${esc(L('ماذا تريد أن تضيف؟','What do you want to add?'))}</h2><button type="button" class="addx" aria-label="${esc(L('إغلاق','Close'))}">×</button></div><div class="addl">${l.map(s=>sendA(s,'')).join('')}</div>`;
-  $('addBack').hidden=$('addSheet').hidden=false;$('addSheet').querySelector('.addl a').focus({preventScroll:true})}
+function addOpen(){const hid=fabGet().h,l=fabOrder().filter(s=>!hid.includes(s.id));if(!sends().length)return;setMenu(false);addFrom=document.activeElement;
+  $('addSheet').innerHTML=`<div class="addh"><h2 id="addH">${esc(L('ماذا تريد أن تضيف؟','What do you want to add?'))}</h2><button type="button" class="addx" aria-label="${esc(L('إغلاق','Close'))}">×</button></div><div class="addl">${l.map(s=>sendA(s,'')).join('')}</div><a class="linkbtn addset" href="#fabset">⚙ ${esc(L('تخصيص هذا الزر','Choose what is here'))}</a>`;
+  $('addBack').hidden=$('addSheet').hidden=false;$('addSheet').querySelector('.addl a,.addset').focus({preventScroll:true})}
 function addClose(){if($('addSheet').hidden)return;$('addBack').hidden=$('addSheet').hidden=true;if(addFrom&&addFrom.isConnected)addFrom.focus({preventScroll:true})}
 document.addEventListener('click',e=>{if(e.target.closest('[data-add]'))return addOpen();const o=e.target.closest('[data-op]');if(e.target.id==='addBack'||e.target.closest('.addx,#addSheet a'))addClose();
   if(o)setTimeout(()=>{const n=$(o.dataset.op);if(!n)return;if(n.id==='m_text'){const t=document.querySelector('#mTabs [data-mt=new]');if(t)t.click()}if(n.tagName==='DETAILS')n.open=true;n.scrollIntoView({block:'start'});const f=n.matches('textarea')?n:n.querySelector('textarea,input');if(f&&f.offsetParent)f.focus({preventScroll:true});scrollBy(0,-80)},250)});
@@ -4225,24 +4277,365 @@ document.addEventListener('focusin',e=>{if(types(e.target)&&matchMedia('(pointer
 document.addEventListener('focusout',()=>setTimeout(()=>{if(!types(document.activeElement))document.body.classList.remove('typing')},120));
 
 /* ---------- content first: every filter of a page behind one button that says what is shown ---------- */
-const FB={today:['#tMode','#tBranches','#sel_tBranches','.bar'],finance:['.bar','#fBranches','#sel_fBranches','.bar:has(#fType)'],buys:['.bar','.filt'],drinks:['.bar'],penalties:['.bar','.filt'],analysis:['#aMode','.bar']};
+const FB={buys:['.filt'],penalties:['.filt']};
 for(const p in FB){const s=$('v-'+p),box=document.createElement('div');box.className='panel fbox';box.id='fb_'+p;box.hidden=true;
-  const dl=p==='today'?$('tPdf').parentElement:null;if(dl){dl.className='chips noprint';dl.style.marginBottom='14px';$('tBody').before(dl)}
   FB[p].forEach(q=>{const n=s.querySelector(':scope>'+q);if(!n)return;if(n.matches('.filt')){box.append(n.querySelector('.grid'));n.remove()}else box.append(n)});
   s.prepend(box);box.insertAdjacentHTML('beforebegin',`<div class="fbar noprint" data-raw><button type="button" class="fbtn" data-ff="${p}" aria-expanded="false" aria-controls="fb_${p}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span></span><i aria-hidden="true">⌄</i></button></div>`)}
-['crew','maint'].forEach(p=>$('v-'+p).insertAdjacentHTML('afterbegin','<div class="fbar noprint" data-raw></div>'));
+['crew','maint','finance','today','analysis','cb'].forEach(p=>$('v-'+p).insertAdjacentHTML('afterbegin','<div class="fbar noprint" data-raw></div>'));
+/* ---------- the same head on every report page: the branches on one line, then the period, then the filter ---------- */
+const selL=id=>({g:()=>$(id).value,bs:()=>[...$(id).options].map(o=>o.value).filter(b=>b&&!b.includes(':')),s:b=>{$(id).value=b;$(id).dispatchEvent(new Event('change',{bubbles:true}))}});
+const varL=(p,bs,n)=>({g:()=>LB[p]||'',bs:()=>bs?bs():myBranches(),s:b=>{LB[p]=b;render()},n});
+const openN=(l,f)=>{const m={};l.forEach(x=>{const b=f?f(x):deptOf(itemDept(x)).b;m[b]=(m[b]||0)+1});return b=>b?m[b]||0:0};
+const placesNow=()=>BRANCHES.filter(b=>!b.off&&myBranches().includes(b.id)).map(b=>b.id);
+const LINES={
+  today:{g:()=>tBranch,bs:branchScope,s:b=>{tBranch=b;renderToday();scrollTo({top:0})}},
+  notes:{...selL('nPlace'),n:()=>openN(rows('notes').filter(x=>['inc','quick'].includes(x.t)&&x.status!=='done'))},
+  buys:{...selL('bBranch'),n:()=>openN([...allBuys(),...allStock()].filter(x=>!x.void&&!x.chk&&(bTab==='stock')===['ret','waste','exp'].includes(x.t)&&x.date>=$('bFrom').value&&x.date<=$('bTo').value))},
+  analysis:selL('aBranch'),devices:selL('dv_b'),
+  cb:varL('cb',()=>cbBr(),()=>openN(allDeps().filter(x=>!x.void&&!x.chk))),
+  reports:{g:()=>RP.b,bs:()=>rpBr(),s:b=>{RP.b=b;rpSave();render()}},rp:{g:()=>RP.b,bs:()=>rpOf(RP.id)?(rpOf(RP.id).bs||rpBr)():[],s:b=>{RP.b=b;rpSave();render();scrollTo({top:0})}},
+  penalties:varL('penalties',placesNow,()=>openN(allStaff().filter(x=>!x.hr&&x.date>=$('pFrom').value&&x.date<=$('pTo').value))),
+  maint:varL('maint',placesNow,()=>openN(rows('notes').filter(x=>isMt(x)&&x.status!=='done'))),
+  crew:varL('crew',placesNow,()=>openN(crewNotes().filter(x=>x.status!=='done'))),
+  tasks:varL('tasks',()=>isMgmt()?[...placesNow(),...(allTasks().some(x=>x.b==='office')?['office']:[])]:uniq(allTasks().filter(x=>x.by===fbUser.uid).map(x=>x.b)).filter(Boolean)),
+  labour:varL('labour',()=>[...BRANCHES.filter(b=>myBranches().includes(b.id)&&(!b.off||payOf(payM,b.id))).map(b=>b.id),...(allMine()?['office']:[])]),
+  week:varL('week',()=>branchScope().filter(b=>!isStock(b))),
+  dep:varL('dep',()=>uniq(depSendDepts().map(d=>deptOf(d).b)),()=>openN(allHand().filter(x=>x.st==='sent'&&forMe(x)))),
+  mine:varL('mine',()=>uniq([...$('mineDept').options].map(o=>o.value).filter(Boolean).map(d=>deptOf(d).b))),
+  house:varL('house',()=>uniq(houseAll().map(d=>deptOf(d).b))),
+  star:varL('star',placesNow),shares:varL('shares',placesNow),people:varL('people',placesNow)
+};
+for(const p in LINES){const s=$('v-'+p),h=`<div class="brline noprint" id="bl_${p}" role="group" aria-label="الفرع · Branch"></div>`;if(p==='tasks')$('tkSentH').insertAdjacentHTML('afterend',h);else s.insertAdjacentHTML('afterbegin',h);$('bl_'+p).dataset.raw='';if(p==='labour')$('v-labour').querySelector('.hint').before($('bl_labour'));
+  /* then the period, right under it */
+  const c=s.querySelector(':scope>.prow'),d=s.querySelector(':scope>.pdates');if(c)$('bl_'+p).after(c);if(c&&d)c.after(d)}
+$('bl_rp').before($('rpBack'));
+/* the filter button and its box come after the figures' tabs */
+$('bTabs').after($('v-buys').querySelector(':scope>.fbar'),$('fb_buys'));$('v-buys').querySelector(':scope>.fbar').append($('bNew'));$('aMode').before($('v-analysis').querySelector(':scope>.fbar'));
+{const f=$('v-finance').querySelector(':scope>.fbar');$('fDates').after(f)}
+function drawLine(p){const l=LINES[p];if(!l)return;const od=b=>{const i=BRANCHES.findIndex(x=>x.id===b);return i<0?99:i},bs=l.bs().sort((a,b)=>od(a)-od(b));if(p in LB&&LB[p]&&!bs.includes(LB[p])){LB[p]='';render();return}drawSq('bl_'+p,'bl',bs,l.g(),l.n?l.n():null)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-bl]');if(!b)return;const p=b.closest('.brline').id.slice(3);LINES[p].s(b.dataset.bl);drawLine(p);drawStarIn();drawFilters();langify($('v-'+p));hydratePhotos();hydrateFiles()});
+document.addEventListener('click',e=>{if(e.target.closest('.prow,.ntabs'))setTimeout(()=>drawLine(current),0)});document.addEventListener('change',e=>{if(e.target.closest('.pdates'))setTimeout(()=>drawLine(current),0)});
 function drawFilters(){
-  const p=current;if(!FB[p])return;const box=$('fb_'+p),b=document.querySelector(`[data-ff="${p}"]`),out=[];
-  if(p==='today'){const d=$('tDate').value,now=bizDate();out.push(tMode==='week'?L('الأسبوع حتى ','Week to ')+d:d===now?L('اليوم','Today'):d===addDays(now,-1)?L('أمس','Yesterday'):d);if(branchScope().length>1)out.push(tBranch?brL(tBranch):L('كل الفروع','All branches'))}
-  else box.querySelectorAll('select').forEach(s=>{if(s.hidden||s.closest('[hidden]:not(.fbox)'))return;const o=s.selectedOptions[0],t=o?pickLang(o.textContent.trim()):'';if(!t)return;
-    if(s.value==='x'){const i=[...box.querySelectorAll('input[type=date]')].slice(0,2).map(n=>n.value);out.push(i[0]===i[1]?i[0]:i.join(' ← '))}
-    else if(s.id==='aBranch'&&!s.value)out.push(L('كل الفروع','All branches'));else if(/^sel_/.test(s.id)||s.value)out.push(t)});
+  const p=current;drawLine(p);if(!FB[p])return;const box=$('fb_'+p),b=document.querySelector(`[data-ff="${p}"]`),out=[];
+  box.querySelectorAll('select').forEach(s=>{if(s.hidden||s.closest('[hidden]:not(.fbox),.brsel')||!s.value)return;const o=s.selectedOptions[0];if(o)out.push(pickLang(o.textContent.trim()))});
   if(p==='penalties'&&$('pSearch').value)out.push($('pSearch').value);
-  if(p==='analysis'&&aFinal)out.push(L('الأرقام النهائية','Final figures'));
-  const t=out.join(' · ');if(b.querySelector('span').textContent!==t)b.querySelector('span').textContent=t;b.setAttribute('aria-label',L('تصفية: ','Filter: ')+t);
+  const t=out.join(' · ')||L('تصفية','Filter');if(b.querySelector('span').textContent!==t)b.querySelector('span').textContent=t;b.setAttribute('aria-label',out.length?L('تصفية: ','Filter: ')+t:t);b.classList.toggle('on',out.length>0);
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ff]');if(!b)return;const x=$('fb_'+b.dataset.ff);x.hidden=!x.hidden;b.setAttribute('aria-expanded',!x.hidden)});
 document.addEventListener('change',e=>{if(e.target.closest('.fbox'))setTimeout(drawFilters,0)});document.addEventListener('click',e=>{if(e.target.closest('.fbox'))setTimeout(drawFilters,0)});
+
+/* ---------- the reports: every report once, in one place ----------
+   A report says what records it is made of; its figures, its page, its PDF, its Excel file and what is forwarded all come from there. */
+const RP={id:'',b:'',p:'7',from:'',to:'',m:''},MTP={p:'a',from:'',to:''},PERS={};
+const rpSave=()=>{try{sessionStorage.setItem('kq-rp',JSON.stringify(RP))}catch(err){}};
+try{Object.assign(RP,JSON.parse(sessionStorage.getItem('kq-rp')||'{}'))}catch(err){}
+const inP=(S,d)=>S.p==='a'||(d>=S.from&&d<=S.to);
+function perSet(S){const t=bizDate(),p=S.p;
+  if(p==='m0'){S.from=t.slice(0,8)+'01';S.to=t}else if(p==='m1'){const z=addDays(t.slice(0,8)+'01',-1);S.from=z.slice(0,8)+'01';S.to=z}
+  else if(p!=='x'&&p!=='a'){S.to=p==='1'?addDays(t,-1):t;S.from=p==='0'?t:p==='1'?addDays(t,-1):addDays(t,-(+p-1))}else if(!S.from){S.from=addDays(t,-6);S.to=t}}
+/* a new day: "today" is today again */
+const perNew=()=>{perSet(RP);perSet(MTP)};
+function perLine(box,S,o){
+  o=o||{};PERS[box]=S;if(!S.from)perSet(S);
+  const c=[...(o.all?[['a','الكل','All']]:[]),['0','اليوم','Today'],['1','أمس','Yesterday'],['7','7 أيام','7 days'],['30','30 يوم','30 days'],...(o.mon?[['m0','هذا الشهر','This month'],['m1','الشهر الماضي','Last month']]:[]),['x','تاريخ','Date']];
+  const h=`<div class="${o.mon?'perw':''}"><div class="prow" role="group" aria-label="${esc(L('الفترة','Period'))}">${c.map(v=>`<button type="button" class="chip" data-per="${v[0]}" aria-pressed="${v[0]===S.p}">${esc(L(v[1],v[2]))}</button>`).join('')}</div>${S.p==='x'?`<div class="grid pdates"><div><label for="${box}F">${esc(L('من','From'))}</label><input id="${box}F" type="date" data-perf value="${esc(S.from)}"></div><div><label for="${box}T">${esc(L('إلى','To'))}</label><input id="${box}T" type="date" data-pert value="${esc(S.to)}"></div></div>`:''}</div>`;
+  if($(box).dataset.h!==h){$(box).dataset.h=h;$(box).innerHTML=h}
+}
+const perOf=n=>{const b=n.closest('[id]');for(let x=n;x;x=x.parentElement)if(x.id&&PERS[x.id])return PERS[x.id];return null};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-per]'),S=b&&perOf(b);if(!S)return;S.p=b.dataset.per;perSet(S);rpSave();render()});
+document.addEventListener('change',e=>{const f=e.target.matches('[data-perf]'),t=e.target.matches('[data-pert]'),S=(f||t)&&perOf(e.target);if(!S||!e.target.value)return;if(f){S.from=e.target.value;if(S.to<S.from)S.to=S.from}else{S.to=e.target.value;if(S.from>S.to)S.from=S.to}rpSave();render()});
+
+const RP_MAX=92,PRE=(b,f,t)=>x=>!x.void&&x.date>=f&&x.date<=t&&(!b||exBranch(x)===b);
+const brIn=(b,f)=>b?[b]:rpBr().filter(f||(()=>true)),rpBr=()=>visBr();
+const grp=(l,k)=>{const m=new Map();l.forEach(x=>{const i=k(x);if(i==null)return;if(!m.has(i))m.set(i,[]);m.get(i).push(x)});return [...m]};
+const grpB=l=>{const od=b=>BRANCHES.findIndex(x=>x.id===b);return grp(l,exBranch).sort((p,q)=>od(p[0])-od(q[0]))};
+const Bn=x=>brL(exBranch(x)),cAmt=['المبلغ','Amount',x=>num(x.amount),1],cDate=['التاريخ','Date',x=>x.date,1],cBr=['الفرع','Branch',Bn,1],cBy=['سجّلها','By',x=>x.byName,1],cTime=['الوقت','Time',x=>fmtTime(x.at)],cDept=['القسم','Department',x=>deptS(itemDept(x))],cNote=['ملاحظة','Note',x=>x.note],cChk=['المراجعة','Reviewed',x=>x.chk?L('تمت','Yes')+(x.chkBy?' · '+x.chkBy:''):L('بانتظار','Waiting')];
+const F_=(v,a,e,s,tone)=>({v,a,e,s:s||'',tone:tone||''}),Tb=(t,head,rows,foot)=>({t,head,rows,foot});
+const money2=v=>riyal(r2(v)),neg=v=>v?`<b class="neg">${esc(sgn(r2(v)))}</b>`:'0',plus=v=>v?`<b>${esc(sgn(r2(v)))}</b>`:'0';
+const isOwnB=x=>x.t==='buy'&&x.paid==='own';
+/* salaries are for a whole month: a period takes its part of them */
+function payIn(b,f,t){let v=0,any=false;for(let m=f.slice(0,7);m<=t.slice(0,7);m=monthAdd(m,1)){const p=payOf(m,b);if(!p)continue;any=true;const a=m+'-01',z=m+'-'+String(monthDays(m)).padStart(2,'0');v+=p.amount*daysBetween(f>a?f:a,t<z?t:z)/monthDays(m)}return any?v:null}
+const saleB=b=>salesDeptsOf(b).length>0;
+const wasteLines=(b,f,t)=>latestReps(allItems().filter(x=>x.t==='rep'&&PRE(b,f,t)(x))).flatMap(r=>(r.waste||[]).map(w=>({...w,date:r.date,dept:r.dept,_dept:r._dept,byName:r.byName})));
+const kitchens=b=>DEPTS.filter(d=>!d.sales&&!d.off&&!['housing','warehouse'].includes(d.cat)&&(!b||d.b===b)&&seesNoteD(d.id));
+
+const RPG=[['sum','الملخص','Summary'],['money','الفلوس','Money'],['buy','المشتريات','Purchases'],['ops','التشغيل','Operations'],['staff','الموظفون','Staff']];
+const RPT=[
+  {id:'sum',g:'sum',ar:'الملخص',en:'Summary',d:['كل الأرقام المهمة مع مقارنة بالفترة السابقة','All the main figures, compared with the period before'],ok:()=>isMgmt()||isAcc()||readsMoney()||readsNotes(),dl:'',need:['notes','money','buys','stock'],draw:sumRep},
+  {id:'day',g:'sum',ar:'التقرير اليومي',en:'Daily report',d:['تفاصيل يوم واحد في فرع','Everything of one day in a branch'],page:'today',ok:()=>readsNotes()||readsMoney(),dl:'notes',need:['notes','money','buys','stock'],one:1},
+  {id:'week',g:'sum',ar:'تقييم الفروع',en:'Branch scores',d:['نقاط كل فرع في الأسبوع وأكثر المشاكل تكراراً','Each branch\'s score for the week, and what repeated most'],page:'week',ok:isMgmt,dl:'notes',need:['notes','money'],one:1},
+  {id:'analysis',g:'sum',ar:'التحليل',en:'Analysis',d:['رسوم: الأخطاء، الخسائر، الأطباق، رأي الضيوف','Charts: mistakes, losses, plates, guest feedback'],page:'analysis',ok:isMgmt,dl:'notes',need:['notes'],one:1},
+
+  {id:'sales',g:'money',ar:'المبيعات والتقفيل',en:'Sales and closings',d:['مبيعات كل فرع وكل يوم وطرق الدفع','Sales by branch, by day and by payment'],ok:()=>isAcc()||readsMoney(),dl:'money',who:['accountant'],bs:()=>finBranches(),full:'closings',
+    recs:(b,f,t)=>allCash().filter(PRE(b,f,t)),
+    figs:l=>[F_(money2(sum(l,cashSales)),'مبيعات فودكس','Foodics sales',L(`التقفيلات: ${l.length}`,`${l.length} closings`)),F_(money2(sum(l,x=>x.total)),'المبيعات الفعلية','Actual sales'),F_(String(sum(l,x=>x.orders)),'الطلبات','Orders'),F_((o=>o.length?money2(sum(o,cashSales)/sum(o,x=>x.orders)):'—')(l.filter(x=>num(x.orders))),'متوسط الفاتورة','Average check')],
+    tabs:(l,b)=>{const T=(k,n,s)=>Tb(n,[k,L('فودكس','Foodics'),L('كاش','Cash'),L('شبكة','Card'),L('تطبيقات','Apps'),L('الطلبات','Orders')],s.map(([a,v])=>[esc(a),money2(sum(v,cashSales)),...['cash','card','apps'].map(q=>money2(sum(v,x=>x[q]))),esc(sum(v,x=>x.orders))]),[esc(L('المجموع','Total')),money2(sum(l,cashSales)),...['cash','card','apps'].map(q=>money2(sum(l,x=>x[q]))),esc(sum(l,x=>x.orders))]);
+      return [...(b?[]:[T(L('الفرع','Branch'),L('حسب الفرع','By branch'),grpB(l).map(([k,v])=>[brL(k),v]))]),T(L('اليوم','Day'),L('حسب اليوم','By day'),grp(l,x=>x.date).sort((p,q)=>p[0]<q[0]?-1:1).map(([k,v])=>[dayName(k)+' '+k.slice(8)+'/'+k.slice(5,7),v])),
+        Tb(L('حسب طريقة الدفع','By payment'),[L('الطريقة','Payment'),L('المبلغ','Amount')],PAY.filter(p=>sum(l,x=>x[p[0]])).map(p=>[esc(L(p[1],p[2])),money2(sum(l,x=>x[p[0]]))]))]},
+    cols:[cDate,cBr,['الوردية','Shift',x=>lab(SHIFTS,x.shift),1],['الكاشير','Cashier',x=>x.cashier||x.byName,1],...PAY.map(p=>[p[1],p[2],x=>num(x[p[0]])]),['مجموع الشبكة','Total card',x=>num(x.card)],['مجموع التطبيقات','Total apps',x=>num(x.apps)],['الفعلي','Actual',x=>num(x.total),1],['فودكس','Foodics',x=>num(x.foodics),1],['الفرق','Difference',x=>num(x.diff),1],['سبب الفرق','Reason',cNote[2]],['الطلبات','Orders',x=>num(x.orders)],['ملاحظات','Notes',x=>[x.opnotes,...mgrNotes(x).map(m=>(m.byName||'')+': '+(m.text||''))].filter(Boolean).join(' | ')],cChk]},
+  {id:'short',g:'money',ar:'العجز والزيادة',en:'Shortages and extras',d:['كل فرق في الكاش: اليوم والفرع والكاشير والسبب','Every difference: day, branch, cashier and reason'],ok:()=>isAcc()||readsMoney(),dl:'money',who:['accountant'],bs:()=>finBranches(),full:'closings',
+    recs:(b,f,t)=>allCash().filter(PRE(b,f,t)).filter(x=>shortOf(x)||overOf(x)),
+    figs:l=>[F_(neg(sum(l,shortOf)),'العجز','Shortages',L(`مرات: ${l.filter(x=>shortOf(x)<0).length}`,`Times: ${l.filter(x=>shortOf(x)<0).length}`),sum(l,shortOf)?'bad':'good'),F_(plus(sum(l,overOf)),'الزيادة','Extras',L(`مرات: ${l.filter(x=>overOf(x)>0).length}`,`Times: ${l.filter(x=>overOf(x)>0).length}`))],
+    tabs:(l,b)=>{const T=(n,k,s)=>Tb(n,[k,L('مرات العجز','Times short'),L('العجز','Short'),L('الزيادة','Extra')],s.sort((p,q)=>sum(p[1],shortOf)-sum(q[1],shortOf)).map(([a,v])=>[esc(a),esc(v.filter(x=>shortOf(x)<0).length),neg(sum(v,shortOf)),plus(sum(v,overOf))]));
+      return l.length?[...(b?[]:[T(L('حسب الفرع','By branch'),L('الفرع','Branch'),grpB(l).map(([k,v])=>[brL(k),v]))]),T(L('حسب الكاشير','By cashier'),L('الكاشير','Cashier'),grp(l,whoOf).map(([,v])=>[(v[0].cashier||v[0].byName||'—')+(b?'':' · '+Bn(v[0])),v]))]:[]},
+    cols:[cDate,cBr,['الوردية','Shift',x=>lab(SHIFTS,x.shift),1],['الكاشير','Cashier',x=>x.cashier||x.byName,1],['الفعلي','Actual',x=>num(x.total)],['فودكس','Foodics',x=>num(x.foodics)],['العجز','Short',x=>shortOf(x)||'',1],['الزيادة','Extra',x=>overOf(x)||'',1],['السبب','Reason',x=>x.note,1],cChk]},
+  {id:'cashbank',g:'money',ar:'الكاش والبنك',en:'Cash and bank',d:['تسليم الكاش، الإيداع في البنك، والباقي في الفروع','Cash handed over, deposited, and still in the branches'],ok:()=>readsFin(),dl:'deps',who:['accountant'],bs:()=>cbBr(),full:'cash-bank',need:['hand','deps','money'],
+    recs:(b,f,t)=>[...allHand(),...allDeps()].filter(PRE(b,f,t)),
+    figs:(l,b,f,t)=>{const h=l.filter(x=>x.t==='hand'),w=h.filter(x=>x.st!=='dep'),d=l.filter(x=>x.t==='dep'),k=brIn(b,saleB).map(v=>cashLeft(v,f,t)).filter(v=>v.v>0);
+      return [F_(money2(sum(h,x=>x.gave)),'سُلّم للإيداع','Handed over',L(`مرات: ${h.length}`,`Times: ${h.length}`)),F_(money2(sum(d,x=>x.amount)),'أُودع في البنك','Deposited',L(`مرات: ${d.length}`,`Times: ${d.length}`)),F_(money2(sum(w,x=>x.recv==null?x.gave:x.recv)),'سُلّم ولم يُودع بعد','Handed over, not deposited yet','',w.length?'warn':'good'),F_(money2(sum(k,v=>v.v)),'باقي في الفروع، لم يُسلَّم','Still in the branches','',k.length?'warn':'good')]},
+    tabs:(l,b,f,t)=>[Tb(L('حسب الفرع','By branch'),[L('الفرع','Branch'),L('سُلّم','Handed over'),L('أُودع','Deposited'),L('باقي في الفرع','Still there')],brIn(b,saleB).map(k=>[esc(brL(k)),money2(sum(l.filter(x=>x.t==='hand'&&exBranch(x)===k),x=>x.gave)),money2(sum(l.filter(x=>x.t==='dep'&&exBranch(x)===k),x=>x.amount)),money2(cashLeft(k,f,t).v)]))],
+    cols:[cDate,['النوع','Type',x=>itemTitle(x),1],cBr,['المبلغ','Amount',x=>x.t==='hand'?num(x.gave):num(x.amount),1],['من','From',x=>x.t==='hand'?x.byName:x.from,1],['المستلم أو البنك','Receiver or bank',x=>x.t==='hand'?x.recvBy||x.toName:x.bank,1],['بعد العدّ','Counted',x=>num(x.recv)],['الحالة','Status',x=>x.t==='hand'?txtOf(handState(x)):cChk[2](x),1],cNote]},
+  {id:'pay',g:'money',ar:'الرواتب',en:'Salaries',d:['مجموع رواتب كل مكان في الشهر','Each place\'s total for the month'],ok:()=>readsFin(),dl:'money',who:['accountant'],mon:1,bs:()=>LINES.labour.bs(),
+    tabs:(l,b,f)=>{const m=f.slice(0,7),r=payPlaces(m).filter(x=>!b||x.b===b);return [Tb(L('رواتب '+monthL(m),'Salaries of '+monthL(m)),[L('المكان','Place'),L('الرواتب','Salaries'),L('كتبه','By')],r.map(x=>[esc(payName(x.b)),x.v==null?esc(L('لم تُدخل بعد','Not entered yet')):riyal(x.v),esc(x.p?x.p.byName||'':'')]),[esc(L('المجموع','Total')),riyal(sum(r,x=>x.v)),''])]}},
+  {id:'acc',g:'money',ar:'تقارير المحاسب',en:'Accountant reports',d:['الأيام المعتمدة ومطابقة التطبيقات والتقارير الأخرى','Approved days, app checks and other reports'],ok:()=>readsFin(),dl:'fin',who:['accountant'],bs:()=>finBranches(),full:'accountant-reports',need:['fin','money'],
+    recs:(b,f,t)=>rows('fin').filter(PRE(b,f,t)),row:x=>finCard(x),
+    figs:l=>{const d=l.filter(x=>x.t==='final');return [F_(String(d.length),'أيام معتمدة','Approved days'),F_(money2(sum(d,cashSales)),'مبيعاتها النهائية','Their final sales'),F_(String(l.length-d.length),'تقارير أخرى','Other reports')]},
+    cols:[cDate,cBr,['التقرير','Report',x=>lab(XT_ALL,x.t),1],['مبيعات فودكس','Foodics sales',x=>x.t==='final'?num(cashSales(x)):'',1],['الفرق','Difference',x=>num(x.diff),1],['بواسطة','By',x=>x.lastBy||x.byName,1],cNote]},
+
+  {id:'bills',g:'buy',ar:'الفواتير والموردون',en:'Bills and suppliers',d:['كل فاتورة، ومجموع كل مورد وكل قسم','Every bill, with totals by supplier and department'],ok:()=>fullDepts('buys').length>0,dl:'buys',who:['accountant','procurement'],full:'bills',need:['buys','money'],
+    recs:(b,f,t)=>allBuys().filter(PRE(b,f,t)),
+    figs:l=>[F_(money2(sum(l,x=>x.amount)),'مجموع الفواتير','Total of the bills',billsN(l.length)),F_(String(grp(l,x=>norm(x.shop||'—')).length),'الموردون','Suppliers')],
+    tabs:(l,b)=>{const T=(n,k,s)=>Tb(n,[k,L('الفواتير','Bills'),L('المبلغ','Amount')],s.sort((p,q)=>sum(q[1],x=>x.amount)-sum(p[1],x=>x.amount)).map(([a,v])=>[esc(a),v.length,money2(sum(v,x=>x.amount))]),[esc(L('المجموع','Total')),l.length,money2(sum(l,x=>x.amount))]);
+      return l.length?[...(b?[]:[T(L('حسب الفرع','By branch'),L('الفرع','Branch'),grpB(l).map(([k,v])=>[brL(k),v]))]),T(L('حسب المورد','By supplier'),L('المورد','Supplier'),grp(l,x=>norm(x.shop||'—')).map(([,v])=>[v[0].shop||'—',v])),T(L('حسب القسم','By department'),L('القسم','Department'),grp(l,itemDept).map(([k,v])=>[b?deptS(k):deptL(k),v])),T(L('حسب طريقة الدفع','By payment'),L('الطريقة','Payment'),grp(l,x=>x.paid||'').map(([k,v])=>[lab(PAID,k)||'—',v]))]:[]},
+    cols:[cDate,cBr,cDept,['المورد','Supplier',x=>x.shop,1],['المشتريات','Items',x=>(x.items||[]).length?x.items.map(i=>`${i.n}${i.q?' x'+i.q:''}${i.a!=null?' '+i.a:''}`).join(' | '):x.what,1],['من أجل','Bought for',x=>lab(BUY_FOR,x.for)],['طريقة الدفع','Paid with',x=>lab(PAID,x.paid),1],cAmt,cBy,cNote,cChk]},
+  {id:'comp',g:'buy',ar:'تعويضات الموظفين',en:'Money owed to staff',d:['فواتير دفعها الموظف من حسابه: ما رجع له وما بقي','Bills staff paid themselves: paid back and still owed'],ok:()=>fullDepts('buys').length>0,dl:'buys',who:['accountant','procurement'],full:'staff-paid-bills',need:['buys','money'],
+    recs:(b,f,t)=>allBuys().filter(PRE(b,f,t)).filter(isOwnB),
+    figs:l=>{const o=l.filter(owedBack),p=l.filter(x=>x.pb);return [F_(money2(sum(o,x=>x.amount)),'باقي للموظفين','Still owed',billsN(o.length),o.length?'warn':'good'),F_(money2(sum(p,x=>x.amount)),'تم تعويضه','Paid back',billsN(p.length))]},
+    tabs:l=>l.length?[Tb(L('حسب الموظف','By employee'),[L('الموظف','Employee'),L('دفع','Paid'),L('رجع له','Paid back'),L('باقي له','Still owed')],grp(l,x=>x.uid||x.byName).map(([,v])=>[esc(v[0].byName||'—'),money2(sum(v,x=>x.amount)),money2(sum(v.filter(x=>x.pb),x=>x.amount)),money2(sum(v.filter(owedBack),x=>x.amount))]))]:[],
+    cols:[cDate,cBr,['الموظف','Employee',x=>x.byName,1],['المورد','Supplier',x=>x.shop,1],['المشتريات','Items',x=>x.what],cAmt,['التعويض','Paid back',x=>x.pb?L('تم','Yes')+(x.pbBy?' · '+x.pbBy:''):L('لم يتم','Not yet'),1],cChk]},
+  {id:'waste',g:'buy',ar:'الإرجاع والهدر',en:'Returns and waste',d:['ما رجع للمورد، والهدر، وما انتهت صلاحيته','Returned to suppliers, wasted and expired'],ok:()=>readDepts('stock').length>0,dl:'stock',who:['accountant','procurement','whead'],full:'returns-waste',need:['stock','notes'],
+    recs:(b,f,t)=>allStock().filter(PRE(b,f,t)),
+    figs:(l,b,f,t)=>[...STOCK_T.map(k=>{const v=l.filter(x=>x.t===k[0]);return F_(money2(sum(v,x=>x.amount)),k[1],k[2],L(`العدد: ${v.length}`,`Count: ${v.length}`))}),...(readsNotes()?[(w=>F_(money2(sum(w,x=>x.value)),'هدر المطابخ من تقارير نهاية اليوم','Kitchen waste, from end-of-day reports',L(`العدد: ${w.length}`,`Count: ${w.length}`)))(wasteLines(b,f,t))]:[])],
+    tabs:(l,b,f,t)=>{const w=readsNotes()?wasteLines(b,f,t):[];return w.length?[Tb(L('هدر المطابخ','Kitchen waste'),[L('الصنف','Item'),L('القيمة','Value'),L('السبب','Reason'),L('القسم','Department'),L('التاريخ','Date')],w.map(x=>[esc([pickLang(x.item||''),x.qty,x.unit].filter(v=>v!=null&&v!=='').join(' ')),x.value!=null?riyal(x.value):'—',esc(lab(WASTE_R,x.reason)),esc(deptS(x.dept)),esc(x.date)]))]:[]},
+    cols:[cDate,cBr,['النوع','Type',x=>lab(STOCK_T,x.t),1],['الصنف','Item',x=>[x.item,x.qty].filter(Boolean).join(' × '),1],['المورد','Supplier',x=>x.shop,1],['القيمة','Value',x=>num(x.amount),1],['فاتورة الشراء','Purchase bill',x=>x.buyNo],['فاتورة الإرجاع','Return bill',x=>x.retNo],['السبب','Reason',x=>x.note,1],cBy,cChk]},
+
+  {id:'notes',g:'ops',ar:'الملاحظات والمشاكل',en:'Notes and problems',d:['كل الملاحظات حسب التصنيف والفرع والحالة','Every note, by category, branch and status'],ok:()=>readsNotes(),dl:'notes',who:['brmgr'],full:'notes',
+    recs:(b,f,t)=>allItems().filter(PRE(b,f,t)).filter(x=>x.t==='quick'||(x.t==='inc'&&!isMt(x))),
+    figs:(l,b,f,t)=>{const o=l.filter(x=>x.status!=='done').length,m=allItems().filter(PRE(b,f,t)).filter(isMt).length;return [F_(String(l.length),'الملاحظات','Notes',m?L(`غير طلبات الصيانة (${m})، لها تقرير لوحدها`,`Repairs (${m}) have a report of their own`):''),F_(String(o),'بانتظار المراجعة','To review','',o?'warn':'good'),F_(String(l.filter(x=>x.urg==='high').length),'عاجلة','Urgent'),F_(money2(sum(l,x=>x.value)),'الخسارة المسجلة','Loss recorded')]},
+    tabs:(l,b)=>{const T=(n,k,s)=>Tb(n,[k,L('العدد','Count'),L('بانتظار المراجعة','To review')],s.sort((p,q)=>q[1].length-p[1].length).map(([a,v])=>[esc(a),v.length,v.filter(x=>x.status!=='done').length]));
+      return l.length?[T(L('حسب التصنيف','By category'),L('التصنيف','Category'),grp(l,x=>x.t==='quick'?'quick':kgOf(x.kind)).map(([k,v])=>[k==='quick'?L('ملاحظة سريعة','Quick note'):lab(KG,k),v])),...(b?[]:[T(L('حسب الفرع','By branch'),L('الفرع','Branch'),grpB(l).map(([k,v])=>[brL(k),v]))])]:[]},
+    cols:[cDate,['الرقم','No.',x=>x.no,1],cBr,cDept,['التصنيف','Category',x=>x.t==='quick'?L('ملاحظة سريعة','Quick note'):lab(KG,kgOf(x.kind)),1],['النوع','Type',x=>x.t==='quick'?'':lab(KINDS,x.kind)],['الأهمية','Urgency',x=>x.t==='inc'?lab(URG,x.urg||'med'):''],['الملاحظة','Note',x=>[x.item,x.detail||x.memo].filter(Boolean).join(' — '),1],['الخسارة','Lost',x=>num(x.value)],cBy,['الحالة','Status',x=>x.status==='done'?L('تمت المراجعة','Reviewed'):L('بانتظار المراجعة','To review'),1],['ما تم عمله','What was done',x=>x.solution]]},
+  {id:'maint',g:'ops',ar:'الصيانة والأجهزة',en:'Maintenance and devices',d:['كل طلب وحالته وتكلفته، وأكثر الأجهزة أعطالاً','Every request, its state and cost, and the devices that fail most'],ok:()=>isMgmt()||isMaintP()||leadBranch().length>0,dl:'notes',who:['maint','brmgr'],full:'maintenance',
+    recs:(b,f,t)=>rows('notes').filter(isMt).filter(PRE(b,f,t)),
+    figs:l=>{const o=l.filter(x=>['new','doing'].includes(stageOf(x)));return [F_(String(l.length),'الطلبات','Requests'),F_(String(o.length),'لم تُصلَح بعد','Not repaired yet','',o.length?'warn':'good'),F_(String(l.length-o.length),'تم إصلاحها','Repaired'),F_(money2(sum(l,x=>x.mcost)),'التكلفة','Cost')]},
+    tabs:(l,b)=>l.length?[Tb(L('حسب الجهاز','By device'),[L('الجهاز','Device'),L('الطلبات','Requests'),L('التكلفة','Cost')],grp(l,x=>x.dev||'').sort((p,q)=>(!p[0])-(!q[0])||q[1].length-p[1].length).map(([k,v])=>[esc(k?[pickLang(v[0].devName||''),k].filter(Boolean).join(' · '):L('بدون رقم جهاز','No device number')),v.length,money2(sum(v,x=>x.mcost))])),
+      ...(b?[]:[Tb(L('حسب الفرع','By branch'),[L('الفرع','Branch'),L('الطلبات','Requests'),L('لم تُصلَح','Not repaired'),L('التكلفة','Cost')],grpB(l).map(([k,v])=>[esc(brL(k)),v.length,v.filter(x=>['new','doing'].includes(stageOf(x))).length,money2(sum(v,x=>x.mcost))]))])]:[],
+    cols:[cDate,['الرقم','No.',x=>x.no],cBr,cDept,['الجهاز','Device',x=>[x.devName,x.dev].filter(Boolean).join(' · '),1],['المشكلة','Problem',x=>[x.item,x.detail].filter(Boolean).join(' — '),1],['الحالة','Status',x=>lab(STAGES,stageOf(x)),1],['ما تم إصلاحه','Repair',x=>(m=>m&&m.text||'')((x.mlog||[]).filter(m=>m.st==='fixed').pop()),1],['التكلفة','Cost',x=>num(x.mcost),1],['الفاتورة','Bill',x=>x.mbill],cBy]},
+  {id:'eod',g:'ops',ar:'نهاية اليوم',en:'End-of-day reports',d:['تقارير الأقسام، ومن أرسل ومن لم يرسل','The departments\' reports: who sent and who did not'],ok:()=>readsNotes(),dl:'notes',who:['brmgr'],full:'end-of-day',
+    recs:(b,f,t)=>latestReps(allItems().filter(PRE(b,f,t)).filter(x=>x.t==='rep'&&!x.hc)),
+    figs:l=>[F_(String(l.length),'تقارير وصلت','Reports received'),F_(String(l.filter(x=>!x.none).length),'فيها مشاكل أو ملاحظات','With problems or notes')],
+    tabs:(l,b,f,t)=>{const k=kitchens(b);return k.length?[Tb(L('حسب القسم','By department'),[L('القسم','Department'),L('وصل','Received'),L('لم يصل','Missing')],k.map(d=>{const got=new Set(l.filter(x=>x.dept===d.id).map(x=>x.date)),y=addDays(bizDate(d.b),-1),z=t<y?t:y;let due=0;for(let q=f;q<=z;q=addDays(q,1))if(!got.has(q))due++;return [esc(b?deptS(d.id):deptL(d.id)),got.size,due?`<b class="neg">${due}</b>`:'0']}))]:[]},
+    cols:[cDate,cBr,cDept,['أرسلها','Sent by',x=>x.byName,1],...OPS.map(k=>[k[1],k[2],x=>(x.ops||{})[k[0]]]),['قارب على النفاد','Running low',x=>x.low,1],['الهدر','Waste',x=>(x.waste||[]).map(w=>[w.item,w.qty,w.unit].filter(v=>v!=null).join(' ')).join(' | '),1],['ملاحظات','Notes',x=>x.notes,1],['احتياج تدريب','Training needs',x=>x.train],['بنود إضافية','Added items',x=>xqRows(x).map(q=>q.join(': ')).join(' | ')]]},
+  {id:'house',g:'ops',ar:'تفقد السكن',en:'Housing checks',d:['كل تفقد وما يحتاج متابعة','Every check and what needs attention'],ok:()=>(isMgmt()||readsNotes())&&houseAll().length>0,dl:'notes',full:'housing',bs:()=>uniq(houseAll().map(d=>deptOf(d).b)),
+    recs:(b,f,t)=>allItems().filter(PRE(b,f,t)).filter(x=>x.t==='rep'&&x.hc),
+    figs:l=>{const n=sum(l,x=>hcBad(x).length);return [F_(String(l.length),'مرات التفقد','Checks'),F_(String(n),'بنود تحتاج متابعة','Items that need attention','',n?'warn':'good')]},
+    tabs:l=>{const r=l.flatMap(x=>hcBad(x).map(q=>[esc(x.date),esc(deptL(x.dept)),esc(hcName(q)),esc(hcAns(q))]));return r.length?[Tb(L('يحتاج متابعة','Needs attention'),[L('التاريخ','Date'),L('السكن','Housing'),L('البند','Item'),L('التفاصيل','Details')],r)]:[]},
+    cols:[cDate,cBr,['السكن','Housing',x=>deptS(x.dept),1],['النتيجة','Result',x=>hcSum(x),1],['تفقده','Checked by',x=>x.byName,1],['ملاحظات','Notes',x=>x.notes,1]]},
+  {id:'tasks',g:'ops',ar:'المهام',en:'Tasks',d:['ما تم، وما لم يتم، والمتأخر','Done, not done and late'],ok:isMgmt,dl:'notes',need:[],bs:()=>LINES.tasks.bs(),row:x=>`<div class="irow" data-raw><b class="t">${esc(x.title)}</b><span class="v">${dueTag(x)||`<span class="tag">${esc(L('لم تتم بعد','Not done yet'))}</span>`}</span><small>${x.b==='office'?esc(L('المكتب','Office')):brT(x.b)} · ${esc(x.toName||'')} · ${esc(L('آخر موعد','Finish by'))} <span dir="ltr">${esc(x.due)}</span></small></div>`,
+    recs:(b,f,t)=>allTasks().filter(x=>x.st!=='void'&&x.date>=f&&x.date<=t&&(!b||x.b===b)),
+    figs:l=>{const d=l.filter(x=>x.st==='done').length,z=l.filter(taskLate).length;return [F_(String(l.length),'المهام','Tasks'),F_(String(d),'تمت','Done'),F_(String(l.length-d),'لم تتم بعد','Not done yet'),F_(String(z),'متأخرة','Late','',z?'bad':'good')]},
+    cols:[cDate,['الفرع','Branch',x=>x.b==='office'?L('المكتب','Office'):brL(x.b)],['المهمة','Task',x=>x.title,1],['على','For',x=>x.toName,1],['آخر موعد','Finish by',x=>x.due,1],['الحالة','Status',x=>x.st==='done'?L('تمت','Done'):taskLate(x)?L('متأخرة','Late'):L('لم تتم بعد','Not done yet'),1],['ملاحظة','Note',x=>x.note]]},
+
+  {id:'pen',g:'staff',ar:'الجزاءات والقرارات',en:'Penalties and decisions',d:['كل جزاء وقرار، ومجموع كل موظف','Every penalty and decision, with each employee\'s total'],ok:()=>isMgmt()||isHR(),dl:'staff',who:['hr'],full:'penalties',priv:1,
+    recs:(b,f,t)=>allStaff().filter(PRE(b,f,t)),
+    figs:l=>[F_(String(l.length),'الجزاءات والقرارات','Penalties and decisions'),F_(money2(sum(l.filter(x=>x.type==='deduct'),x=>x.amount)),'الخصومات','Deductions'),F_(String(sum(l.filter(x=>x.type==='suspend'),x=>x.days)),'أيام الإيقاف','Suspension days'),F_((n=>String(n))(l.filter(x=>!x.hr&&x.t!=='hr').length),'بانتظار الموارد البشرية','Waiting for HR')],
+    tabs:l=>l.length?[Tb(L('حسب الموظف','By employee'),[L('الموظف','Employee'),L('العدد','Count'),L('الخصومات','Deductions')],grp(l,x=>empK(x.emp)).sort((p,q)=>q[1].length-p[1].length).map(([,v])=>[esc(v[0].emp||'—'),v.length,money2(sum(v.filter(x=>x.type==='deduct'),x=>x.amount))]))]:[],
+    cols:[cDate,cBr,cDept,['الموظف','Employee',x=>x.emp,1],['الجزاء','Penalty',x=>lab(PEN,x.type),1],['السبب','Reason',x=>x.what,1],['الخصم','Deduction',x=>num(x.amount),1],['أيام الإيقاف','Days',x=>num(x.days)],cBy,['الموارد البشرية','HR',x=>x.hr?L('تم','Done'):'']]},
+  {id:'meals',g:'staff',ar:'مشروبات ووجبات الموظفين',en:'Staff drinks and meals',d:['مجموع كل موظف وقيمته','Each employee\'s count and value'],ok:()=>drinkDepts().length>0,dl:'drinks',who:['accountant','hr'],bs:()=>uniq(drinkDepts().map(d=>deptOf(d).b)),
+    recs:(b,f,t)=>rows('drinks').filter(PRE(b,f,t)),row:x=>drinkRow(x,0),
+    figs:l=>[F_(String(l.length),'المشروبات والوجبات','Drinks and meals'),F_(money2(sum(l,x=>x.price)),'القيمة','Value'),F_(String(grp(l,x=>empK(x.emp)).length),'الموظفون','Employees')],
+    tabs:l=>l.length?[Tb(L('حسب الموظف','By employee'),[L('الموظف','Employee'),L('العدد','Count'),L('القيمة','Value')],grp(l,x=>empK(x.emp)).sort((p,q)=>sum(q[1],x=>x.price)-sum(p[1],x=>x.price)).map(([,v])=>[esc(v[0].emp||'—'),v.length,money2(sum(v,x=>x.price))]),[esc(L('المجموع','Total')),l.length,money2(sum(l,x=>x.price))])]:[],
+    cols:[cDate,cTime,cBr,['الموظف','Employee',x=>x.emp,1],['النوع','Type',x=>x.k==='meal'?L('وجبة','Meal'):L('مشروب','Drink'),1],['الاسم','Name',x=>x.drink,1],['القيمة','Value',x=>num(x.price),1],['ثاني مرة في اليوم','Second that day',x=>x.extra?L('نعم','Yes'):''],cBy]}
+];
+const rpOf=id=>RPT.find(x=>x.id===id),rpT=x=>x?[x.ar,x.en]:['',''],rpDl=x=>!viewAs&&(x.dl?canDown(x.dl):anyDown());
+const txtOf=h=>{const d=document.createElement('div');d.innerHTML=String(h??'').replace(/<br>/g,' · ');d.querySelectorAll('svg').forEach(s=>s.remove());return d.textContent.trim()};
+const rpNeed=x=>x.need||[x.dl];
+const rpRdy=(x,f)=>rpNeed(x).every(ready)&&(!(x.id==='pay'||x.id==='sum'&&readsFin())||payRdy)&&!(f<liveFrom()&&olderBusy())&&(x.id!=='tasks'||tkReady.open);
+/* branch staff are shown closings and bills for 15 days: say so, or the report would look complete */
+const rpCut=(x,f)=>!isMgmt()&&!isAcc()&&f<addDays(bizDate(),-14)&&rpNeed(x).includes('money')&&(readsMoney()||role!=='procurement')&&['sum','sales','short','bills','comp'].includes(x.id)?`<p class="dayline">${esc(L('التقفيلات والفواتير تظهر لك لآخر 15 يوماً فقط.','You see closings and bills for the last 15 days only.'))}</p>`:'';
+const rpRange=x=>{if(!RP.from)perSet(RP);if(x&&x.mon){const m=RP.m||RP.to.slice(0,7);return [m+'-01',m+'-'+String(monthDays(m)).padStart(2,'0')]}return [RP.from,RP.to]};
+const pdfFigs=l=>l.length?`<div class="blk pkv">${l.map(g=>`<div><span>${esc(L(g.a,g.e))}</span><b>${g.v}</b>${g.s?`<span>${esc(g.s)}</span>`:''}</div>`).join('')}</div>`:'';
+const scrFigs=l=>l.length?`<div class="figs">${l.map(g=>`<div class="fig ${g.tone}"><span class="fl">${esc(L(g.a,g.e))}</span>${figB(txtOf(g.v)+(/svg/.test(g.v)?'..':''),g.v)}${g.s?`<small>${esc(g.s)}</small>`:''}</div>`).join('')}</div>`:'';
+const tabsHTML=l=>l.map(t=>`<h3>${esc(t.t)}</h3><div class="tw">${pTable(t.head,t.rows,t.foot).replace(/ ?<svg class="sar"[\s\S]*?<\/svg>/g,'').replace(/>(\d{4}-\d\d-\d\d)</g,'><span class="nw">$1</span><')}</div>`).join('');
+/* what a report holds: {figs, tabs, l, top} */
+function rpData(x,b,f,t,flt){
+  if(x.draw)return Object.assign({l:[]},x.draw(b,f,t));
+  let l=x.recs?x.recs(b,f,t):[];if(flt)l=l.filter(flt);l=l.slice().sort((p,q)=>p.date<q.date?1:p.date>q.date?-1:(q.at||0)-(p.at||0));
+  return {l,figs:x.figs?x.figs(l,b,f,t):[],tabs:x.tabs?x.tabs(l,b,f,t):[],top:''};
+}
+const rpWhere=(b,f,t,x)=>[b?payName(b):L('كل الفروع','All branches'),x&&x.mon?monthL(f.slice(0,7)):f===t?f:f+' → '+t].join(' · ');
+const cellT=v=>v==null||v===''?'—':typeof v==='number'?esc(sar(v)):/^\d{4}-\d\d-\d\d$/.test(v)?`<span style="white-space:nowrap">${v}</span>`:esc(String(v));
+/* the paper: the figures, the tables, then every record in one table */
+function rpPaper(x,b,f,t,flt,brief){
+  if(x.id==='day')return (b?[b]:branchScope()).map((k,i)=>(i?'<div class="pbreak"></div>':'')+(isStock(k)?stockHTML(k,t,t,true):branchReport(k,t))).join('');
+  if(x.id==='week')return weekSumHTML(f,t,true);
+  const D=rpData(x,b,f,t,flt),c=(x.cols||[]).filter(v=>v[3]);
+  return pH(L(x.ar,x.en),rpWhere(b,f,t,x))+(flt?`<p class="blk">${esc(L('حسب التصفية المختارة في الصفحة','As filtered on the page'))}</p>`:'')+rpCut(x,f)+(D.top||'')+pdfFigs(D.figs)+tabsHTML(D.tabs)
+    +(brief||!c.length?'':D.l.length?`<h3>${esc(L(`كل السجلات (${D.l.length})`,`Every record (${D.l.length})`))}</h3>`+pTable(c.map(v=>L(v[0],v[1])),D.l.map(r=>c.map(v=>cellT(v[2](r))))):`<p class="blk">${esc(L('لا توجد سجلات في هذه الفترة','No records in this period'))}</p>`);
+}
+function rpExcel(x,b,f,t,flt){
+  if(x.id==='analysis')return analysisCsv();
+  const D=rpData(x,b,f,t,flt),n=pdfName(x.full||x.id,b,f,t).replace(/\.pdf$/,'.csv');
+  if(x.cols)return csvDownload(n,x.cols.map(v=>L(v[0],v[1])),D.l.map(r=>x.cols.map(v=>v[2](r))));
+  const R=[];if(D.figs.length){D.figs.forEach(g=>R.push([L(g.a,g.e),txtOf(g.v)]));R.push([])}D.tabs.forEach(q=>{R.push([q.t]);R.push(q.head);q.rows.forEach(r=>R.push(r.map(txtOf)));if(q.foot)R.push(q.foot.map(txtOf));R.push([])});
+  csvDownload(n,[L(x.ar,x.en),rpWhere(b,f,t,x)],R);
+}
+
+/* ---------- the summary: what matters first, then the period beside the one before it, then each branch ---------- */
+function sumRep(b,f,t){
+  const n=daysBetween(f,t),pf=addDays(f,-n),pt=addDays(f,-1),cmp=(isMgmt()||isAcc())&&n<=45,M=readsMoney()||isAcc(),N=readsNotes(),fin=readsFin(),S=!b||saleB(b),buyOk=fullDepts('buys').length>0;if(fin)subPay();if(cmp)needFrom(pf);
+  const prevOk=cmp&&!(pf<liveFrom()&&olderBusy()),bs=brIn(b),payB=b?[b]:payPlaces(t.slice(0,7)).map(r=>r.b);
+  const one=(k,p,q)=>{const inR=PRE(k,p,q),c=M?allCash().filter(inR):[],y=buyOk?allBuys().filter(inR):[],i=N?allItems().filter(inR):[],m=N?rows('notes').filter(isMt).filter(inR):[],nt=i.filter(x=>x.t==='quick'||(x.t==='inc'&&!isMt(x))),o=c.filter(x=>num(x.orders)),pv=fin?(k?[k]:payB).map(z=>payIn(z,p,q)):[];
+    return {c,y,nt,m,sales:sum(c,cashSales),orders:sum(o,x=>x.orders),avg:o.length?sum(o,cashSales)/sum(o,x=>x.orders):0,short:sum(c,shortOf),over:sum(c,overOf),buy:sum(y,x=>x.amount),pay:pv.some(v=>v!=null)?sum(pv,v=>v||0):null,miss:pv.filter(v=>v==null).length,
+      waste:sum(readDepts('stock').length?allStock().filter(inR).filter(x=>x.t!=='ret'):[],x=>x.amount)+(N?sum(wasteLines(k,p,q),w=>w.value)+sum(nt.filter(x=>WASTED.includes(x.kind)),x=>x.value):0),notes:nt.length,compl:nt.filter(isCompl).length,mt:m.length,mcost:sum(m,x=>x.mcost)}};
+  const A=one(b,f,t),P0=prevOk?one(b,pf,pt):null,dn=o=>uniq(o.c.map(x=>exBranch(x)+x.date)).length,/* a period with days missing would make every change look huge */thin=!!P0&&M&&S&&dn(P0)<dn(A)*.8,P=thin?null:P0,mny=v=>v==null?'—':esc(sar(Math.round(v))),cnt=v=>esc(String(v));
+  /* the change: an arrow and a percentage, and never a verdict in colour alone */
+  const ch=(a,p)=>{if(!p||a==null)return '';a=Math.abs(a);p=Math.abs(p);const d=Math.round((a-p)/p*100);return d?` <small dir="ltr">${d>0?'▲':'▼'} ${Math.abs(d)}%</small>`:''};
+  const R=[],row=(on,ar,en,k,fm,sg)=>{if(on)R.push([esc(L(ar,en)),`<b>${fm(A[k])}</b>`+(P?ch(A[k],P[k]):''),...(cmp&&!thin?[P?fm(P[k]):'…']:[])])};
+  row(M&&S,'المبيعات (فودكس)','Sales (Foodics)','sales',mny);row(M&&S,'الطلبات','Orders','orders',cnt);row(M&&S,'متوسط الفاتورة','Average check','avg',v=>esc(sar(v)));row(M&&S,'العجز','Shortages','short',v=>neg(v));row(M&&S,'الزيادة','Extras','over',v=>plus(v));
+  row(buyOk,'المشتريات','Purchases','buy',mny);row(N||readDepts('stock').length>0,'الهدر','Waste','waste',mny);row(fin&&A.pay!=null,'الرواتب عن هذه الأيام','Salaries for these days','pay',mny);
+  row(N,'الملاحظات','Notes','notes',cnt);row(N,'منها شكاوى ضيوف','Of them guest complaints','compl',cnt);row(N,'طلبات الصيانة','Maintenance requests','mt',cnt);row(N,'تكلفة الصيانة','Maintenance cost','mcost',mny);
+  const tabs=[Tb(L('الأرقام','The figures'),[L('البند','Item'),L('هذه الفترة','This period'),...(cmp&&!thin?[L('قبلها','Before')]:[])],R)];
+  if(!b&&bs.length>1){const X=bs.map(k=>[k,one(k,f,t)]);
+    if(M||buyOk)tabs.push(Tb(L('الفروع: الفلوس','Branches: money'),[L('الفرع','Branch'),...(M?[L('المبيعات','Sales')]:[]),...(buyOk?[L('المشتريات','Purchases')]:[]),...(fin?[L('الرواتب','Salaries')]:[])],X.map(([k,v])=>[esc(brL(k)),...(M?[saleB(k)?mny(v.sales):'—']:[]),...(buyOk?[mny(v.buy)]:[]),...(fin?[mny(v.pay)]:[])])));
+    if(M||N)tabs.push(Tb(L('الفروع: العجز والملاحظات','Branches: shortages and notes'),[L('الفرع','Branch'),...(M?[L('العجز','Short'),L('الزيادة','Extra')]:[]),...(N?[L('الملاحظات','Notes'),L('الصيانة','Repairs')]:[])],X.map(([k,v])=>[esc(brL(k)),...(M?[saleB(k)?neg(v.short):'—',saleB(k)?plus(v.over):'—']:[]),...(N?[v.notes,v.mt]:[])])))}
+  if(N){const k=grp(A.nt,x=>x.t==='quick'?'quick':kgOf(x.kind)).sort((p,q)=>q[1].length-p[1].length);if(k.length)tabs.push(Tb(L('الملاحظات حسب التصنيف','Notes by category'),[L('التصنيف','Category'),L('العدد','Count')],k.map(([g,v])=>[esc(g==='quick'?L('ملاحظة سريعة','Quick note'):lab(KG,g)),v.length])))}
+  /* what needs someone, in words */
+  const W=[],w=(v,ar,en)=>{if(v)W.push(L(ar,en))};
+  if(M&&S){const sh=A.c.filter(x=>shortOf(x)<0);if(sh.length){const g=grp(sh,exBranch).sort((p,q)=>sum(p[1],shortOf)-sum(q[1],shortOf))[0];w(1,`العجز ${sar(-sum(sh,shortOf))} ريال في ${sh.length} تقفيل${b?'':`، أكثره في ${brL(g[0])}`}.`,`Short by ${sar(-sum(sh,shortOf))} SAR in ${sh.length} closings${b?'':`, mostly ${brL(g[0])}`}.`)}
+    const u=A.c.filter(x=>!x.chk).length;w(u,`تقفيلات لم يراجعها المحاسب: ${u}.`,`Closings not reviewed by the accountant: ${u}.`)}
+  if(fin&&S){const v=sum(brIn(b,saleB).map(k=>cashLeft(k,f,t)),x=>x.v);w(v>0,`كاش باقي في الفروع لم يُسلَّم: ${sar(r2(v))} ريال.`,`Cash still in the branches: ${sar(r2(v))} SAR.`)}
+  {const o=A.y.filter(owedBack);w(o.length,`باقي للموظفين عن فواتير دفعوها: ${sar(sum(o,x=>x.amount))} ريال.`,`Still owed to staff for bills they paid: ${sar(sum(o,x=>x.amount))} SAR.`)}
+  {const o=A.nt.filter(x=>x.status!=='done').length,m=A.m.filter(x=>['new','doing'].includes(stageOf(x))).length;w(o,`ملاحظات بانتظار المراجعة: ${o}.`,`Notes to review: ${o}.`);w(m,`طلبات صيانة لم تُصلَح: ${m}.`,`Repairs not done: ${m}.`)}
+  w(fin&&A.miss,`رواتب لم تُدخل: ${A.miss} مكان.`,`Salaries not entered: ${A.miss} place(s).`);
+  /* where 100 riyals of sales go: only when every salary is in, or it would mislead */
+  const per=M&&fin&&S&&A.sales&&A.pay!=null&&!A.miss?`<p class="dayline blk">${esc(L(`من كل 100 ريال مبيعات: ${Math.round(A.buy/A.sales*100)} ريال مشتريات، و ${Math.round(A.pay/noVat(A.sales)*100)} ريال رواتب (الرواتب محسوبة على المبيعات بدون الضريبة).`,`Of every 100 SAR of sales: ${Math.round(A.buy/A.sales*100)} SAR on purchases and ${Math.round(A.pay/noVat(A.sales)*100)} SAR on salaries (salaries are compared with sales without VAT).`))}</p>`:'';
+  return {figs:[],tabs,top:(W.length?`<h3>${esc(L('يحتاج انتباهك','Needs your attention'))}</h3><div class="attn blk">${W.map(v=>`<p>${esc(v)}</p>`).join('')}</div>`:'')+per+(thin?`<p class="dayline blk">${esc(L('بدون مقارنة: بيانات الفترة السابقة ناقصة.','No comparison: the period before has days missing.'))}</p>`:'')};
+}
+
+/* ---------- the reports page, and the page of one report ---------- */
+function renderReports(){
+  perLine('rlPer',RP,{mon:1});
+  const l=RPT.filter(x=>x.ok());
+  const h=RPG.map(g=>{const r=l.filter(x=>x.g===g[0]);return r.length?`<div class="rg"><h2 class="rgh">${esc(L(g[1],g[2]))}</h2>${r.map(x=>`<a class="rprow" href="#${x.page||'rp-'+x.id}" data-rpgo="${x.id}"><b>${esc(L(x.ar,x.en))}</b><small>${esc(L(...x.d))}</small><i aria-hidden="true">${LANG==='en'?'›':'‹'}</i></a>`).join('')}</div>`:''}).join('');
+  if($('rlList').dataset.h!==h){$('rlList').dataset.h=h;$('rlList').innerHTML=h}
+}
+/* the branch and dates chosen here go along to the pages that have their own */
+document.addEventListener('click',e=>{const a=e.target.closest('[data-rpgo]');if(!a)return;const x=rpOf(a.dataset.rpgo);if(x.page)rpGo(x,RP.b,RP.from,RP.to)});
+function rpGo(x,b,f,t){
+  if(x.id==='day'){tBranch=b;tPick=t;tAsk=false}else if(x.id==='week')LB.week=b;
+  else if(x.id==='analysis'){$('aFrom').value=f;$('aTo').value=t;$('aBranch').value=b;$('aChips').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.p===RP.p?'true':'false'));$('aDates').hidden=!!$('aChips').querySelector('[aria-pressed=true]')}
+}
+function renderRp(){
+  const x=rpOf(RP.id);if(!x)return;$('rpBack').textContent='‹ '+L('كل التقارير','All reports');
+  const bs=(x.bs||rpBr)();if(RP.b&&!bs.includes(RP.b)&&bs.length){RP.b='';rpSave()}
+  const [f,t]=rpRange(x);if(x.id==='pay'||x.id==='sum')subPay();if(x.id==='maint')subMaint();
+  if(x.mon){delete PERS.rpPer;const now=bizDate().slice(0,7),h=`<div style="margin:0 0 12px"><label for="rp_m">${esc(L('الشهر','Month'))}</label><select id="rp_m">${Array.from({length:13},(_,i)=>monthAdd(now,-i)).map(m=>`<option value="${m}"${m===f.slice(0,7)?' selected':''}>${esc(monthL(m))}</option>`).join('')}</select></div>`;if($('rpPer').dataset.h!==h){$('rpPer').dataset.h=h;$('rpPer').innerHTML=h}}
+  else perLine('rpPer',RP,{mon:1});
+  needFrom(f);const wait1=`<div class="empty">${esc(L('جاري التحميل…','Loading…'))}</div>`;
+  if(!rpRdy(x,f)){$('rpBody').innerHTML=wait1;return}
+  const D=rpData(x,RP.b,f,t),none=`<div class="empty">${esc(L('لا توجد سجلات في هذه الفترة','No records in this period'))}</div>`;
+  keepTyping('rpBody',rpCut(x,f)+(f<addDays(bizDate(),-MAX_DAYS)?`<p class="dayline">${esc(L(`التطبيق يعرض آخر ${MAX_DAYS} يوم.`,`The app shows the last ${MAX_DAYS} days.`))}</p>`:'')+`<div class="rdoc">${D.top||''}</div>`+scrFigs(D.figs)+`<div class="rdoc">${tabsHTML(D.tabs)}</div>`
+    +(x.recs?(D.l.length?(`<h3 class="h">${esc(L(`كل السجلات (${D.l.length})`,`Every record (${D.l.length})`))}</h3>`+dayList('rp:'+x.id,D.l,x.row||(r=>itemRow(r)),{fresh:()=>false})):none):''));
+}
+document.addEventListener('change',e=>{if(e.target.id!=='rp_m')return;RP.m=e.target.value;rpSave();render();langify($('v-rp'))});
+
+/* ---------- download and forward: the same two buttons on top of every page, the same box behind them ---------- */
+const TAKE_AT={reports:'rlBar',rp:'rpBar',finance:'fDates',cb:'cDates',buys:'bDates',penalties:'pDates',drinks:'dDates',analysis:'aDates',notes:'nDates',maint:'mtPer',today:'tDateB',week:'.wknav',labour:'.lymon',house:'bl_house',drill:'drCtl'};
+const chosen=ids=>ids.some(i=>$(i)&&$(i).value);
+/* which report the open page is, with its branch, its dates and its filter */
+function takeCtx(){
+  const v=$x=>$($x).value,R=(id,b,f,t,o)=>Object.assign({id,b:b||'',f,t},o);
+  switch(current){
+    case 'reports':return R('all',RP.b,...rpRange());
+    case 'rp':return R(RP.id,RP.b,...rpRange(rpOf(RP.id)));
+    case 'finance':return R('sales',fBranch,v('fFrom'),v('fTo'));
+    case 'cb':return R('cashbank',LB.cb,v('cFrom'),v('cTo'));
+    case 'buys':return R(bTab==='stock'?'waste':'bills',v('bBranch'),v('bFrom'),v('bTo'),chosen(['bDeptF','bForF'])?{flt:(d=>(o=>x=>(!d||x.dept===d)&&(!o||bTab==='stock'||x.for===o))(v('bForF')))(v('bDeptF'))}:{});
+    case 'penalties':return R('pen',LB.penalties,v('pFrom'),v('pTo'),chosen(['pDeptF','pTypeF','pSearch'])?{flt:((d,k,q)=>x=>(!d||x.dept===d)&&(!k||x.type===k)&&(!q||String(x.emp||'').toLowerCase().includes(q)))(v('pDeptF'),v('pTypeF'),v('pSearch').trim().toLowerCase())}:{});
+    case 'drinks':return R('meals',dBranch,v('dFrom'),v('dTo'),chosen(['dWho','dName'])?{flt:((w,q)=>x=>(!w||empK(x.emp)===w)&&(!q||fold(x.emp).includes(q)))(v('dWho'),fold(v('dName')))}:{});
+    case 'analysis':return R('analysis',v('aBranch'),v('aFrom'),v('aTo'));
+    case 'notes':{const mt=nKindV===kgOf('equipment'),q=noKey($('nBy').value),st=nFilter,br=nPlace.startsWith('B:');
+      return R(mt?'maint':'notes',br?'':nPlace,v('nFrom')||addDays(bizDate(),-29),v('nTo')||bizDate(),st!=='all'||q||nKindV||br?{flt:x=>(st==='all'||q||(st==='new'?nNew(x):(st==='done')===(x.status==='done')))&&(!q||byOrNo(x,q))&&(mt||inKindN(x))&&inPlaceN(x)}:{})}
+    case 'maint':return MTP.p==='a'?R('maint',LB.maint,addDays(bizDate(),-(RP_MAX-1)),bizDate()):R('maint',LB.maint,MTP.from,MTP.to);
+    case 'today':{const d=v('tDate')||bizDate();return R('day',tBranch,d,d)}
+    case 'week':{const [f,t]=wkRange(wkBack);return R('week',LB.week,f,t)}
+    case 'labour':return R('pay',LB.labour,(payM||bizDate().slice(0,7))+'-01',(m=>m+'-'+String(monthDays(m)).padStart(2,'0'))(payM||bizDate().slice(0,7)));
+    case 'house':return R('house',LB.house,addDays(bizDate(),-89),bizDate());
+    case 'drill':{const k=drill.k.split(':')[0],id=drill.p==='finance'?(['shortall','overall','short','diff'].includes(k)?'short':'sales'):drill.p==='cb'?'cashbank':drill.p==='penalties'?'pen':drill.p==='buys'?(drill.st?'waste':k==='own'?'comp':'bills'):'';return id?R(id,drill.br,drill.from,drill.to):null}
+  }return null;
+}
+const fwdRoles=(x,u)=>['owner','ceo','opsmgr'].includes(u.role)||(x.who||[]).includes(u.role);
+const fwdPeople=c=>{const x=rpOf(c.id);return !x||!canSend()?[]:msgPeople().filter(([,u])=>fwdRoles(x,u)&&(!c.b||c.b==='office'||!userBranches(u).length||userBranches(u).includes(c.b)))};
+const tkX=c=>c.id==='all'?{id:'all',ar:'كل التقارير',en:'All the reports',dl:'',need:['notes','money']}:rpOf(c.id);
+function drawTake(){
+  const at=TAKE_AT[current],sec=$('v-'+current);
+  if(at&&sec){const own=$(at)&&/Bar$/.test(at),a=own?$(at):at[0]==='.'?sec.querySelector(at):$(at);let bar=own?a.querySelector('.rbar'):sec.querySelector(':scope>.rbar');
+    if(!bar&&a){if(own)a.innerHTML='<div class="rbar noprint" data-raw></div>';else a.insertAdjacentHTML('afterend','<div class="rbar noprint" data-raw></div>');bar=sec.querySelector('.rbar')}
+    const c=takeCtx(),x=c&&tkX(c),ok=!!x&&(c.id==='all'||x.ok())&&rpDl(x),fw=ok&&c.id!=='all'&&(!x.priv||fwdPeople(c).length>0);
+    const h=ok?`<button type="button" class="btn" data-take2="down">${icon('down')} ${esc(c.id==='all'?L('تنزيل الكل في ملف واحد','Download all in one file'):L('تنزيل','Download'))}</button>${fw?`<button type="button" class="btn ghost" data-take2="fwd">${icon('fwd')} ${esc(L('تحويل','Forward'))}</button>`:''}`:'';
+    if(bar.dataset.h!==h){bar.dataset.h=h;bar.innerHTML=h}bar.hidden=!h}
+  if(!$('takeBox').hidden)drawTakeBox();
+}
+let TK=null,tkFrom=null;
+function takeOpen(mode){const c=takeCtx();if(!c)return;TK=Object.assign({mode,to:''},c);exPlan=null;drawExport();tkFrom=document.activeElement;$('tkIn').dataset.h='';$('tkIn').innerHTML='';$('takeBack').hidden=$('takeBox').hidden=false;$('takeBox').scrollTop=0;drawTakeBox();const n=$('takeBox').querySelector('.addx');if(n)n.focus({preventScroll:true})}
+function takeClose(){if($('takeBox').hidden)return;$('takeBack').hidden=$('takeBox').hidden=true;TK=null;if(tkFrom&&tkFrom.isConnected)tkFrom.focus({preventScroll:true})}
+function drawTakeBox(){
+  const c=TK,x=tkX(c),wide=daysBetween(c.f,c.t)>RP_MAX,ready1=!wide&&(c.id==='all'?RPT.filter(r=>!r.page&&r.ok()).every(r=>rpRdy(r,c.f)):rpRdy(x,c.f));
+  if(!wide)needFrom(c.f);if(c.id==='all'||c.id==='sum')subPay();
+  const D=ready1&&x.recs?rpData(x,c.b,c.f,c.t,c.flt):null,n=D?D.l.length:null,off=!ready1||pdfBusy?' disabled':'',B=(k,t,s,gh)=>`<button type="button" class="btn${gh?' ghost':''}" data-tkdo="${k}"${off}>${esc(t)}${s?`<small>${esc(s)}</small>`:''}</button>`;
+  const dates=x.one||x.mon?`<p class="dayline">${esc(rpWhere(c.b,c.f,c.t,x))}</p>`:`<p class="dayline">${esc(c.b?payName(c.b):L('كل الفروع','All branches'))}${c.flt?' · '+esc(L('حسب التصفية المختارة','as filtered')):''}</p><div class="grid"><div><label for="tk_f">${esc(L('من','From'))}</label><input type="date" id="tk_f" value="${esc(c.f)}" max="${bizDate()}"></div><div><label for="tk_t">${esc(L('إلى','To'))}</label><input type="date" id="tk_t" value="${esc(c.t)}" max="${bizDate()}"></div></div>`;
+  const st=wide?L(`أكثر مدة ${RP_MAX} يوماً في المرة.`,`At most ${RP_MAX} days at a time.`):!ready1?L('جاري التحميل…','Loading…'):n!=null?L(`السجلات: ${n}`,`Records: ${n}`):'';
+  let h=`<div class="addh"><h2 id="tkH">${esc((c.mode==='fwd'?L('تحويل: ','Forward: '):L('تنزيل: ','Download: '))+L(x.ar,x.en))}</h2><button type="button" class="addx" aria-label="${esc(L('إغلاق','Close'))}">×</button></div>${dates}${st?`<p class="hint" role="status">${esc(st)}</p>`:''}`;
+  if(c.mode==='down')h+=`<div class="tkb1">${x.id==='analysis'?'':B('pdf','PDF',c.id==='all'?L('أرقام وجداول كل التقارير، كل تقرير في صفحة','The figures and tables of every report'):x.recs?L('الأرقام والجداول وكل السجلات','The figures, the tables and every record'):'')}${x.full&&n?B('full',L('PDF مع التفاصيل والصور','PDF with details and photos'),L('كل سجل كامل بصوره','Each record in full, with its photos'),1):''}${['day','week','all'].includes(x.id)?'':B('xls','Excel',L('جدول تقدر تعدّل عليه','A table you can work on'),1)}</div>`;
+  else{const p=fwdPeople(c);
+    h+=(p.length?`<label for="tk_to">${esc(L('إلى موظف في التطبيق','To someone in the app'))}</label><select id="tk_to"><option value="">${esc(CHOOSE)}</option>${p.map(([id,u])=>`<option value="${esc(id)}"${id===c.to?' selected':''}>${esc((u.name||u.email||'')+' — '+roleText(u))}</option>`).join('')}</select><label for="tk_n">${esc(L('ملاحظة (اختياري)','Note (optional)'))}</label><textarea id="tk_n" rows="2" maxlength="1000"></textarea><p class="hint">${esc(L('يصله في الرسائل، ويفتح نفس التقرير بنفس الفرع والتاريخ. يرى فقط ما تسمح به صلاحيته.','It arrives in their messages and opens this same report. They see only what they are allowed to see.'))}</p><button type="button" class="btn" data-tkdo="send">${esc(L('تحويل','Forward'))}</button><p class="msg near" id="tkMsg" role="status"></p>`:'')
+      +(x.priv||x.id==='analysis'?'':`<div class="tkb1" style="margin-top:14px">${B('share',L('مشاركة ملف PDF','Share the PDF file'),L('واتساب وغيره. تنحفظ باسمك في السجل','WhatsApp and others. Recorded with your name'),1)}</div>`)}
+  if($('tkIn').dataset.h!==h){$('tkIn').dataset.h=h;keepTyping('tkIn',h)}
+}
+document.addEventListener('click',async e=>{
+  const o=e.target.closest('[data-take2]');if(o)return takeOpen(o.dataset.take2);
+  if(e.target.id==='takeBack'||e.target.closest('#takeBox .addx'))return takeClose();
+  const b=e.target.closest('[data-tkdo]');if(!b||b.disabled||!TK)return;
+  const c=TK,x=tkX(c),k=b.dataset.tkdo,ttl=L(x.ar,x.en)+' · '+rpWhere(c.b,c.f,c.t,x);
+  if(k==='xls'){rpExcel(x,c.b,c.f,c.t,c.flt);takeClose();return note(L('نزل ملف Excel ✓','The Excel file was downloaded ✓'),1)}
+  if(k==='full')return exMake([x.full,x.ar,x.en,x.dl||'report'],rpData(x,c.b,c.f,c.t,c.flt).l,c.f,c.t,c.b),$('x_out').scrollIntoView({block:'nearest'});
+  if(k==='pdf'||k==='share'){
+    const h=c.id==='all'?RPT.filter(r=>!r.page&&r.ok()&&rpDl(r)).map((r,i)=>`<div class="${r.priv?'pensec':''}">${i?'<div class="pbreak"></div>':''}${rpPaper(r,c.b,...(r.mon?[c.t.slice(0,7)+'-01',c.t.slice(0,7)+'-'+String(monthDays(c.t.slice(0,7))).padStart(2,'0')]:[c.f,c.t]),null,1)}</div>`).join(''):rpPaper(x,c.b,c.f,c.t,c.flt);
+    await makePDF(h,pdfName(c.id==='all'?'all-reports':x.full||x.id,c.b||'all',c.f,c.f===c.t?'':c.t),b,{c:x.priv?'staff':'report',title:ttl.slice(0,160),noshare:!!x.priv,share:k==='share'});return takeClose()}
+  if(k==='send'){
+    const id=$('tk_to').value,p=fwdPeople(c).find(q=>q[0]===id);if(!p)return say('tkMsg','اختر الموظف · Choose who',1);
+    b.disabled=true;say('tkMsg','جاري الإرسال… · Sending…');
+    try{const ref=fs.collection('messages').doc(),at=Date.now(),text=[val('tk_n'),`${x.ar} · ${x.en}`,rpWhere(c.b,c.f,c.t,x),`⟦${x.id}|${c.b}|${c.f}|${c.t}⟧`].filter(Boolean).join('\n');
+      const r=await save(ref,{mo:bizDate().slice(0,7),from:fbUser.uid,fromName:myName(),to:[id],toNames:{[id]:p[1].name||p[1].email||''},text,files:[],at,readBy:{},pushed:false}),q=await save(fs.doc(`users/${id}/inbox/${ref.id}`),{mid:ref.id,from:fbUser.uid,fromName:myName(),text,files:[],at,read:false,readAt:null});
+      takeClose();note(r==='queued'||q==='queued'?QUEUED:L('تم التحويل ✓ ','Forwarded ✓ ')+(p[1].name||''),1);
+    }catch(err){b.disabled=false;say('tkMsg',errText(err),1)}
+  }
+});
+document.addEventListener('change',e=>{if(!TK)return;const i=e.target.id;if(i==='tk_to')TK.to=e.target.value;
+  if((i==='tk_f'||i==='tk_t')&&e.target.value){if(i==='tk_f'){TK.f=e.target.value;if(TK.t<TK.f)TK.t=TK.f}else{TK.t=e.target.value;if(TK.f>TK.t)TK.f=TK.t}exPlan=null;drawExport();drawTakeBox()}});
+addEventListener('keydown',e=>{if($('takeBox').hidden)return;if(e.key==='Escape')takeClose();
+  if(e.key==='Tab'){const f=[...$('takeBox').querySelectorAll('button:not(:disabled),input,select,textarea')],i=f.indexOf(document.activeElement);if(e.shiftKey?i<=0:i===f.length-1){e.preventDefault();f[e.shiftKey?f.length-1:0].focus()}}});
+addEventListener('hashchange',takeClose);
+/* a message that carries a report opens it with the same branch and dates */
+const RP_TAG=/\s*⟦([a-z]+)\|([\w-]*)\|(\d{4}-\d\d-\d\d)\|(\d{4}-\d\d-\d\d)⟧/;
+function msgText(s){if(!s)return '';const m=RP_TAG.exec(s),x=m&&rpOf(m[1]),t=s.replace(RP_TAG,'');return `<p class="txt">${esc(t)}</p>${x?`<button type="button" class="btn ghost small" data-rpopen="${esc(m.slice(1,5).join('|'))}">${esc(L('افتح التقرير','Open the report'))}</button>`:''}`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-rpopen]');if(!b)return;const [id,br,f,t]=b.dataset.rpopen.split('|'),x=rpOf(id);
+  if(!x||!x.ok())return note(L('هذا التقرير ليس ضمن صلاحيتك','This report is not open to your account'));
+  Object.assign(RP,{b:br,from:f,to:t,p:'x',m:f.slice(0,7)});rpSave();if(x.page)rpGo(x,br,f,t);location.hash=x.page||'rp-'+id});
+
+/* ---------- cash and bank: what was handed over, what went to the bank, what is still in the branches ---------- */
+let cTab='dep';
+const cbBr=()=>readsFin()?finBranches().filter(saleB):uniq(depSendDepts().map(d=>deptOf(d).b));
+function renderCB(){
+  const f=$('cFrom').value,t=$('cTo').value,b=LB.cb||'',R=PRE(b,f,t);needFrom(f);
+  const h=allHand().filter(R),d=[...allDeps()].filter(x=>x.date>=f&&x.date<=t&&(!b||exBranch(x)===b)),dl=d.filter(x=>!x.void),w=h.filter(x=>x.st!=='dep'),open=dl.filter(x=>!x.chk).length,left=readsFin()?(b?[b]:cbBr()).map(k=>cashLeft(k,f,t)).filter(x=>x.v>0):[],vs=left.map(x=>x.since).filter(Boolean).sort()[0];
+  $('cFigs').innerHTML=fig(sar(sum(dl,x=>x.amount)),'أُودع في البنك (ريال) · Deposited in the bank (SAR)',`عدد: ${dl.length} · Count: ${dl.length}`,'','deps')+fig(sar(sum(w,x=>x.recv==null?x.gave:x.recv)),'كاش سُلّم ولم يُودع بعد · Handed over, not deposited yet',w.length?`تسليمات: ${w.length} · Handovers: ${w.length}`:'',w.some(handDiff)?'bad':w.length?'warn':'good','hand')
+    +(readsFin()?fig(sar(sum(left,x=>x.v)),'كاش في الفروع لم يُسلَّم بعد · Cash still in the branches',left.length?`من يوم ${vs} · Since ${vs}`:'',left.length?'':'good','nohand')+fig(String(open),'إيداعات بانتظار المراجعة · Deposits to review','',open?'warn':'good','pend'):'');
+  $('cTabs').innerHTML=[['dep',L('الإيداعات','Deposits'),dl.length],['hand',L('تسليم الكاش','Cash handovers'),h.length]].map(v=>`<button type="button" class="ntab" data-ct="${v[0]}" aria-pressed="${v[0]===cTab}">${esc(v[1])}<b>${v[2]}</b></button>`).join('');
+  keepTyping('cList',cTab==='dep'?(isAcc()||role==='owner'?checkLists(d,!ready('deps')):waiting(ready('deps'),dayList('cbd',d,x=>itemRow(x)),'لا توجد إيداعات في هذه الفترة · No deposits in this period')):waiting(ready('hand'),dayList('cbh',h,x=>itemRow(x)),'لا يوجد تسليم في هذه الفترة · No handovers in this period'));
+}
+$('cTabs').addEventListener('click',e=>{const b=e.target.closest('[data-ct]');if(b){cTab=b.dataset.ct;render()}});
 
 /* ---------- the cashier closing, one part at a time, with the running total ---------- */
 let cStep=1;
@@ -4339,7 +4732,7 @@ function dateOk(id,msg){if($(id).value<=bizDate())return true;say(msg,'التا�
 function setFormDefaults(){
   if(!editing)freshDate('i_date');
   freshDate('r_date');
-  scopeSelect('i_dept',noteDepts());scopeSelect('r_dept',repDepts());scopeSelect('q_dept',noteDepts());drawSrc();
+  scopeSelect('i_dept',noteDepts());scopeSelect('r_dept',repForm());{const s=$('r_dept'),n=repDepts();if(!repPicked&&n.length&&!n.includes(s.value)){s.value=n[0]}}drawRepPick();scopeSelect('q_dept',noteDepts());drawSrc();
   if(editing){$('i_dept').value=editing.dept;$('i_dept').disabled=true}
   drawTo();drawApps();
   if(!editing)freshDate('i_date');freshDate('r_date');
@@ -4405,7 +4798,7 @@ $('fr').addEventListener('submit',async e=>{
   e.preventDefault();
   if(!fs||!fbUser)return;
   const dept=$('r_dept').value,date=$('r_date').value||bizDate();
-  if(!repDepts().includes(dept)){say('rMsg','اختر القسم · Choose the department',1);return}
+  if(!repForm().includes(dept)||deptOf(dept).cat==='housing'){say('rMsg','اختر القسم · Choose the department',1);return}
   if(!dateOk('r_date','rMsg'))return;
   const btn=$('rBtn');btn.disabled=true;say('rMsg','جاري الإرسال… · Sending…');
   try{
@@ -4423,7 +4816,9 @@ $('fr').addEventListener('submit',async e=>{
     rDraft={waste:[]};drawRows();
     document.querySelectorAll('#fr input:not([type=checkbox]):not([type=date]),#fr textarea').forEach(el=>{if(!el.dataset.k)el.value=''});
     rPick.clear();$('r_to').value='';$('r_none').checked=false;clearRepX();$('r_prefill').textContent='';saveDraft();
-    say('rMsg',r==='queued'?QUEUED:had?'تم تحديث التقرير ✓ · Report updated':'تم إرسال التقرير ✓ · Report sent');
+    /* straight to the next place of the branch that has not sent yet */
+    const left=repDepts().filter(d=>deptOf(d).b===deptOf(dept).b&&d!==dept&&repState(d)[0]!=='ok');if(left.length){$('r_dept').value=left[0]}toggleSales();
+    say('rMsg',r==='queued'?QUEUED:(had?L('تم تحديث التقرير ✓','Report updated ✓'):L('تم إرسال التقرير ✓','Report sent ✓'))+' '+(placeL(dept)||deptS(dept))+(left.length?'. '+L('الباقي: ','Still to send: ')+left.map(d=>placeL(d)||deptS(d)).join(L('، ',', ')):''));
   }catch(err){say('rMsg',errText(err),1)}finally{btn.disabled=false}
 });
 
@@ -4432,7 +4827,7 @@ $('fr').addEventListener('submit',async e=>{
 function noteTop(x,title,state,tags){
   const d=deptOf(x.dept),rl=ROLE_L[x.byRole],F=(a,e,v)=>`<div><dt>${esc(L(a,e))}</dt><dd>${v}</dd></div>`;
   return `<div class="nct"><h3>${esc(title)} ${noTag(x)}</h3>${state}</div>${tags?`<div class="top">${tags}</div>`:''}
-    <dl class="ncf" data-raw>${F('المكان','Place',esc(d.b?brL(d.b):x.dept||'—'))}${F('القسم','Department',esc(d.cat?lab(CATS,d.cat):'—'))}
+    <dl class="ncf" data-raw>${F('الفرع','Branch',brT(d.b)||esc(x.dept||'—'))}${F('القسم','Department',esc(d.cat?lab(CATS,d.cat):'—'))}
     ${F('سجّلها','Written by',`${esc(x.byName||'—')}${rl?`<small>${esc(L(rl[0],rl[1]))}</small>`:''}`)}${F('الوقت','When',`<span dir="ltr">${esc(noteDay(x))}</span><small>${esc(fmtTime(x.at))}</small>`)}</dl>`;
 }
 const noteSecH=(a,e,h)=>h?`<div class="ncs"><h4>${esc(L(a,e))}</h4>${h}</div>`:'';
@@ -4454,22 +4849,47 @@ const noTag=x=>x.no?`<bdi class="nno">${esc(String(x.no).replace('-',''))}</bdi>
 /* the real day beside the hour: a note written at 01:01 belongs to the evening before, but it is dated the day it was written */
 const noteDay=x=>x.at&&x.date===ksaDay(x.at-dayStart(deptOf(x.dept).b)*36e5)?ksaDay(x.at):x.date||'';
 /* one note in a list: only what is needed to know it. Everything else is inside */
-const unseen=x=>!viewAs&&!!fbUser&&x.uid!==fbUser.uid&&x.status!=='done'&&!(x.seen||{})[fbUser.uid]&&Date.now()-(x.at||0)<3*864e5;
+/* what this person opened: kept with the note for notes, and on the phone for closings, bills and the rest */
+let OPN=null,OPNu='';
+const opnGet=()=>{const u=fbUser?fbUser.uid:'';if(!OPN||OPNu!==u){OPNu=u;try{OPN=new Set(JSON.parse(localStorage.getItem('kq-opn-'+u)||'[]'))}catch(err){OPN=new Set()}}return OPN};
+function opnAdd(id){if(viewAs||!fbUser||!id)return;const s=opnGet();if(s.has(id))return;s.add(id);try{localStorage.setItem('kq-opn-'+fbUser.uid,JSON.stringify([...s].slice(-1500)))}catch(err){}}
+const openedX=x=>!!fbUser&&(!!(x.seen||{})[fbUser.uid]||opnGet().has(x.id));
+/* new: someone else sent it in the last 7 days and I have not opened it */
+const freshX=x=>!viewAs&&!!fbUser&&x.uid!==fbUser.uid&&x.status!=='done'&&!x.chk&&!x.void&&!openedX(x)&&Date.now()-(x.at||0)<7*864e5;
+const newT=()=>`<span class="tag n">${esc(L('جديدة','New'))}</span>`,openT=()=>`<span class="opnd" role="img" aria-label="${esc(L('مفتوحة','Opened'))}">✅✅</span>`;
+const eyeTag=x=>viewAs||!fbUser||x.uid===fbUser.uid?'':freshX(x)?newT():openedX(x)?openT():'';
+/* a long list by days: the last day open with the new ones first, each day before it one line with its number, 7 days, then More */
+const dayOpen={},dayMore={},dayFar={},DAY_ALL=false;
+const dayOf=x=>x.t==='inc'||x.t==='quick'?noteDay(x):x.date||ksaDay(x.at||0);
+function dayList(k,list,draw,o){
+  o=o||{};const m=new Map(),fresh=o.fresh||freshX,today=ksaDay(Date.now()),n=7*(dayMore[k]||1);
+  list.forEach(x=>{const d=(o.day||dayOf)(x)||'';if(!m.has(d))m.set(d,[]);m.get(d).push(x)});
+  const ds=[...m.keys()].sort().reverse();
+  return ds.slice(0,DAY_ALL?999:n).map((d,i)=>{
+    const l=m.get(d).slice().sort((a,b)=>(fresh(b)?1:0)-(fresh(a)?1:0)||sortInc(a,b)),nw=l.filter(fresh).length,id=k+'|'+d,on=DAY_ALL||(dayOpen[id]!=null?dayOpen[id]:i===0||!!o.all||(!!o.pop&&nw>0));
+    const w=d===today?L('اليوم','Today'):d===addDays(today,-1)?L('أمس','Yesterday'):d?dayName(d):L('بدون تاريخ','No date');
+    return `<section class="dayg"><button type="button" class="dayh" data-raw data-day="${esc(id)}" aria-expanded="${on}"><span><b>${esc(w)}</b> <span dir="ltr">${esc(d)}</span></span>${nw?`<span class="tag n">${esc(L(`جديدة ${nw}`,`${nw} new`))}</span>`:''}<b class="cnt">${l.length}</b><i class="nar" aria-hidden="true"></i></button>${on?`<div class="dayb">${l.map(draw).join('')}</div>`:''}</section>`}).join('')
+    +(!DAY_ALL&&(ds.length>n||(o.older&&(dayFar[k]||7)<90))?`<button type="button" class="btn ghost wide" data-raw data-dmore="${esc(k)}"${o.older?' data-older="1"':''}>${esc(olderBusy()?L('جاري التحميل…','Loading…'):L('المزيد','More')+(ds.length>n?` (${L(`${ds.length-n} يوم`,ds.length-n===1?'1 day':`${ds.length-n} days`)})`:''))}</button>`:'');
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-day]'),m=e.target.closest('[data-dmore]');if(!b&&!m)return;
+  if(b){dayOpen[b.dataset.day]=b.getAttribute('aria-expanded')!=='true';render();const n=document.querySelector(`[data-day="${CSS.escape(b.dataset.day)}"]`);if(n)n.focus({preventScroll:true});return}
+  const k=m.dataset.dmore;dayMore[k]=(dayMore[k]||1)+1;if(m.dataset.older){dayFar[k]=Math.min(90,(dayFar[k]||7)+14);needFrom(addDays(bizDate(),-dayFar[k]))}render()});
 function noteMini(x){
   const q=x.t==='quick',txt=[q?'':x.item,q?x.memo:x.detail].filter(Boolean).join(' — '),g=KG.find(k=>k[0]===kgOf(x.kind));
-  return `<article class="iss ncard ${q?'quick ':''}${urgOpen(x)?'high':x.status==='done'?'done':''}" data-dept="${esc(itemDept(x))}" data-id="${esc(x.id||'')}"><button type="button" class="ncb" data-raw data-open="notes|${esc(itemDept(x))}|${esc(x.id)}">
-    <span class="nc1">${q?`<b class="nck">${esc(L('ملاحظة سريعة','Quick note'))}</b>`:`<b class="nck" style="--kc:${g[4]}">${kgIcon(g,20)}${esc(L(g[1],g[2]))}</b>`}${noTag(x)}${x.status==='done'?`<span class="tag ok">✓ ${esc(L('تمت المراجعة','Reviewed'))}</span>`:unseen(x)?`<span class="tag n">${esc(L('جديدة','New'))}</span>`:''}</span>
+  return `<article class="iss ncard ${q?'quick ':''}${urgOpen(x)?'high':x.status==='done'?'done':''}" data-dept="${esc(itemDept(x))}" data-id="${esc(x.id||'')}" style="--bc:${bCol(deptOf(x.dept).b)}"><button type="button" class="ncb" data-raw data-open="notes|${esc(itemDept(x))}|${esc(x.id)}">
+    <span class="nc1">${q?`<b class="nck">${esc(L('ملاحظة سريعة','Quick note'))}</b>`:`<b class="nck" style="--kc:${g[4]}">${kgIcon(g,20)}${esc(L(g[1],g[2]))}</b>`}${noTag(x)}${x.status==='done'?`<span class="tag ok">✓ ${esc(L('تمت المراجعة','Reviewed'))}</span>`:eyeTag(x)}</span>
     <span class="nct2">${esc(txt.slice(0,400)||L('صورة أو تسجيل، افتحها','A photo or a recording; open it'))}</span>
-    <span class="nc3"><b>${esc(brL(deptOf(x.dept).b))}</b> · ${esc(x.byName||'—')} · <span dir="ltr">${esc(noteDay(x))} ${esc(fmtTime(x.at))}</span></span></button></article>`;
+    <span class="nc3">${brT(deptOf(x.dept).b)} <b class="dt" dir="ltr"><span class="dd">${esc(noteDay(x))} </span>${esc(fmtTime(x.at))}</b> <span>${esc(x.byName||'—')}</span></span></button></article>`;
 }
 /* urgent notes nobody has reviewed yet have their own box above the list, and are not repeated in it */
 const urgOpened={};
-function urgBox(k,l){
+function urgBox(k,l,draw){
   if(!l.length)return '';const on=!!urgOpened[k];
-  return `<div class="urgb"><button type="button" class="urgh" data-urg="${k}" aria-expanded="${on}" data-raw><span>🚨 ${esc(L('عاجلة','Urgent'))}</span><b>${l.length}</b></button>${on?`<div class="urgl">${l.map(noteMini).join('')}</div>`:''}</div>`;
+  return `<div class="urgb"><button type="button" class="urgh" data-urg="${k}" aria-expanded="${on}" data-raw><span>🚨 ${esc(L('عاجلة','Urgent'))}</span><b>${l.length}</b><i class="nar" aria-hidden="true"></i></button>${on?`<div class="urgl">${l.map(x=>(draw||noteMini)(x)).join('')}</div>`:''}</div>`;
 }
 /* the red bar leads straight to them */
-$('urgBar').addEventListener('click',()=>{urgOpened.notes=urgOpened.crew=true});
+$('urgBar').addEventListener('click',()=>{urgOpened.notes=urgOpened.crew=urgOpened.maint=true});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-urg]');if(!b)return;const k=b.dataset.urg;urgOpened[k]=!urgOpened[k];render();const n=document.querySelector(`[data-urg="${k}"]`);if(n)n.focus({preventScroll:true})});
 function incCard(i,mode){
   const tags=[];
@@ -4505,15 +4925,15 @@ function repCard(r,mode){
   if(r.hc)tags.push(`<span class="tag ${hcBad(r).length?'a':'ok'}" data-raw>${esc(L('تفقد السكن','Housing check'))}</span>`);
   if(r.chk)tags.push(chkTag(r));
   if(r.none)tags.push('<span class="tag ok">✓ بدون مشاكل · No problems</span>');
-  if(s.diff!=null&&s.diff!==0)tags.push(`<span class="tag ${s.diff<0?'r':'a'}">الفرق · Variance ${esc((s.diff>0?'+':'')+sar(s.diff))}</span>`);
+  if(s.diff!=null&&s.diff!==0)tags.push(`<span class="tag ${s.diff<0?'r':'a'}">الفرق · Difference ${esc((s.diff>0?'+':'')+sar(s.diff))}</span>`);
   if((r.waste||[]).length)tags.push(`<span class="tag">${r.waste.length} هدر · waste</span>`);
   if((r.mistakes||[]).length)tags.push(`<span class="tag a">${r.mistakes.length} أخطاء موظفين · staff mistakes</span>`);
   const sRows=[['الكاش · Cash (A)',s.cash],['مدى · Mada',s.mada],['فيزا · Visa',s.visa],['ماستركارد · Mastercard',s.mc],['الشبكة · Card (B)',s.card],['تطبيق كنزو · Kenzo App',s.kapp],['هنقرستيشن · HungerStation',s.hunger],['جاهز · Jahez',s.jahez],['تويو · ToYou',s.toyou],['كيتا · Keeta',s.keeta],['ذا شفز · The Chefz',s.chefz],['التطبيقات · Apps (C)',s.apps],['الفعلي · Actual (A+B+C)',s.total],['فودكس · Foodics',s.foodics]].filter(x=>x[1]!=null);
   const oRows=OPS.filter(x=>o[x[0]]!=null&&o[x[0]]!=='').map(x=>[x[1]+' · '+x[2],o[x[0]]]);
   const kv=rows=>`<div class="kv">${rows.map(x=>`<div><span>${esc(x[0])}</span>${esc(typeof x[1]==='number'?sar(x[1]):x[1])}</div>`).join('')}</div>`;
   const signed=[r.cashier&&'الكاشير · Cashier: '+r.cashier,r.sup&&'المشرف · Supervisor: '+r.sup].filter(Boolean).join(' · ');
-  return `<details class="rep"><summary><span><b>${esc(deptL(r.dept))}</b> <span class="muted" data-raw>${esc(r.date)} · ${esc(fmtTime(r.at))}${r.byName?' · '+esc(r.byName):''}</span></span>${tags.join('')}</summary><div class="body">
-    ${sRows.length||r.orders!=null?`<div><h4>المبيعات · Sales${r.orders!=null?' · '+esc(r.orders)+' طلب · orders':''}</h4>${kv(sRows)}${s.diff!=null?`<p class="txt"><b class="${s.diff<0?'neg':s.diff>0?'pos':'zero'}">الفرق · Variance: ${esc((s.diff>0?'+':'')+sar(s.diff))} SAR</b>${s.note?' — '+esc(s.note):''}</p>`:''}</div>`:''}
+  return `<details class="rep"><summary><span>${brT(deptOf(r.dept).b)} <b data-raw>${esc(placeL(r.dept))}</b> <span class="muted" data-raw><b class="dt" dir="ltr">${esc(r.date)}</b> · ${esc(fmtTime(r.at))}${r.byName?' · '+esc(r.byName):''}</span></span>${tags.join('')}</summary><div class="body">
+    ${sRows.length||r.orders!=null?`<div><h4>المبيعات · Sales${r.orders!=null?' · '+esc(r.orders)+' طلب · orders':''}</h4>${kv(sRows)}${s.diff!=null?`<p class="txt"><b class="${s.diff<0?'neg':s.diff>0?'pos':'zero'}">الفرق · Difference: ${esc((s.diff>0?'+':'')+sar(s.diff))} SAR</b>${s.note?' — '+esc(s.note):''}</p>`:''}</div>`:''}
     ${oRows.length?`<div><h4>العمليات والخدمة · Operations and service</h4>${kv(oRows)}</div>`:''}
     ${(r.waste||[]).length?`<div><h4>الهدر · Waste</h4><ul>${r.waste.map(w=>`<li>${esc(w.item)} — ${esc(w.qty==null?'':w.qty)} ${esc(w.unit)} · ${esc(lab(WASTE_R,w.reason))}${w.value!=null?' · '+esc(sar(w.value))+' SAR':''}</li>`).join('')}</ul></div>`:''}
     ${(r.mistakes||[]).length?`<div><h4>أخطاء الموظفين · Staff mistakes</h4><ul>${r.mistakes.map(m=>`<li><b>${esc(m.who)}</b>: ${esc(m.what)}${m.action?' — '+esc(m.action):''}</li>`).join('')}</ul></div>`:''}
@@ -4555,7 +4975,9 @@ function cashOps(money){
     for(const o in c.ops){const v=c.ops[o];if(OPS_NUM.has(o)){if(num(v)!=null)r.ops[o]=o==='waitmin'?Math.max(r.ops[o]||0,num(v)):(r.ops[o]||0)+num(v)}else if(v)r.ops[o]=r.ops[o]?r.ops[o]+' / '+v:v}});
   return [...m.values()];
 }
-function stats(list,money,buyList){
+/* notes about guests and orders: what is written as lost there includes anything given free */
+const isGO=i=>['guest','orders'].includes(kgOf(i.kind));
+function stats(list,money,buyList,stock){
   money=money||[];
   const inc=list.filter(x=>x.t==='inc'),rep0=latestReps(list.filter(x=>x.t==='rep'));
   const co=cashOps(money),seen=new Set(co.map(r=>r.dept+'|'+r.date)),rep=[...rep0,...co.filter(()=>true)];
@@ -4566,28 +4988,31 @@ function stats(list,money,buyList){
   const errs=maxCount(inc.filter(hasO),rep.filter(hasO),i=>ERR.has(i.kind),'errors');
   const mistakes=maxCount(inc,rep,i=>ERR.has(i.kind),'errors');
   const acc=orders?Math.max(0,100-errs/orders*100):null;
-  const compV=sum(inc.filter(i=>i.kind==='comp'),i=>i.value);
+  const goV=sum(inc.filter(i=>isGO(i)&&!WASTED.includes(i.kind)),i=>i.value);
   const wastedV=sum(inc.filter(i=>WASTED.includes(i.kind)),i=>i.value);
-  const errV=sum(inc.filter(i=>!['comp',...WASTED].includes(i.kind)),i=>i.value);
-  const wasteV=sum(rep0.flatMap(r=>r.waste||[]),w=>w.value);
+  const errV=sum(inc.filter(i=>!isGO(i)&&!WASTED.includes(i.kind)),i=>i.value);
+  /* the end-of-day reports, and the page for returns, waste and expiry */
+  const wasteV=sum(rep0.flatMap(r=>r.waste||[]),w=>w.value)+sum((stock||[]).filter(x=>['waste','exp'].includes(x.t)&&!x.void),x=>x.amount);
   const short=sd.reduce((t,r)=>t+r.short,0),over=sd.reduce((t,r)=>t+r.over,0),osales=sd.reduce((t,r)=>t+r.os,0),variance=sd.reduce((t,r)=>t+r.diff,0);
   const solvedL=inc.filter(i=>i.status==='done');
   const hrs=solvedL.filter(i=>i.doneAt&&i.at).map(i=>(i.doneAt-i.at)/36e5);
   const compl=maxCount(inc,rep,isCompl,'compl'),complO=maxCount(inc.filter(hasO),rep.filter(hasO),isCompl,'compl'),praise=sum(rep,r=>r.ops&&r.ops.praise);
   const waits=rep.map(r=>num(r.ops&&r.ops.waitmin)).filter(x=>x!=null);
-  return {inc,rep:rep0,opsRows:rep,sd,buys,purch:sum(buys,b=>b.amount),sales,orders,errs,mistakes,acc,compV,wastedV,errV,wasteV,short,over,osales,complO,variance,loss:compV+wastedV+errV+wasteV-short,
+  return {inc,rep:rep0,opsRows:rep,sd,buys,purch:sum(buys,b=>b.amount),sales,orders,errs,mistakes,acc,goV,wastedV,errV,wasteV,short,over,osales,complO,variance,loss:goV+wastedV+errV+wasteV-short,
     allergy:inc.filter(i=>i.allergy).length,solved:solvedL.length,avgH:hrs.length?hrs.reduce((a,b)=>a+b,0)/hrs.length:null,
     openUrgent:inc.filter(i=>i.status!=='done'&&isUrgent(i)).length,compl,praise,wait:waits.length?waits.reduce((a,b)=>a+b,0)/waits.length:null};
 }
 const ofSales=(v,st)=>{if(!st.sales)return '';const p=pfmt(pctf(v,st.sales));return `${p} من المبيعات · ${p} of sales`};
 const bi=t=>{t=String(t??'');const i=t.indexOf(' · ');return i<0?esc(t):`${esc(t.slice(0,i))}<span class="en" dir="ltr">${esc(t.slice(i+3))}</span>`};
-function fig(v,label,small,tone,key){const t=key?'button':'div';return `<${t} class="fig ${tone||''}"${key?` type="button" data-dr="${esc(key)}" data-drt="${esc(label)}"`:''}><span class="fl">${bi(label)}</span><b>${esc(v)}</b>${small?`<small>${bi(small)}</small>`:''}</${t}>`}
+/* a long number gets smaller letters: it is never cut */
+const figB=(v,h)=>`<b${String(v).length>6?` class="fl${Math.min(3,Math.ceil((String(v).length-6)/2))}"`:''}>${h==null?esc(v):h}</b>`;
+function fig(v,label,small,tone,key){const t=key?'button':'div';return `<${t} class="fig ${tone||''}"${key?` type="button" data-dr="${esc(key)}" data-drt="${esc(label)}"`:''}><span class="fl">${bi(label)}</span>${figB(v)}${small?`<small>${bi(small).replace(/\d{4}-\d\d-\d\d/g,'<span class="d8" dir="ltr">$&</span>')}</small>`:''}</${t}>`}
 /* cash, the average bill and purchases have their own pages under Money and Purchases; here only the accountant's final copy of them */
 function figCards(st){
   return fig(sar(st.sales),'المبيعات (ريال) · Sales (SAR)',st.orders?`${st.orders} طلب · ${st.orders} orders`:'','','sales')
    +(st.acc==null?fig(String(st.mistakes),'أخطاء الطلبات · Order mistakes','النسبة تظهر بعد إدخال عدد الطلبات من فودكس · The % shows once the Foodics order count is in','','mistakes')
      :fig(pfmt(st.acc),'دقة الطلبات · Order accuracy',`الأخطاء ${st.errs}، الهدف 98% · ${st.errs===1?'1 mistake':st.errs+' mistakes'}, target 98%`,st.acc<98?'bad':'good','mistakes'))
-   +fig(sar(st.compV),'طلبات مجانية (ريال) · Free orders (SAR)',ofSales(st.compV,st),st.compV?'warn':'','comp')
+   +fig(sar(st.goV),'خسائر الشكاوى والطلبات (ريال) · Lost on complaints and orders (SAR)',ofSales(st.goV,st),st.goV?'warn':'','golost')
    +fig(sar(st.wastedV+st.wasteV),'هدر وإتلاف (ريال) · Waste (SAR)',ofSales(st.wastedV+st.wasteV,st),st.wastedV+st.wasteV?'warn':'','waste')
    +(!aFinal?'':fig(sar(st.short),'عجز الكاش · Cash short','',st.short<0?'bad':'','shortall')+fig(sar(st.over),'زيادة الكاش · Extra cash','',st.over?'warn':'','overall')
    +fig(st.orders?sar(st.osales/st.orders):'—','متوسط الفاتورة (ريال) · Average check (SAR)',st.orders?`${st.orders} طلب · ${st.orders} orders`:'','','sales'))
@@ -4611,8 +5036,10 @@ function bars(rows,fmt,hot,pref){
 /* ---------- data ---------- */
 /* management's lists and figures leave out staff notes still with the branch ("lv"); they are in Staff notes */
 const allItems=()=>rows('notes');
+/* every place added on the Branches page is expected to send its report; accommodation has its weekly check instead */
+const wantsRep=d=>deptOf(d).cat!=='housing';
 /* departments expected to send an end-of-day report: every non-sales department of a branch that has someone running it */
-const headDepts=()=>uniq(Object.values(users).flatMap(u=>BR_ROLES.includes(u.role)&&u.branch?userBranches(u).flatMap(brDepts):u.role==='headchef'?u.depts||[]:u.role==='whead'?uniq([u.dept||'wh',...(u.depts||[])]):LEGACY_ROLES.includes(u.role)&&u.dept?[u.dept]:[]).filter(d=>!deptOf(d).sales&&!deptOf(d).off&&deptOf(d).cat!=='housing'));
+const headDepts=()=>uniq(Object.values(users).flatMap(u=>BR_ROLES.includes(u.role)&&u.branch?userBranches(u).flatMap(brDepts):u.role==='headchef'?u.depts||[]:u.role==='whead'?uniq([u.dept||'wh',...(u.depts||[])]):LEGACY_ROLES.includes(u.role)&&u.dept?[u.dept]:[]).filter(d=>!deptOf(d).sales&&!deptOf(d).off&&wantsRep(d)&&myBranches().includes(deptOf(d).b)));
 /* newest first */
 const sortInc=(a,b)=>(b.at||0)-(a.at||0);
 /* open urgent notes stay on top until they are solved */
@@ -4630,7 +5057,7 @@ const inPlaceN=x=>!nPlace||(nPlace.startsWith('B:')?noteBrand(x)===nPlace.slice(
 const inKindN=x=>!nKindV||(x.t==='inc'&&kgOf(x.kind)===nKindV);
 /* the dates start as the last 30 days; anything else counts as a filter */
 const nDates30=()=>$('nTo').value===bizDate()&&$('nFrom').value===addDays(bizDate(),-29);
-const nDepts=()=>isMgmt()?ALL_DEPTS:uniq([...noteSee(),...allItems().map(x=>x.dept)]);
+const nDepts=()=>isMgmt()?myAll():uniq([...noteSee(),...allItems().map(x=>x.dept)]);
 function drawNoteFil(list){
   const put=(id,h,v)=>{const s=$(id);if(s.dataset.h!==h){s.innerHTML=h;s.dataset.h=h}s.value=v},O=(v,t,n,cur)=>`<option value="${esc(v)}" data-n="${n}">${esc(t)}${v===cur?'':` (${n})`}</option>`;
   const mine=uniq(nDepts().map(d=>deptOf(d).b)),bs=BRANCHES.filter(b=>mine.includes(b.id)),by=k=>bs.filter(b=>b.brand===k),inK=list.filter(inKindN),cnt=f=>inK.filter(f).length;
@@ -4638,54 +5065,67 @@ function drawNoteFil(list){
   put('nPlace',O('',L('كل الفروع','All branches'),inK.length,nPlace)+[['KENZO','كنزو','Kenzo'],['QAF','قاف','Qaf']].map(k=>{const l=by(k[0]);return !l.length?'':`<optgroup label="${esc(L(k[1],k[2]))}">${l.length>1?O('B:'+k[0],L('كل فروع '+k[1],'All '+k[2]),cnt(x=>noteBrand(x)===k[0]),nPlace):''}${l.map(b=>O(b.id,brL(b.id),cnt(x=>deptOf(x.dept).b===b.id),nPlace)).join('')}</optgroup>`}).join(''),nPlace);
   $('nPlace').hidden=bs.length<2;
   const here=list.filter(inPlaceN);
-  put('nKind',O('',L('كل التصنيفات','All categories'),here.length,nKindV)+KG.map(g=>O(g[0],L(g[1],g[2]),here.filter(x=>x.t==='inc'&&kgOf(x.kind)===g[0]).length,nKindV)).join(''),nKindV);
-  const on=[nFilter!=='open',!nDates30()].filter(Boolean).length,b=$('nMore');b.querySelector('b').hidden=!on;b.querySelector('b').textContent=on;b.setAttribute('aria-expanded',!$('nMoreBox').hidden);$('nClear').hidden=!on;
-  const st=allItems().filter(x=>x.star&&x.t!=='rep').length;$('nStarB').hidden=!starNav()&&!st;$('nStarB').innerHTML=`<span class="stx">★</span> ${esc(L('المهم','Important'))} (${st})`;
+  put('nKind',O('',L('الكل','All'),here.length,nKindV)+KG.map(g=>O(g[0],L(g[1],g[2]),here.filter(x=>x.t==='inc'&&kgOf(x.kind)===g[0]).length,nKindV)).join(''),nKindV);
+  const dk=nDayK();put('nDay',[['30',L('30 يوم','30 days')],['0',L('اليوم','Today')],['1',L('أمس','Yesterday')],['7',L('7 أيام','7 days')],['x',L('تحديد تاريخ','Choose')]].map(o=>`<option value="${o[0]}">${esc(o[1])}</option>`).join(''),dk);$('nDates').hidden=dk!=='x';
+  put('nSt',[['new',L('الجديدة','New')],['open',L('للمراجعة','To review')],['done',L('تمت المراجعة','Reviewed')],['all',L('الكل','All')]].map(o=>`<option value="${o[0]}">${esc(o[1])}</option>`).join(''),nFilter);
+  $('nClear').hidden=['new','open'].includes(nFilter)&&dk==='30'&&!nKindV;
+  const st=allItems().filter(x=>x.star&&x.t!=='rep'&&inPlaceN(x)).length;$('nStarB').hidden=!starNav()&&!st;$('nStarB').innerHTML=`<span class="stx">★</span> ${esc('')} ${st}`;$('nStarB').setAttribute('aria-label',L('المهم: ','Important: ')+st);
   const names=uniq(allItems().filter(x=>x.t!=='rep').map(x=>x.byName).filter(Boolean)).sort().map(n=>`<option value="${esc(n)}"></option>`).join('');if($('nNames').dataset.h!==names){$('nNames').innerHTML=names;$('nNames').dataset.h=names}
 }
 const redrawNotes=()=>{renderNotes();langify($('v-notes'))};
 ['nPlace','nKind'].forEach(id=>$(id).addEventListener('change',e=>{if(id==='nPlace')nPlace=e.target.value;else nKindV=e.target.value;redrawNotes()}));
 {let t=0;$('nBy').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(redrawNotes,180)})}
-$('nMore').onclick=()=>{$('nMoreBox').hidden=!$('nMoreBox').hidden;$('nMore').setAttribute('aria-expanded',!$('nMoreBox').hidden)};
-$('nClear').onclick=()=>{$('nTo').value=bizDate();$('nFrom').value=addDays(bizDate(),-29);document.querySelector('#nChips [data-s=open]').click()};
+/* which choice of the date list the two dates are now; nAsk: "choose dates" was picked, whatever they are */
+let nAsk=false;
+const nDayK=()=>{if(nAsk)return 'x';const f=$('nFrom').value,t=$('nTo').value,d=bizDate(),y=addDays(d,-1);return t===y&&f===y?'1':t!==d?'x':f===d?'0':f===addDays(d,-6)?'7':f===addDays(d,-29)?'30':'x'};
+$('nDay').addEventListener('change',e=>{const k=e.target.value,d=bizDate();nAsk=k==='x';if(!nAsk){$('nTo').value=k==='1'?addDays(d,-1):d;$('nFrom').value=addDays(d,k==='30'?-29:k==='7'?-6:k==='1'?-1:0)}redrawNotes();hydratePhotos();if(nAsk)$('nFrom').focus()});
+$('nSt').addEventListener('change',e=>document.querySelector(`#nChips [data-s=${e.target.value}]`).click());
+$('nClear').onclick=()=>{nKindV='';nAsk=false;$('nTo').value=bizDate();$('nFrom').value=addDays(bizDate(),-29);document.querySelector('#nChips [data-s=open]').click();nAuto=true;redrawNotes()};
 /* "T15", "t-15" and "15" all find note 15; anything else is a name */
 const noKey=s=>fold(s).replace(/[^\p{L}\p{N}]/gu,'');
 const byOrNo=(x,q)=>/\d/.test(q)?!!x.no&&(noKey(x.no)===q||(/^\d+$/.test(q)&&noKey(x.no).replace(/^\p{L}+/u,'')===q)):noKey(x.byName).includes(q);
+/* the page opens on what this person has not opened yet; with nothing new, on what waits for review */
+const nNew=x=>freshX(x)||urgOpen(x);
+function nStart(){if(!nAuto)return;const f=$('nFrom').value,t=$('nTo').value,n=allItems().some(x=>['inc','quick'].includes(x.t)&&freshX(x)&&inPlaceN(x)&&inKindN(x)&&(!f||x.date>=f)&&(!t||x.date<=t));nFilter=n?'new':'open';if(loaded())nAuto=false;document.querySelectorAll('#nChips .chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.s===nFilter?'true':'false'))}
 function renderNotes(){
-  const q=noKey($('nBy').value),d30=nDates30(),st=q&&nFilter==='open'?'all':nFilter,t=$('nTo').value;
+  nStart();
+  const q=noKey($('nBy').value),d30=nDates30(),st=q&&nFilter!=='done'?'all':nFilter,t=$('nTo').value;
   /* a name or a number is looked for in every state, and further back */
   const f=q&&d30?addDays(bizDate(),-89):$('nFrom').value;
   if(f)needFrom(f);
   const N=allItems().filter(x=>['inc','quick'].includes(x.t)&&(!q||byOrNo(x,q)));
-  const all=N.filter(x=>(st==='all'||(st==='done')===(x.status==='done'))&&(!f||x.date>=f||(d30&&urgOpen(x)))&&(!t||x.date<=t)).sort(sortInc);
+  const all=N.filter(x=>(st==='all'||(st==='new'?nNew(x):(st==='done')===(x.status==='done')))&&(!f||x.date>=f||(d30&&urgOpen(x)))&&(!t||x.date<=t)).sort(sortInc);
   drawNoteFil(all);
   {const l=(STAT&&STAT.list||[]).filter(x=>x.n>0);$('nStat').hidden=!l.length;$('nStat').innerHTML=l.length?`<b>${esc(L('ملاحظات محفوظة لم تُرسل منذ أكثر من 3 أيام','Saved notes not sent for more than 3 days'))}</b> ${l.map(x=>`<span class="nw">${esc(x.name)}: <b>${esc(x.n)}</b></span>`).join(' · ')}<small>${esc(L('العدد فقط، المحتوى عند صاحبها','Only the number; the content stays with its writer'))}</small>`:''}
   const both=all.filter(x=>inPlaceN(x)&&inKindN(x)),ur=q||st==='done'?[]:both.filter(urgOpen),rest=both.filter(x=>!ur.includes(x));
   $('nUrg').innerHTML=urgBox('notes',ur);
-  $('nInfo').textContent=(q?L('النتائج: ','Found: '):st==='open'?L('بانتظار المراجعة: ','To review: '):st==='done'?L('تمت مراجعتها: ','Reviewed: '):L('كل الملاحظات: ','All notes: '))+both.length+(ur.length?L(`، منها ${ur.length} عاجلة`,`, ${ur.length} urgent`):'')+(q&&d30?' · '+L('آخر 90 يوماً','last 90 days'):d30?' · '+L('آخر 30 يوماً','last 30 days'):$('nFrom').value||t?' · '+[$('nFrom').value,t].filter(Boolean).join(' → '):'');
-  keepTyping('nList',rest.length||!ur.length?waiting(loaded(),rest.map(noteMini).join(''),q?'لا توجد نتائج · No results':st==='open'?'لا توجد ملاحظات بانتظار المراجعة ✓ · No notes to review':'لا يوجد شيء هنا · Nothing here'):'');
+  $('nInfo').textContent=(q?L('النتائج: ','Found: '):st==='new'?(ur.length?L('الجديدة والعاجلة: ','New and urgent: '):L('الجديدة: ','New: ')):st==='open'?L('بانتظار المراجعة: ','To review: '):st==='done'?L('تمت مراجعتها: ','Reviewed: '):L('كل الملاحظات: ','All notes: '))+both.length+(ur.length?L(`، منها ${ur.length} عاجلة`,`, ${ur.length} urgent`):'')+(q&&d30?' · '+L('آخر 90 يوماً','last 90 days'):d30?' · '+L('آخر 30 يوماً','last 30 days'):$('nFrom').value||t?' · '+[$('nFrom').value,t].filter(Boolean).join(' → '):'');
+  keepTyping('nList',rest.length||!ur.length?waiting(loaded(),dayList('notes:'+st,rest,noteMini,{all:!!q,older:!f&&!t}),q?'لا توجد نتائج · No results':st==='new'?'لا توجد ملاحظات جديدة ✓ · No new notes':st==='open'?'لا توجد ملاحظات بانتظار المراجعة ✓ · No notes to review':'لا يوجد شيء هنا · Nothing here'):'');
 }
 function renderAnalysis(){
+  {const s=$('aBranch'),l=BR.filter(b=>myBranches().includes(b[0])),k=LANG+l.map(b=>b[0]).join();if(s.dataset.k!==k){const v=s.value;s.dataset.k=k;s.innerHTML=opts(l,'','كل الفروع · All');langify(s);s.value=l.some(b=>b[0]===v)?v:''}}
   const from=$('aFrom').value,to=$('aTo').value,br=$('aBranch').value;
   if(!from||!to||from>to){$('aLead').textContent='اختر فترة صحيحة · Choose a valid period';return}
   needFrom(from);
   const inRange=x=>x.date>=from&&x.date<=to&&(!br||deptOf(x.dept).b===br);
   /* final figures: only the days the accountant approved, and the bills that were checked */
   const items=allItems().filter(x=>inRange(x)&&!(aFinal&&x.t==='rep'&&deptOf(x.dept).sales)),fm=aFinal?finalMoney(inRange):null;
-  const st=stats(items,aFinal?fm:allMoney().filter(inRange),allBuys().filter(x=>inRange(x)&&(!aFinal||x.chk))),days=daysBetween(from,to);
+  const st=stats(items,aFinal?fm:allMoney().filter(inRange),allBuys().filter(x=>inRange(x)&&(!aFinal||x.chk)),allStock().filter(x=>inRange(x)&&(!aFinal||x.chk))),days=daysBetween(from,to);
   document.querySelectorAll('#aMode [data-am]').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.am==='final')===aFinal?'true':'false'));
   {const all=uniq(allCash().filter(x=>!x.void&&inRange(x)).map(x=>deptOf(x.dept).b+'|'+x.date)).length;$('aFinInfo').hidden=!aFinal;$('aFinInfo').textContent=aFinal?L(`اعتمد المحاسب ${fm.length} من ${all} يوم مبيعات. الأيام الباقية غير محسوبة هنا.`,`The accountant approved ${fm.length} of ${all} sales days. The others are not counted here.`):''}
   $('aWin').hidden=!olderBusy();
   const hd=headDepts().filter(d=>!br||deptOf(d).b===br);
-  const got=new Set(st.rep.filter(r=>hd.includes(r.dept)).map(r=>r.dept+'|'+r.date));
-  const comply=hd.length?pctf(got.size,hd.length*days):null;
+  /* a day counts once it is over in that branch; today's report counts as soon as it arrives */
+  const gotOf=d=>new Set(st.rep.filter(r=>r.dept===d).map(r=>r.date)),dueOf=d=>{const y=addDays(bizDate(deptOf(d).b),-1),l=to<y?to:y,g=gotOf(d);return Math.max(0,from<=l?daysBetween(from,l):0)+[...g].filter(x=>x>l).length};
+  const RP=hd.map(d=>({d,n:gotOf(d).size,due:dueOf(d)})),gotN=sum(RP,x=>x.n),dueN=sum(RP,x=>x.due),comply=dueN?pctf(gotN,dueN):null;
   const solvedP=st.inc.length?pctf(st.solved,st.inc.length):null;
   const guestTot=st.compl+st.praise;
   const stk=isStock(br);['aCh','aLoss','aComp','aItems','aMix','aGuest'].forEach(i=>$(i).closest('.panel').hidden=stk);
+  if(!st.inc.some(i=>i.kind==='comp'))$('aComp').closest('.panel').hidden=true;
   $('aLead').hidden=stk;
   $('aKpis').innerHTML=stk?stockFigs(br,from,to)+fig(String(st.inc.length),'ملاحظات · Notes','','','notes')+fig(String(st.openUrgent),'عاجلة مفتوحة · Urgent and open','',st.openUrgent?'bad':'','urgent'):figCards(st)
     +fig(sar(st.loss),'مجموع الخسائر (ريال) · Total losses (SAR)',ofSales(st.loss,st),st.loss?'warn':'','loss')
-    +fig(pfmt(comply),'التقارير المرسلة · Reports sent',hd.length?`وصل ${got.size} من ${hd.length*days} تقرير مطلوب · ${got.size} of ${hd.length*days} expected reports`:'لم ينضم رؤساء الأقسام بعد · No heads have joined yet',comply==null?'':comply<90?'bad':'good','reps')
+    +fig(pfmt(comply),'التقارير المرسلة · Reports sent',hd.length?dueN?`وصل ${gotN} من ${dueN} تقرير مطلوب · ${gotN} of ${dueN} expected reports`:'اليوم لم ينتهِ بعد · The day is not over yet':'لم ينضم رؤساء الأقسام بعد · No heads have joined yet',comply==null?'':comply<90?'bad':'good','reps')
     +fig(pfmt(solvedP),'ملاحظات تمت مراجعتها · Reviewed notes',st.avgH!=null?`متوسط ${Math.round(st.avgH*10)/10} ساعة · avg ${Math.round(st.avgH*10)/10} hours`:'','','solved')
     +fig(pfmt(guestTot?pctf(st.praise,guestTot):null),'رضا الضيوف · Guest satisfaction',guestTot?`الإشادات ${st.praise} من أصل ${guestTot}، والشكاوى ${st.compl} · ${st.praise} compliments out of ${guestTot} comments, the other ${st.compl} are complaints`:'لا توجد آراء بعد · No comments yet',guestTot?(st.praise>=st.compl?'good':'bad'):'','guest')
     +fig(st.wait==null?'—':Math.round(st.wait)+L(' دقيقة',' min'),'متوسط الانتظار · Avg. waiting time','','','wait');
@@ -4704,14 +5144,14 @@ function renderAnalysis(){
   $('aSrc').innerHTML=bars(srcRows,null,null,'src');
   $('aDept').innerHTML=bars(countRows(st.inc,i=>i.dept,dname),null,null,'dept');
   $('aCh').innerHTML=bars(countRows(st.inc.filter(i=>i.ch&&(ERR.has(i.kind)||i.kind==='late')),i=>i.ch,k=>lab(CHANNELS,k)),null,null,'ch');
-  $('aLoss').innerHTML=bars([{k:'comp',label:'طلبات مجانية · Free orders',n:st.compV},{k:'wasted',label:'طلبات أُتلفت أو أُلغيت · Wasted or cancelled orders',n:st.wastedV},{k:'err',label:'أخطاء أخرى · Other mistakes',n:st.errV},{k:'waste',label:'هدر المطبخ · Kitchen waste',n:st.wasteV},{k:'cash',label:'عجز عن فودكس · Short against Foodics',n:-st.short}],n=>sar(n)+' SAR',null,'lossk');
+  $('aLoss').innerHTML=bars([{k:'go',label:'الشكاوى والطلبات · Complaints and orders',n:st.goV},{k:'wasted',label:'المخزون والتوريد · Stock and supply',n:st.wastedV},{k:'err',label:'الصيانة وأخرى · Maintenance and other',n:st.errV},{k:'waste',label:'الهدر وانتهاء الصلاحية · Waste and expiry',n:st.wasteV},{k:'cash',label:'عجز عن فودكس · Short against Foodics',n:-st.short}],n=>sar(n)+' SAR',null,'lossk');
   $('aComp').innerHTML=bars(countRows(st.inc.filter(i=>i.kind==='comp'),i=>i.reason||'other',k=>lab(COMP_R,k),i=>i.value),n=>sar(n)+' SAR',null,'compr');
   const itemsRows=countRows(st.inc.filter(i=>ERR.has(i.kind)&&i.item),i=>i.item.trim().toLowerCase());
   itemsRows.forEach(r=>{const x=st.inc.find(i=>i.item&&i.item.trim().toLowerCase()===r.k);r.label=x?x.item:r.k});
   $('aItems').innerHTML=bars(itemsRows,null,null,'item');
   $('aMix').innerHTML=bars(PAY.map(p=>({k:p[0],label:L(p[1],p[2]),n:st.sd.reduce((t,r)=>t+(r.mix[p[0]]||0),0)})),n=>sar(n)+' SAR',null,'mix');
   $('aGuest').innerHTML=bars([{k:'praise',label:'إشادات · Compliments',n:st.praise},{k:'compl',label:'شكاوى · Complaints',n:st.compl}],null,k=>k==='compl','guestk');
-  $('aComply').innerHTML=hd.length?hd.map(dp=>{const n=new Set(st.rep.filter(r=>r.dept===dp).map(r=>r.date)).size,p=pctf(n,days);return `<div class="br${p<90?' hot':''}"><span>${esc(dname(dp))}</span><span class="bt"><i style="width:${Math.min(100,p).toFixed(1)}%"></i></span><b>${n}/${days} · ${pfmt(p)}</b></div>`}).join(''):'<p class="muted">لم ينضم رؤساء الأقسام بعد · No heads have joined yet</p>';
+  $('aComply').innerHTML=hd.length?RP.filter(x=>x.due).map(({d:dp,n,due})=>{const p=pctf(n,due);return `<div class="br${p<90?' hot':''}"><span>${esc(dname(dp))}</span><span class="bt"><i style="width:${Math.min(100,p).toFixed(1)}%"></i></span><b>${n}/${due} · ${pfmt(p)}</b></div>`}).join('')||'<p class="muted">اليوم لم ينتهِ بعد · The day is not over yet</p>':'<p class="muted">لم ينضم رؤساء الأقسام بعد · No heads have joined yet</p>';
   const n=Math.min(days,62),start=addDays(to,-(n-1)),pts=[];
   for(let i=0;i<n;i++){const d=addDays(start,i);pts.push([d,st.inc.filter(x=>x.date===d).length])}
   const max=Math.max(1,...pts.map(p=>p[1]));
@@ -4737,66 +5177,87 @@ const PERMS=[['dep','صلاحية الإيداع في البنك','Can deposit c
   ['mnt','مسؤول صيانة أيضاً','Also a maintenance officer',()=>[...SEE_ROLES,'execchef',...CREW_ROLES]],['pen','صلاحية إرسال الجزاءات','Can send penalties',()=>PEN_ROLES],['xn','يشوف باقي الملاحظات (غير المطبخ)','Also reads the other notes (not only the kitchen)',()=>['execchef']],['xf','يشوف التقارير المالية (التقفيلات والفواتير، آخر 15 يوم)','Also reads the financial reports (closings and bills, last 15 days)',()=>['execchef']],['dl','تنزيل ومشاركة ما يراه من الملاحظات والتقارير','Can download and share the notes and reports they see',()=>[...SEE_ROLES,'execchef',...CREW_ROLES,'maint']]];
 const hasPerms=r=>SEE_ROLES.includes(r)||PERMS.some(p=>p[3]().includes(r)),permN=u=>PERMS.filter(p=>u[p[0]]===true&&p[3]().includes(u.role)).length+(SEE_ROLES.includes(u.role)&&(u.see||[]).length?1:0);
 /* why this job cannot be in this branch; empty when it can */
-function brErr(r,b){
+/* a warehouse officer's first branch has the warehouse; the others are the branches it works for */
+function brErr(r,b,more){
   if((BRANCHES.find(x=>x.id===b)||{}).off)return L('هذا الفرع مغلق','This branch is closed');
-  if(r==='whead'&&!whOf(b))return L('لا يوجد مستودع في هذا الفرع','This branch has no warehouse');
+  if(r==='whead'&&!more&&!whOf(b))return L('لا يوجد مستودع في هذا الفرع','This branch has no warehouse');
   if(CHEFS.includes(r)&&!kitchensOf(b).length)return L('لا يوجد مطبخ في هذا الفرع','This branch has no kitchen');
   if(CREW_ROLES.includes(r))return crewDept(r,b)?'':L('لا يوجد قسم مناسب في هذا الفرع','This branch has no department for that job');
   if(STAFF_ROLES.includes(r)&&!salesDeptsOf(b).length)return L('الكاشير والكابتن يكونون في فرع فيه مبيعات','Cashiers and order captains work in a branch with sales');
   return '';
 }
 /* more than one branch: a list with a + button */
-const xbOpts=(r,v)=>opts(BR.filter(b=>b[0]===v||!brErr(r,b[0])),v,CHOOSE);
+/* a branch already chosen for this person leaves the other lists */
+const xbOpts=(r,v,used)=>opts(BR.filter(b=>b[0]===v||(!brErr(r,b[0],true)&&!(used||[]).includes(b[0]))),v,CHOOSE);
 const xbRow=(r,v)=>`<div class="xb"><select data-xb aria-label="${esc(L('فرع آخر','Another branch'))}">${xbOpts(r,v)}</select><button type="button" class="linkbtn" data-xbdel aria-label="${esc(L('إزالة الفرع','Remove the branch'))}">✕</button></div>`;
 function xbBox(u){const r=u.role,l=optBr(r)?userBranches(u):userBranches(u).slice(1);
-  return `<div class="xbbox" data-xbbox${needBr(r)||optBr(r)?'':' hidden'}><b data-xbt></b><div data-xbs>${l.map(b=>xbRow(r,b)).join('')}</div><button type="button" class="btn ghost small" data-xbadd>➕ ${esc(L('أضف فرعاً','Add a branch'))}</button><p class="hint" data-xbh></p></div>`}
+  return `<div class="xbbox" data-xbbox${needBr(r)||optBr(r)?'':' hidden'}><b data-xbt></b><div data-xbs>${l.map(b=>xbRow(r,b)).join('')}</div><button type="button" class="btn ghost small" data-xbadd>➕ ${esc(L('أضف فرعاً','Add a branch'))}</button> <button type="button" class="btn ghost small" data-xball>${esc(L('أضف كل الفروع','Add every branch'))}</button><p class="hint" data-xbh></p></div>`}
+const xbFree=(r,bs)=>BRANCHES.filter(b=>!b.off&&!bs.includes(b.id)&&!brErr(r,b.id,true)).map(b=>b.id);
 function xbDraw(box){
   const r=box.querySelector('[data-role]').value,x=box.querySelector('[data-xbbox]'),sel=[...x.querySelectorAll('[data-xb]')],show=needBr(r)||optBr(r);
   x.hidden=!show;if(!show)return;
-  sel.forEach(s=>{const v=s.value,h=r+LANG;if(s.dataset.r!==h){s.dataset.r=h;s.innerHTML=xbOpts(r,v);s.value=v;langify(s)}});
+  /* the first branch changed to one that is also below: it stays once */
+  const main=needBr(r)?box.querySelector('[data-branch]').value:'',seen=new Set([main]);
+  for(const s of sel.slice()){if(s.value&&seen.has(s.value)){s.closest('.xb').remove();sel.splice(sel.indexOf(s),1)}else seen.add(s.value)}
+  const all=[main,...sel.map(s=>s.value)].filter(Boolean);
+  sel.forEach(s=>{const v=s.value,used=all.filter(b=>b!==v),h=r+LANG+used.join();if(s.dataset.r!==h){s.dataset.r=h;s.innerHTML=xbOpts(r,v,used);s.value=v;langify(s)}});
   const bs=uniq([needBr(r)?box.querySelector('[data-branch]').value:'',...sel.map(s=>s.value)]).filter(Boolean),mix=uniq(bs.map(brandIs)).length>1;
   x.querySelector('[data-xbt]').textContent=optBr(r)?L('الفروع','Branches'):sel.length?L('فروع أخرى','Other branches'):'';
-  const h=x.querySelector('[data-xbh]');h.textContent=mix?'⚠ '+L('هذا الشخص بيشوف قاف وكنزو','This person will see both Qaf and Kenzo'):optBr(r)&&!bs.length?(r==='maint'?L('بدون اختيار: كل الفروع','None chosen: every branch'):L('بدون اختيار: كل مطابخ كنزو والمطبخ المركزي','None chosen: every Kenzo kitchen and the main kitchen')):'';h.hidden=!h.textContent;
+  const h=x.querySelector('[data-xbh]');h.textContent=!bs.length&&optBr(r)?L('بدون فروع لا يرى شيئاً. أضف كل فرع يكون مسؤولاً عنه.','With no branches they see nothing. Add each branch they are responsible for.'):mix&&!optBr(r)&&r!=='whead'?'⚠ '+L('هذا الشخص بيشوف قاف وكنزو','This person will see both Qaf and Kenzo'):'';h.hidden=!h.textContent;
+  /* one empty list at a time, and none when nothing is left to add */
+  x.querySelector('[data-xbadd]').hidden=!xbFree(r,bs).length||sel.some(s=>!s.value);
+  x.querySelector('[data-xball]').hidden=!(optBr(r)||r==='whead')||!xbFree(r,bs).length;
 }
 document.addEventListener('click',e=>{
-  const add=e.target.closest('#pList [data-xbadd]'),del=e.target.closest('#pList [data-xbdel]');if(!add&&!del)return;
+  const add=e.target.closest('#pList [data-xbadd]'),del=e.target.closest('#pList [data-xbdel]'),every=e.target.closest('#pList [data-xball]');if(!add&&!del&&!every)return;
   const box=e.target.closest('[data-uid]'),s=box.querySelector('[data-xbs]');box.dataset.dirty='1';
-  if(add){s.insertAdjacentHTML('beforeend',xbRow(box.querySelector('[data-role]').value,''));langify(s.lastElementChild);s.lastElementChild.querySelector('select').focus()}else del.closest('.xb').remove();
-  xbDraw(box);
+  if(every){const r=box.querySelector('[data-role]').value;[...s.querySelectorAll('[data-xb]')].filter(n=>!n.value).forEach(n=>n.closest('.xb').remove());const bs=[needBr(r)?box.querySelector('[data-branch]').value:'',...[...s.querySelectorAll('[data-xb]')].map(n=>n.value)];s.insertAdjacentHTML('beforeend',xbFree(r,bs).map(b=>xbRow(r,b)).join(''));langify(s)}
+  else if(add){s.insertAdjacentHTML('beforeend',xbRow(box.querySelector('[data-role]').value,''));langify(s.lastElementChild);s.lastElementChild.querySelector('select').focus()}else del.closest('.xb').remove();
+  box.querySelector('[data-umsg]').textContent='';xbDraw(box);
 });
 /* the main user's app keeps what follows from the job and the branches right, also when a branch is added or closed */
-let peopleKey='';
+let peopleKey='',plAdding=false;
 async function syncPeople(){
-  if(role!=='owner'||viewAs||!fs)return;const J=v=>JSON.stringify(v||[]);
-  const l=Object.entries(users).filter(([,u])=>CHEFS.includes(u.role)||(u.branches||[]).length).map(([id,u])=>[id,u,derive(u)]).filter(([,u,d])=>(u.dept||'')!==d.dept||['depts','branches','brands','seeN','seeF'].some(k=>J(u[k])!==J(d[k])));
+  if(role!=='owner'||viewAs||!fs||plAdding)return;const J=v=>JSON.stringify(v||[]);
+  const l=Object.entries(users).filter(([,u])=>u.role!=='owner').filter(([,u])=>CHEFS.includes(u.role)||(u.branches||[]).length).map(([id,u])=>[id,u,derive(u)]).filter(([,u,d])=>(u.dept||'')!==d.dept||['depts','branches','brands','seeN','seeF'].some(k=>J(u[k])!==J(d[k])));
   const k=JSON.stringify(l.map(([id,,d])=>[id,d]));if(!l.length||k===peopleKey)return;peopleKey=k;
   for(const [id,,d] of l)try{await fs.doc('users/'+id).update(d)}catch(err){peopleKey='';return}
 }
+/* the people who run every branch, or have no branch of their own */
+const teamWait=u=>u.role==='pending'||LEGACY_ROLES.includes(u.role)||!u.role||(u.role!=='off'&&!userBranches(u).length);
+const teamG={};
 function renderTeamRows(){
-  const ids=Object.keys(users).sort((a,b)=>((users[a].role==='pending')?0:1)-((users[b].role==='pending')?0:1)||String(users[a].name||'').localeCompare(String(users[b].name||'')));
-  $('pList').innerHTML=ids.length?ids.map(id=>{
+  const rk=u=>{const i=ROLE_ORDER.indexOf(u.role);return i<0?99:i},ids=Object.keys(users).sort((a,b)=>rk(users[a])-rk(users[b])||String(users[a].name||'').localeCompare(String(users[b].name||'')));
+  const P=id=>{
     const u=users[id];
-    if(u.role==='owner')return `<div class="person"><div><b>${esc(u.name||u.email)}</b><div class="muted">${esc(u.email||'')} · ${esc(L('المستخدم الرئيسي','Main user'))}</div></div></div>`;
-    return `<details class="person" data-uid="${esc(id)}"${teamOpen[id]?' open':''}><summary data-raw><span><b>${esc(u.name||L('بدون اسم','No name'))}</b><small>${esc(u.role==='pending'?L('اختر وظيفته وفرعه','Choose the job and the branch'):roleText(u))}</small></span>${u.role==='pending'?`<span class="tag a">${esc(L('ينتظر موافقتك','Waiting for you'))}</span>`:u.role==='off'?`<span class="tag r">${esc(L('موقوف','Stopped'))}</span>`:''}</summary><div class="pin"><div class="muted" dir="ltr" style="text-align:start">${esc(u.email||'')}</div>
-      <div class="grid"><div><label for="ro_${esc(id)}">الوظيفة · Role</label><select id="ro_${esc(id)}" data-role>${LEGACY_ROLES.includes(u.role)?`<option value="${esc(u.role)}" selected>${esc(L('وظيفة قديمة: اختر الجديدة','Old role: choose the new one'))}</option>`:''}${opts(ROLES,u.role||'pending')}</select></div>
+    return `<details class="person" data-uid="${esc(id)}"${teamOpen[id]?' open':''}><summary data-raw><span><b>${esc(u.name||L('بدون اسم','No name'))}</b><small>${esc(u.role==='pending'?L('اختر وظيفته وفرعه','Choose the job and the branch'):roleText(u)+(teamWait(u)&&optBr(u.role)?' — '+L('أضف فروعه','add the branches'):''))}</small></span>${u.role==='pending'?`<span class="tag a">${esc(L('ينتظر موافقتك','Waiting for you'))}</span>`:u.role==='off'?`<span class="tag r">${esc(L('موقوف','Stopped'))}</span>`:''}</summary><div class="pin"><div class="muted" dir="ltr" style="text-align:start">${esc(u.email||'')}</div>
+      <div class="grid"><div${u.role==='owner'?' hidden':''}><label for="ro_${esc(id)}">الوظيفة · Role</label><select id="ro_${esc(id)}" data-role>${LEGACY_ROLES.includes(u.role)?`<option value="${esc(u.role)}" selected>${esc(L('وظيفة قديمة: اختر الجديدة','Old role: choose the new one'))}</option>`:''}${u.role==='owner'?`<option value="owner" selected></option>`:opts(ROLES,u.role||'pending')}</select></div>
       <div${LEGACY_ROLES.includes(u.role)?'':' hidden'} data-deptbox><label for="de_${esc(id)}">القسم · Department</label><select id="de_${esc(id)}" data-dept>${opts(DEPT_O,u.dept||'',CHOOSE)}</select></div>
       <div${needBr(u.role)?'':' hidden'} data-brbox><label for="br_${esc(id)}">الفرع · Branch</label><select id="br_${esc(id)}" data-branch>${opts(BR.filter(b=>b[0]===u.branch||!(BRANCHES.find(x=>x.id===b[0])||{}).off),u.branch||(u.dept?deptOf(u.dept).b:u.role==='whead'?'wh':''),CHOOSE)}</select></div>
       ${xbBox(u)}
       <details class="see perms" data-permbox${hasPerms(u.role)?'':' hidden'}><summary>${esc(L('الصلاحيات','Permissions'))}${permN(u)?` <span class="pill">${permN(u)}</span>`:''}</summary><div class="perml"><p class="hint" data-penauto${PEN_AUTO.includes(u.role)?'':' hidden'}>✓ ${esc(L('إرسال الجزاءات مفعّل لهذه الوظيفة','This job can always send penalties'))}</p>${PERMS.map(p=>`<label class="check" style="margin:0"${p[3]().includes(u.role)?'':' hidden'} data-${p[0]}box><input type="checkbox" data-${p[0]}${u[p[0]]===true?' checked':''}><span>${esc(L(p[1],p[2]))}</span></label>`).join('')}${seeBox(id,u)}</div></details>
       ${['off','pending'].includes(u.role)?`<div><button class="link" type="button" data-deluser>${esc(L('حذف الحساب','Delete the account'))}</button></div>`:''}
       <div><button class="btn small" type="button" data-saveuser>حفظ · Save</button> <span class="msg" data-umsg role="status"${Date.now()-(savedAt[id]||0)<5000?' style="color:var(--ok)"':''}>${Date.now()-(savedAt[id]||0)<5000?esc(L('تم الحفظ ✓','Saved ✓')):''}</span></div></div></details>`;
-  }).join(''):'<div class="empty">لم ينضم أحد بعد · Nobody has joined yet</div>';
+  };
+  const S={wait:[],mgmt:[],off:[]},also={};BRANCHES.forEach(b=>{S['b:'+b.id]=[];also[b.id]=[]});
+  ids.forEach(id=>{const u=users[id],bs=userBranches(u);if(teamWait(u))S.wait.push(id);else if(u.role==='off')S.off.push(id);else if(hasAll(u))S.mgmt.push(id);else{S['b:'+bs[0]].push(id);bs.slice(1).forEach(b=>also[b].push(id))}});
+  const G=(k,head,l,x)=>{if(!l.length&&!(x&&x.length))return '';const on=teamG[k]!=null?teamG[k]:k==='wait';
+    return `<details class="tgrp${k==='wait'?' wait1':''}" data-tg="${esc(k)}"${on?' open':''}><summary data-raw>${head}<b class="cnt">${l.length+(x?x.length:0)}</b><i class="nar" aria-hidden="true"></i></summary><div class="tgb">${l.map(P).join('')}${(x||[]).map(id=>`<button type="button" class="irow tlink" data-raw data-tgo="${esc(id)}"><b class="t">${esc(users[id].name||users[id].email||'')}</b><span class="v"></span><small>${esc(roleText(users[id]))}</small></button>`).join('')}</div></details>`};
+  $('pList').innerHTML=ids.length?G('wait',`<b>${esc(L('بدون وظيفة أو فروع','No job or no branches yet'))}</b>`,S.wait)+G('mgmt',`<b>${esc(L('مسؤولون عن كل الفروع','Responsible for every branch'))}</b>`,S.mgmt)+BRANCHES.map(b=>G('b:'+b.id,brT(b.id),S['b:'+b.id],also[b.id])).join('')+G('off',`<b>${esc(L('حسابات موقوفة','Stopped accounts'))}</b>`,S.off)
+    :'<div class="empty">لم ينضم أحد بعد · Nobody has joined yet</div>';
   document.querySelectorAll('#pList [data-uid]').forEach(xbDraw);
 }
-const teamOpen={};$('pList').addEventListener('toggle',e=>{const d=e.target;if(d.matches('details.person'))teamOpen[d.dataset.uid]=d.open},true);
+const teamOpen={};$('pList').addEventListener('toggle',e=>{const d=e.target;if(d.matches('details.person'))teamOpen[d.dataset.uid]=d.open;if(d.matches('details.tgrp'))teamG[d.dataset.tg]=d.open},true);
+/* someone in two branches has one card, under the first; the other branch leads to it */
+$('pList').addEventListener('click',e=>{const b=e.target.closest('[data-tgo]');if(!b)return;const c=$('pList').querySelector(`.person[data-uid="${CSS.escape(b.dataset.tgo)}"]`);if(!c)return;c.closest('.tgrp').open=true;c.open=true;c.scrollIntoView({block:'center'});c.querySelector('summary').focus({preventScroll:true})});
 /* data arrives in many small pieces: the page is drawn once for all of them, not once for each */
 let soon=0;
 function renderSoon(){if(!soon)soon=setTimeout(()=>{soon=0;render()},60)}
 function render(){
   updateBadges();
-  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,repset:renderRepSet,house:renderHouse,quick:renderQuick,maint:renderMaint,labour:renderLabour,devices:renderDevs,device:renderDev,shares:renderShares,crew:renderCrew,tasks:renderTasks,export:renderExport,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,team:renderTeam,places:renderBranches,viewas:renderViewAs,
+  ({item:renderItem,star:renderStar,search:renderSearch,drill:renderDrill,home:renderHome,fabset:renderFabset,repset:renderRepSet,house:renderHouse,quick:renderQuick,maint:renderMaint,labour:renderLabour,devices:renderDevs,device:renderDev,shares:renderShares,crew:renderCrew,tasks:renderTasks,reports:renderReports,rp:renderRp,cb:renderCB,people:renderPeople,week:renderWeek,hand:renderHand,dep:renderDepPage,review:renderReview,mine:renderMine,today:renderToday,notes:renderNotes,analysis:renderAnalysis,team:renderTeam,places:renderBranches,viewas:renderViewAs,
     finance:renderFinance,penalties:renderPenalties,messages:renderMessages,buys:renderBuys,drinks:renderDrinks,drink:renderDrinkForm,accrep:renderAccForm}[current]||(()=>{}))();
-  drawStarIn();drawFilters();
+  drawStarIn();drawFilters();drawTake();
   PICKERS.forEach(p=>p.draw());hydratePhotos();hydrateFiles();
 }
 
@@ -4805,7 +5266,7 @@ function route(){
   if(!role){document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='v-loading');document.body.classList.add('nonav');return}
   const h0=location.hash.slice(1);let v=goneTo(h0);if(v!==h0)history.replaceState(null,'','#'+v);
   if(!allowedView(v))v=HOME[role]||'home';
-  const moved=v!==current;current=v;
+  const moved=v!==current;if(moved)openOnNew(v,['item','drill','device'].includes(current));current=v;
   document.querySelectorAll('.view').forEach(x=>x.hidden=x.id!=='v-'+v);
   buildNav(v);
   if(moved){scrollTo({top:0});if($('note').classList.contains('ok'))note('')}
@@ -4872,10 +5333,15 @@ document.addEventListener('click',async e=>{
     if(LEGACY_ROLES.includes(r))return bad(L('اختر وظيفة من القائمة الجديدة','Choose a role from the new list'));
     if(needBr(r)&&!br)return bad(L('اختر الفرع','Choose the branch'));
     const more=needBr(r)||optBr(r)?[...box.querySelectorAll('[data-xb]')].map(x=>x.value):[];
+    if(optBr(r)&&!more.length)return bad(L('أضف فرعاً واحداً على الأقل','Add at least one branch'));
     if(more.some(b=>!b))return bad(L('اختر الفرع أو اضغط ✕','Choose the branch, or tap ✕'));
     const bs=uniq([needBr(r)?br:'',...more]).filter(Boolean);
-    for(const b of bs){const w=brErr(r,b);if(w)return bad(bs.length>1?brL(b)+': '+w:w)}
+    for(const b of bs){/* a closed branch stays with whoever was responsible for it, for its old reports */
+      if(b!==br&&((users[id]||{}).branches||[]).includes(b)&&(BRANCHES.find(x=>x.id===b)||{}).off)continue;
+      const w=brErr(r,b,b!==bs[0]);if(w)return bad(bs.length>1?brL(b)+': '+w:w)}
     s.disabled=true;
+    /* the main user's own card: only the branches */
+    if(users[id]&&users[id].role==='owner'){try{delete box.dataset.dirty;await fs.doc('users/'+id).update({branches:bs,brands:derive({role:'owner',branches:bs}).brands});savedAt[id]=Date.now();m.textContent=L('تم الحفظ ✓','Saved ✓');m.style.color='var(--ok)'}catch(err){bad(errText(err))}finally{s.disabled=false}return}
     const see=SEE_ROLES.includes(r)?[...box.querySelectorAll('[data-see]:checked')].map(x=>x.value):[];
     const upd={role:r,branch:needBr(r)?br:'',branches:bs,see,offRole:'',...Object.fromEntries(PERMS.map(p=>[p[0],p[3]().includes(r)&&box.querySelector(`[data-${p[0]}]`).checked]))};
     Object.assign(upd,derive(upd));
@@ -4897,18 +5363,18 @@ function seeBox(id,u){
 document.addEventListener('change',e=>{const box=e.target.closest('#pList [data-uid]');if(!box)return;box.dataset.dirty='1';const r=e.target.closest('[data-role]');if(r)teamBoxes(box,r.value);else if(e.target.closest('[data-branch],[data-xb]'))xbDraw(box);
   const all=e.target.closest('[data-seeall]');if(all)box.querySelectorAll(`[data-see][data-br="${all.dataset.seeall}"]`).forEach(x=>x.checked=all.checked);
   const one=e.target.closest('[data-see]');if(one){const a=box.querySelector(`[data-seeall="${one.dataset.br}"]`);if(a)a.checked=[...box.querySelectorAll(`[data-see][data-br="${one.dataset.br}"]`)].every(x=>x.checked)}});
-document.querySelectorAll('#nChips .chip').forEach(c=>c.onclick=()=>{nFilter=c.dataset.s;document.querySelectorAll('#nChips .chip').forEach(x=>x.setAttribute('aria-pressed',x===c?'true':'false'));renderNotes();hydratePhotos()});
+document.querySelectorAll('#nChips .chip').forEach(c=>c.onclick=()=>{nAuto=false;nFilter=c.dataset.s;document.querySelectorAll('#nChips .chip').forEach(x=>x.setAttribute('aria-pressed',x===c?'true':'false'));renderNotes();hydratePhotos()});
 ['nFrom','nTo'].forEach(i=>$(i).addEventListener('change',redrawNotes));
-document.querySelectorAll('#aChips .chip').forEach(c=>c.onclick=()=>{
-  const n=+c.dataset.p,to=bizDate();$('aTo').value=to;$('aFrom').value=addDays(to,-(n-1));
+document.querySelectorAll('#aChips [data-p]').forEach(c=>c.onclick=()=>{
+  setRange('aFrom','aTo',c.dataset.p);
   document.querySelectorAll('#aChips .chip').forEach(x=>x.setAttribute('aria-pressed',x===c?'true':'false'));renderAnalysis();
 });
 ['aFrom','aTo','aBranch'].forEach(i=>$(i).addEventListener('change',()=>{if(i!=='aBranch')document.querySelectorAll('#aChips .chip').forEach(x=>x.setAttribute('aria-pressed','false'));renderAnalysis()}));
-$('aCsv').onclick=()=>{
+function analysisCsv(){
   const from=$('aFrom').value,to=$('aTo').value,br=$('aBranch').value;
   const items=allItems().filter(x=>x.date>=from&&x.date<=to&&(!br||deptOf(x.dept).b===br)).sort((a,b)=>a.at-b.at);
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const head=['No.','Date','Time','Department','By','Record','Category','Type','Guest complained','Allergy','Caused by','Order type','Order','Table','Plate','Guest asked','Sent','Action','Why free','Approved by','Value lost (SAR)','Staff','Details','Urgency','Status','Management reply','Orders'].concat(PAY.map(p=>p[2]),['Card (B)','Apps (C)','Actual net sales','Foodics net sales','Variance','Variance reason'],OPS.map(o=>o[2]),['Waste','Staff mistakes','Running low','Notes','Added items','Cashier','Supervisor']);
+  const head=['No.','Date','Time','Department','By','Record','Category','Type','Guest complained','Allergy','Caused by','Order type','Order','Table','Plate','Guest asked','Sent','Action','Why free','Approved by','Value lost (SAR)','Staff','Details','Urgency','Status','Management reply','Orders'].concat(PAY.map(p=>p[2]),['Card (B)','Apps (C)','Actual sales','Foodics sales','Difference','Reason for the difference'],OPS.map(o=>o[2]),['Waste','Staff mistakes','Running low','Notes','Added items','Cashier','Supervisor']);
   const rows=items.map(x=>{const s=x.sales||{},o=x.ops||{};return [x.no||'',x.date,fmtTime(x.at),dname(x.dept),x.byName,x.t==='inc'?'Note':'End-of-day report',x.t==='inc'?lab(KG,kgOf(x.kind)):'',x.t==='inc'?lab(KINDS,x.kind):'',x.t==='inc'&&isCompl(x)?'Yes':'',x.allergy?'Yes':'',lab(SOURCES,x.src),lab(CHANNELS,x.ch),x.order,x.table,x.item,x.asked,x.sent,lab(ACTIONS,x.action),lab(COMP_R,x.reason),x.appr,x.value,x.staff,x.detail,x.t==='inc'?lab(URG,x.urg):'',x.t==='inc'?(x.status==='done'?'Reviewed':'Open'):'',x.reply,x.orders]
     .concat(PAY.map(p=>s[p[0]]),[s.card,s.apps,s.total,s.foodics,s.diff,s.note],OPS.map(k=>o[k[0]]),[(x.waste||[]).map(w=>`${w.item} ${w.qty??''} ${w.unit} (${lab(WASTE_R,w.reason)})${w.value!=null?' '+w.value+' SAR':''}`).join(' | '),(x.mistakes||[]).map(m=>`${m.who}: ${m.what}${m.action?' → '+m.action:''}`).join(' | '),x.low,x.notes,xqRows(x).map(q=>q.join(': ')).join(' | '),x.cashier,x.sup]).map(q).join(',')});
   csvText(`kenzo-qaf-${from}-to-${to}.csv`,'\ufeff'+[head.map(q).join(','),...rows].join('\r\n'));
@@ -5059,7 +5525,7 @@ else{
     editing=null;showEditing();PICKERS.forEach(p=>p.clear());qRec.clear();iRec.clear();
     mRec.clear();
     /* nothing private stays in the page for the next person on the same phone */
-    if(!u||u.uid!==draftUid){openRef=null;openDev='';['qMine','hQuick','shIn','mList','msgList','itBody','dpWait','dpOld','dvList','dvCard','lyFigs','lyBr','lySh','lyRows'].forEach(i=>{$(i).innerHTML=''});for(const k in fileCache)if(k.includes('/dfiles/'))delete fileCache[k]}
+    if(!u||u.uid!==draftUid){openRef=null;openDev='';['qMine','hQuick','hList','shIn','mList','msgList','itBody','dpWait','dpOld','dvList','dvCard','lyFigs','lyBr','lyRows','rpBody','cList','cFigs','tkIn'].forEach(i=>{$(i).innerHTML=''});payKey='';for(const k in fileCache)if(k.includes('/dfiles/'))delete fileCache[k]}
     if(u&&draftUid&&draftUid!==u.uid&&!viewWant())resetDrafts();
     if(u)draftUid=u.uid;
     if(!u){if(location.hash)history.replaceState(null,'',location.pathname+location.search);setRole('signedout');return}
@@ -5082,10 +5548,10 @@ const branchDays=()=>BRANCHES.filter(b=>!b.off).map(b=>bizDate(b.id)).join();let
 function checkDay(){
   const bd=branchDays();if(bd!==brNow){brNow=bd;if(role&&bizDate()===dayNow)route()}
   const d=bizDate(),was=dayNow;if(d===was)return;dayNow=d;
-  if(tPick===was)tPick='';
+  if(tPick===was)tPick='';perNew();
   if($('nTo').value===was){$('nTo').value=d;$('nFrom').value=addDays(d,-29)}
   if(role&&dataKey){dataKey='';startData()}
-  document.querySelectorAll('#aChips,#fChips,#pChips,#bChips,#dChips').forEach(b=>{const c=b.querySelector('.chip[aria-pressed=true]');if(c)c.click()});
+  document.querySelectorAll('#aChips,#fChips,#pChips,#bChips,#dChips,#cChips').forEach(b=>{const c=b.querySelector('.chip[data-p][aria-pressed=true]');if(c)c.click()});
   if(role)route();
 }
 setInterval(checkDay,60000);
